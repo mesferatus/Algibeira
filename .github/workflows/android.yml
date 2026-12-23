@@ -4,7 +4,7 @@ name: App Android
 on:
   workflow_dispatch:
   push:
-    paths: ['android/**', 'src/**', 'public/**', 'index.html', 'package-lock.json', 'capacitor.config.json', '.github/workflows/android.yml']
+    paths: ['android/**', 'src/**', 'public/**', 'index.html', 'package-lock.json', 'capacitor.config.json', '.github/workflows/android.yml', '.github/android/**']
 permissions:
   contents: write # só para o rascunho de release, que apenas quem tem acesso ao repositório vê
 concurrency:
