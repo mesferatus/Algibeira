@@ -1,0 +1,7 @@
+{
+  "appId": "com.algibeira.app",
+  "appName": "Algibeira",
+  "webDir": "dist",
+  "server": { "androidScheme": "https" },
+  "android": { "backgroundColor": "#0b0806" }
+}

@@ -1,0 +1,46 @@
+name: App Android
+# Monta o APK com o app inteiro dentro (não depende de site nenhum) e abre num emulador para conferir.
+# O APK sai sem assinatura de propósito: a chave não fica no GitHub, a assinatura é feita fora daqui.
+on:
+  workflow_dispatch:
+  push:
+    paths: ['android/**', 'src/**', 'public/**', 'index.html', 'package-lock.json', 'capacitor.config.json', '.github/workflows/android.yml']
+permissions:
+  contents: read
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      VERSAO: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17, cache: gradle }
+      - run: npm ci
+      - run: npm run android
+      - run: ./gradlew assembleRelease assembleDebug --no-daemon
+        working-directory: android
+      - run: |
+          mkdir saida
+          cp android/app/build/outputs/apk/release/app-release-unsigned.apk saida/Algibeira-sem-assinatura.apk
+      - name: Liberar aceleração do emulador
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Abrir no emulador
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          script: bash .github/android/abrir.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: algibeira-android, path: saida }

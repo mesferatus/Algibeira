@@ -15,6 +15,7 @@ import { listBackups, makeBackup, type Backup } from '../lib/backup'
 import { lerErros, limparErros, relatorio } from '../lib/diag'
 import { clicavel } from '../lib/clicavel'
 import { today } from '../lib/date'
+import { entregarArquivo } from '../lib/nativo'
 import type { Data } from '../lib/types'
 
 type SecP = { aberta: string | null; abre: (v: string | null) => void; painel: HTMLElement | null }
@@ -32,10 +33,10 @@ export default function Ajustes() {
   const [bks, setBks] = useState<Backup[]>([]), [erros, setErros] = useState(lerErros), arq = useRef<HTMLInputElement>(null)
   useEffect(() => { void listBackups().then(setBks) }, [])
   const tema = THEMES.find(t => t.id === s.theme) ?? THEMES[0], p: SecP = { aberta, abre, painel: mob ? null : painel }
-  const baixar = () => {
+  const baixar = async () => {
     // o PIN não vai no arquivo: ele é só deste aparelho
-    const u = URL.createObjectURL(new Blob([JSON.stringify({ ...data, settings: { ...s, pinHash: undefined } })], { type: 'application/json' })), a = document.createElement('a')
-    a.href = u; a.download = `algibeira-${today()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(u), 5000); toast('Backup baixado. Guarde num lugar seguro: ele não tem senha.')
+    try { if (await entregarArquivo(`algibeira-${today()}.json`, JSON.stringify({ ...data, settings: { ...s, pinHash: undefined } }))) toast('Backup pronto. Guarde num lugar seguro: ele não tem senha.') }
+    catch { await avisar('Não consegui criar o arquivo de backup. Tente de novo.') }
   }
   const usar = async (d: Data, de: string) => {
     if (!await confirmar(`Trocar tudo que está no app pelos dados ${de}?\n\n${d.lancamentos.length} lançamentos, ${d.contas.length} contas. Antes disso eu guardo uma cópia do que está aqui.`, { ok: 'Trocar' })) return
@@ -76,7 +77,7 @@ export default function Ajustes() {
           <div className="field"><span className="rot">Valores na tela</span><Seg value={s.discreto ? 'off' : 'on'} onChange={v => setSettings({ discreto: v === 'off' })} options={[{ v: 'on', l: 'Mostrar' }, { v: 'off', l: 'Esconder' }]} /></div></Sec>
         <Sec id="dados" {...p} icon="💾" title="Backup e dados" sub={bks[0] ? `última cópia ${new Date(bks[0].at).toLocaleDateString('pt-BR')}` : 'cópia automática todo dia'}>
           <p className="muted">Uma cópia por dia fica aqui no aparelho (as 7 últimas). Se você limpar o navegador ela some junto, então baixe um arquivo de vez em quando.</p>
-          <div className="row wrap"><Btn variant="soft" onClick={baixar}>⬇ Baixar backup</Btn><Btn onClick={() => arq.current?.click()}>📂 Abrir arquivo</Btn><input ref={arq} type="file" accept=".json,application/json" hidden aria-label="Arquivo de backup" onChange={e => void doArquivo(e.target.files?.[0])} /></div>
+          <div className="row wrap"><Btn variant="soft" onClick={() => void baixar()}>⬇ Baixar backup</Btn><Btn onClick={() => arq.current?.click()}>📂 Abrir arquivo</Btn><input ref={arq} type="file" accept=".json,application/json" hidden aria-label="Arquivo de backup" onChange={e => void doArquivo(e.target.files?.[0])} /></div>
           {bks.length > 0 && <div>{bks.map(b => <div key={b.at} className="list-row"><span style={{ flex: 1 }}>{new Date(b.at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })} <small className="muted">· {b.data.lancamentos?.length ?? 0} lançamentos</small></span><Btn variant="sm" onClick={async () => { try { await usar(lerBackup(JSON.stringify(b.data)), 'desta cópia') } catch (e) { await avisar((e as Error).message) } }}>Voltar para esta</Btn></div>)}</div>}
           <div className="row"><Btn variant="ghost" style={{ color: 'var(--bad)' }} onClick={async () => { if (await confirmar('Apagar contas, lançamentos, listas, envelopes e investimentos? Eu guardo uma cópia antes, em Backup.', { ok: 'Apagar tudo', perigo: true })) { try { await makeBackup(data, true) } catch { await avisar('Não consegui guardar a cópia, então não apaguei nada. Baixe um backup primeiro.'); return } const v = vazio(); trocarTudo({ ...v, settings: { ...s, contaPadrao: undefined, exemplosVistos: true } }); setBks(await listBackups()); toast('Tudo limpo ✓') } }}>Começar do zero</Btn></div></Sec>
         <Sec id="diag" {...p} icon="🩺" title="Diagnóstico" sub={erros.length ? `${erros.length} erros anotados` : 'nenhum erro anotado'}>{erros.length ? <div className="mono" style={{ maxHeight: 220, overflow: 'auto', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{relatorio()}</div> : <p className="muted">Nenhum erro anotado ✨</p>}

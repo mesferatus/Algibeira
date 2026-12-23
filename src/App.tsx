@@ -10,6 +10,7 @@ import { BoasVindas } from './components/BoasVindas'
 import { Busca } from './components/Busca'
 import { emAberto, livreAgora, mesDe, orcamento } from './lib/contas'
 import { today } from './lib/date'
+import { ouvirVoltar } from './lib/nativo'
 import { season } from './lib/epoca'
 import { play, setSoundOn, setTemaSom } from './lib/sound'
 import Inicio from './views/Inicio'
@@ -69,6 +70,9 @@ function Casca() {
     history.replaceState(null, '', location.pathname)
     if (a === 'gasto' || a === 'entrada') abrir({ k: 'lancar', tipo: a }); else if (a === 'item') { setView('compras'); abrir({ k: 'item', lista: 'mercado' }) }
   }, [pronto, abrir])
+  // botão voltar do Android: fecha o menu, depois volta ao Início, depois sai
+  const voltar = useRef<() => boolean>(() => false); voltar.current = () => { if (travado) return false; if (mais) { setMais(false); return true } if (view !== 'inicio') { setView('inicio'); return true } return false }
+  useEffect(() => ouvirVoltar(() => voltar.current()), [])
   // luz que segue o cursor nos cartões
   useEffect(() => {
     const h = (e: PointerEvent) => { const el = (e.target as HTMLElement).closest?.('.card, .action, .tcard, .hero') as HTMLElement | null; if (!el) return; const r = el.getBoundingClientRect(); el.style.setProperty('--mx', `${e.clientX - r.left}px`); el.style.setProperty('--my', `${e.clientY - r.top}px`) }
