@@ -1,0 +1,38 @@
+# Algibeira
+
+Dinheiro do dia a dia num app só: abrir e saber em 5 segundos **quanto eu tenho, quanto já gastei no mês e o que preciso comprar**.
+
+O visual é o mesmo do Kairotec. Quem cuida das moedas é o **Gibi**, um porta-moedas que muda de cara conforme os números (conta vencendo, orçamento estourando, tudo em dia).
+
+## O que tem na versão 1
+
+- **Início**: saldo, patrimônio, gasto do mês comparado com o mesmo dia do mês passado, contas da semana e o que está urgente para comprar.
+- **Gastos**: entradas, gastos e transferências, com contas, cartão, categorias e subcategorias. Lançar é valor + categoria.
+- **Compras**: mercado (por seção, com preço e sugestões do que costuma acabar), urgentes e desejos (com a regra dos 30 dias).
+- **Contas**: a pagar, a receber e assinaturas. Pagar a fatura do cartão não conta o gasto duas vezes.
+- **Orçamento**: limite por categoria, com aviso em 80% e quando passa.
+- **Envelopes**: dinheiro separado para um fim e a divisão de cada recebimento, na regra "primeiro as contas, depois os envelopes, o resto é livre".
+- **Investimentos**: valores digitados à mão, aportes, resgates e evolução.
+- PIN, modo discreto, desfazer, backup diário, 100% sem internet.
+
+## Privacidade
+
+Não existe servidor. Os dados ficam no aparelho (IndexedDB, com cópia no localStorage) e a política de segurança do app bloqueia conexões para fora. O PIN tranca a tela, mas não cifra os dados. **Nunca coloque dados reais neste repositório**: os exemplos de `src/lib/padrao.ts` são inventados.
+
+## Rodar
+
+```bash
+npm install
+npm run dev       # desenvolvimento
+npm run check     # tipos, lint, testes e build
+npm run e2e       # testes de tela (depois do build), no PC e no celular
+```
+
+Para usar um Chromium já instalado nos testes de tela: `CHROMIUM=/caminho npm run e2e`.
+
+## Por dentro
+
+- Todo valor é guardado em **centavos inteiros**; datas são `AAAA-MM-DD`.
+- `src/lib/contas.ts` tem todas as contas, só com funções puras, testadas em `src/__tests__`.
+- `src/index.css` é o visual do Kairotec (sem o que não é usado aqui); o que é só do Algibeira fica em `src/algibeira.css`.
+- Atalhos: `N` cria, `H` esconde valores, `Ctrl+K` busca, `Alt+1` a `Alt+8` troca de tela.

@@ -1,0 +1,33 @@
+/* Linhas que aparecem em mais de uma tela. */
+import type { Data, Lancamento } from '../lib/types'
+import { useBrl, useStore } from '../lib/store'
+import { falta, noEnvelope, type Vencimento } from '../lib/contas'
+import { daysBetween, fmt, today } from '../lib/date'
+import { clicavel } from '../lib/clicavel'
+import { useEditores } from './editores'
+import { Bolinha } from './campos'
+
+export const quando = (ref: string, hoje = today()) => { const n = daysBetween(hoje, ref); return n === 0 ? 'hoje' : n === 1 ? 'amanhã' : n === -1 ? 'venceu ontem' : n < 0 ? `venceu há ${-n} dias` : n < 7 ? `em ${n} dias` : fmt(ref) }
+
+export function LinhaVenc({ v }: { v: Vencimento }) {
+  const { data } = useStore(), { abrir } = useEditores(), brl = useBrl(), hoje = today(), { c } = v
+  const cat = data.categorias.find(x => x.id === c.categoriaId), cartao = data.contas.find(x => x.id === c.cartaoId), f = falta(data, c), n = daysBetween(hoje, v.ref), paga = c.direcao === 'pagar'
+  return <div className="list-row linha">
+    <div className="linha-c" {...clicavel(() => abrir({ k: 'compromisso', c }))}>
+      <Bolinha icone={cartao?.icone ?? cat?.icone ?? (paga ? '📄' : '💰')} cor={cartao?.cor ?? cat?.cor ?? '#a8a29e'} />
+      <span className="linha-t"><b>{c.nome}</b><small style={{ color: !v.pago && n < 0 && paga ? 'var(--bad)' : !v.pago && n <= 1 && paga ? 'var(--warn)' : undefined }}>{v.pago ? `${paga ? 'paga' : 'recebido'} em ${fmt(v.pago.data)}` : paga ? quando(v.ref) : n < 0 ? `era para ${fmt(v.ref)}` : quando(v.ref)}
+        {!v.pago && c.envelopeId && <> · {f ? `faltam ${brl(f)}` : 'separado ✓'}</>}</small>
+        {!v.pago && c.envelopeId && f > 0 && <span className="bar fina" aria-hidden><i style={{ width: `${Math.min(100, (Math.max(0, noEnvelope(data, c.envelopeId)) / c.valor) * 100)}%`, background: 'var(--accent)' }} /></span>}</span>
+      <b className="num">{brl(v.pago?.valor ?? c.valor)}</b></div>
+    {v.pago ? <span className="chip" style={{ color: 'var(--ok)' }}>✓</span> : <button className="btn sm soft" aria-label={`${paga ? 'Pagar' : 'Receber'} ${c.nome}, ${fmt(v.ref)}`} onClick={() => abrir({ k: 'pagar', v })}>{paga ? 'Pagar' : 'Recebi'}</button>}
+  </div>
+}
+export function LinhaLanc({ l, d }: { l: Lancamento; d: Data }) {
+  const { abrir } = useEditores(), brl = useBrl(), cat = d.categorias.find(c => c.id === l.categoriaId), de = d.contas.find(c => c.id === l.contaId), para = d.contas.find(c => c.id === l.paraContaId), inv = d.investimentos.find(i => i.id === l.investimentoId)
+  const onde = l.tipo === 'transferencia' ? `${de?.nome ?? inv?.nome ?? 'Investimentos'} → ${para?.nome ?? inv?.nome ?? 'Investimentos'}` : [cat?.nome, de?.nome].filter((x, i) => x && (i || x !== l.descricao)).join(' · ')
+  return <div className="list-row linha"><div className="linha-c" {...clicavel(() => abrir({ k: 'lancar', lanc: l }))}>
+    <Bolinha icone={l.tipo === 'transferencia' ? (l.investimentoId ? '📈' : '🔁') : cat?.icone ?? (l.tipo === 'entrada' ? '💰' : '💸')} cor={cat?.cor ?? '#a8a29e'} />
+    <span className="linha-t"><b>{l.descricao}</b><small>{onde}</small></span>
+    <b className="num" style={{ color: l.tipo === 'entrada' ? 'var(--ok)' : l.tipo === 'transferencia' ? 'var(--muted)' : undefined }}>{l.tipo === 'entrada' ? '+' : l.tipo === 'gasto' ? '−' : ''}{brl(l.valor)}</b></div></div>
+}
+export function Barra({ pct, cor }: { pct: number; cor: string }) { return <div className="bar" aria-hidden><i style={{ width: `${Math.max(0, Math.min(100, pct))}%`, background: cor, transition: 'width .6s cubic-bezier(.2,.8,.2,1)' }} /></div> }

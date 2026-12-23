@@ -1,0 +1,40 @@
+/// <reference types="vitest/config" />
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+import type { Plugin } from 'vite'
+
+// lista de todos os arquivos do app para o modo offline (o service worker baixa tudo na instalação)
+const precache = (): Plugin => ({
+  name: 'algibeira-precache', apply: 'build',
+  generateBundle(_, bundle) {
+    const files = Object.keys(bundle).filter(f => !/\.map$/.test(f))
+    this.emitFile({ type: 'asset', fileName: 'precache.json', source: JSON.stringify({ v: Date.now(), files }) })
+  },
+})
+
+// Política de segurança de conteúdo (só na publicação; no modo dev o Vite precisa de script inline).
+// Tudo vem do próprio app e nada pode sair dele: connect-src 'self' impede mandar dados para outro servidor.
+export const CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "worker-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "font-src 'self' data:",
+  "img-src 'self' data: blob:",
+  "connect-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join('; ')
+const csp = (): Plugin => ({
+  name: 'algibeira-csp', apply: 'build',
+  transformIndexHtml: html => html.replace('<meta charset="UTF-8" />', `<meta charset="UTF-8" />\n    <meta http-equiv="Content-Security-Policy" content="${CSP}" />`),
+})
+
+// https://vite.dev/config/
+// Na publicação pelo GitHub Pages o app fica em /<nome-do-repo>/
+export default defineConfig({
+  base: process.env.PAGES_BASE ?? '/',
+  test: { include: ["src/**/*.test.ts"] },
+  plugins: [react(), precache(), csp()],
+})
