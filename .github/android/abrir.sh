@@ -2,7 +2,9 @@
 # Instala o APK no emulador, abre e usa o app por dentro do WebView (conferir.mjs).
 set -u
 P=com.algibeira.app
-adb install -r android/app/build/outputs/apk/debug/app-debug.apk || exit 1
+# o emulador não tem placa de vídeo: o WebView desenha pelo processador, sem GPU (só vale neste aparelho de teste)
+adb shell "echo '_ --disable-gpu-rasterization --disable-accelerated-2d-canvas' > /data/local/tmp/webview-command-line"
+adb install -r teste.apk || exit 1
 adb logcat -c
 adb shell am start -W -n $P/.MainActivity
 sleep 20

@@ -11,7 +11,7 @@ concurrency:
   group: android-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  apk:
+  montar:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -29,26 +29,53 @@ jobs:
       - run: |
           mkdir saida
           cp android/app/build/outputs/apk/release/app-release-unsigned.apk saida/Algibeira-sem-assinatura.apk
-      - name: Preparar a máquina para o emulador (aceleração e espaço em disco)
-        run: |
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift
-          df -h /home
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-      - name: Abrir no emulador
-        timeout-minutes: 10
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          target: google_apis
-          arch: x86_64
-          profile: pixel_6
-          emulator-boot-timeout: 300
-          script: bash .github/android/abrir.sh
-      - name: Guardar num rascunho de release
-        if: always() && hashFiles('saida/*.apk') != ''
+          cp android/app/build/outputs/apk/debug/app-debug.apk teste.apk
+      - name: Guardar o APK num rascunho de release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete android --yes 2>/dev/null || true
           gh release create android --draft --title "Algibeira para Android 0.1.$VERSAO" --notes "Montado de $GITHUB_SHA. O APK ainda precisa ser assinado." saida/*
+      - uses: actions/upload-artifact@v4
+        with: { name: teste, path: teste.apk, retention-days: 3 }
+  abrir:
+    needs: montar
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [34, 35]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: teste }
+      - name: Preparar a máquina para o emulador (aceleração e espaço em disco)
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          mkdir saida; free -m
+      - name: Abrir no emulador
+        timeout-minutes: 12
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: Nexus 4
+          emulator-boot-timeout: 400
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics
+          script: bash .github/android/abrir.sh
+      - name: O que derrubou o emulador, se caiu
+        if: failure()
+        run: |
+          free -m; sudo dmesg | grep -iE "oom|killed|segfault|emulator|qemu" | tail -20 || true
+      - name: Guardar as telas no rascunho
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for f in $(find saida -type f -size +0); do n="api${{ matrix.api }}-$(basename "$f")"; mv "$f" "$n"; gh release upload android "$n" --clobber || true; done
