@@ -6,7 +6,7 @@ on:
   push:
     paths: ['android/**', 'src/**', 'public/**', 'index.html', 'package-lock.json', 'capacitor.config.json', '.github/workflows/android.yml']
 permissions:
-  contents: read
+  contents: write # só para o rascunho de release, que apenas quem tem acesso ao repositório vê
 concurrency:
   group: android-${{ github.ref }}
   cancel-in-progress: true
@@ -40,7 +40,13 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
+          disk-size: 4096M
+          emulator-boot-timeout: 300
           script: bash .github/android/abrir.sh
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: algibeira-android, path: saida }
+      - name: Guardar num rascunho de release
+        if: always() && hashFiles('saida/*.apk') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete android --yes 2>/dev/null || true
+          gh release create android --draft --title "Algibeira para Android 0.1.$VERSAO" --notes "Montado de $GITHUB_SHA. O APK ainda precisa ser assinado." saida/*

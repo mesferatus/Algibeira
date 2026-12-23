@@ -8,6 +8,8 @@ adb shell am start -W -n $P/.MainActivity
 sleep 15
 adb exec-out screencap -p > saida/abertura.png
 adb logcat -d > saida/log.txt
-adb shell uiautomator dump /sdcard/ui.xml && adb pull /sdcard/ui.xml saida/ui.xml
-grep -q "Gibi" saida/ui.xml || { echo "::error::A tela de boas-vindas não apareceu"; exit 1; }
 adb shell pidof $P
+if grep -E "FATAL EXCEPTION|Capacitor/Console.*(Error|Uncaught)" saida/log.txt; then echo "::error::O app deu erro ao abrir"; exit 1; fi
+# a tela é desenhada no WebView: o texto aparece na árvore de acessibilidade
+for i in 1 2 3; do adb shell uiautomator dump /sdcard/ui.xml >/dev/null && adb pull /sdcard/ui.xml saida/ui.xml >/dev/null && grep -q "Gibi" saida/ui.xml && exit 0; sleep 5; done
+echo "::error::A tela de boas-vindas não apareceu"; exit 1
