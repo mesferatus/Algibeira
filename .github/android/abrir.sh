@@ -9,10 +9,11 @@ sleep 20
 PID=$(adb shell pidof $P | tr -d '\r')
 adb forward tcp:9222 localabstract:webview_devtools_remote_$PID
 timeout 150 node .github/android/conferir.mjs; R=$?
-adb exec-out screencap -p > saida/tela.png
+timeout 40 adb logcat -d > saida/log-uso.txt
+timeout 40 adb exec-out screencap -p > saida/tela.png
 # o app precisa abrir de novo com os dados guardados
-adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 15
-adb exec-out screencap -p > saida/reaberto.png
-adb logcat -d > saida/log.txt
+timeout 20 adb shell am force-stop $P; timeout 60 adb shell am start -W -n $P/.MainActivity; sleep 15
+timeout 40 adb exec-out screencap -p > saida/reaberto.png
+timeout 40 adb logcat -d > saida/log.txt
 grep -E "FATAL EXCEPTION|Capacitor/Console" saida/log.txt && echo "(mensagens do app acima)"
 exit $R

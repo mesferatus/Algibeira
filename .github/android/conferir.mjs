@@ -2,6 +2,7 @@
 import { writeFileSync } from 'node:fs'
 const [alvo] = await (await fetch('http://localhost:9222/json')).json()
 const ws = new WebSocket(alvo.webSocketDebuggerUrl); await new Promise((r, x) => { ws.onopen = r; ws.onerror = x })
+ws.onclose = () => { console.log('o WebView fechou a conexão'); process.exit(1) }
 let n = 0; const espera = new Map()
 ws.onmessage = e => { const m = JSON.parse(e.data); espera.get(m.id)?.(m); espera.delete(m.id) }
 const cmd = (method, params = {}) => new Promise(r => { const id = ++n; espera.set(id, r); ws.send(JSON.stringify({ id, method, params })) })
@@ -9,6 +10,8 @@ const js = async expression => (await cmd('Runtime.evaluate', { expression, retu
 const ate = async (nome, cond, seg = 30) => { for (let i = 0; i < seg * 2; i++) { if (await js(cond)) { console.log('ok:', nome); return } await new Promise(r => setTimeout(r, 500)) } console.log('tela:', await js('document.body.innerText.slice(0, 600)')); throw new Error('não chegou em: ' + nome) }
 const toca = t => js(`[...document.querySelectorAll('.ob button')].find(b => b.innerText.includes('${t}'))?.click()`)
 console.log(await js('navigator.userAgent'), '· visível:', await js('document.visibilityState'))
+// o emulador desenha tudo no processador (sem placa de vídeo): desfoque e animação sem fim travam a tela lá, então saem só deste teste
+await js(`document.head.insertAdjacentHTML('beforeend', '<style>*,*::before,*::after{backdrop-filter:none!important;filter:none!important;animation:none!important}</style>')`)
 await ate('boas-vindas', `document.body.innerText.includes('Eu sou o Gibi')`)
 await toca('Continuar'); await ate('tema', `document.body.innerText.includes('Escolha seu tema')`)
 await toca('Continuar'); await ate('começo', `document.body.innerText.includes('Como quer começar')`)
