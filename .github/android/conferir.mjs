@@ -1,0 +1,20 @@
+// Fala com o WebView do app pelo protocolo de depuração (só existe na versão de debug) e passa pelas boas-vindas.
+import { writeFileSync } from 'node:fs'
+const [alvo] = await (await fetch('http://localhost:9222/json')).json()
+const ws = new WebSocket(alvo.webSocketDebuggerUrl); await new Promise((r, x) => { ws.onopen = r; ws.onerror = x })
+let n = 0; const espera = new Map()
+ws.onmessage = e => { const m = JSON.parse(e.data); espera.get(m.id)?.(m); espera.delete(m.id) }
+const cmd = (method, params = {}) => new Promise(r => { const id = ++n; espera.set(id, r); ws.send(JSON.stringify({ id, method, params })) })
+const js = async expression => (await cmd('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result.result?.value
+const ate = async (nome, cond, seg = 30) => { for (let i = 0; i < seg * 2; i++) { if (await js(cond)) { console.log('ok:', nome); return } await new Promise(r => setTimeout(r, 500)) } console.log('tela:', await js('document.body.innerText.slice(0, 600)')); throw new Error('não chegou em: ' + nome) }
+const toca = t => js(`[...document.querySelectorAll('.ob button')].find(b => b.innerText.includes('${t}'))?.click()`)
+console.log(await js('navigator.userAgent'), '· visível:', await js('document.visibilityState'))
+await ate('boas-vindas', `document.body.innerText.includes('Eu sou o Gibi')`)
+await toca('Continuar'); await ate('tema', `document.body.innerText.includes('Escolha seu tema')`)
+await toca('Continuar'); await ate('começo', `document.body.innerText.includes('Como quer começar')`)
+await toca('Com exemplos'); await toca('Começar'); await ate('início', `!document.querySelector('.ob') && document.body.innerText.includes('Quanto eu tenho')`)
+await new Promise(r => setTimeout(r, 3000))
+await ate('dados guardados no aparelho', `!!localStorage.getItem('algibeira:data')`)
+const f = await Promise.race([cmd('Page.captureScreenshot', { format: 'png' }), new Promise(r => setTimeout(r, 20000))])
+if (f?.result?.data) writeFileSync('saida/webview.png', Buffer.from(f.result.data, 'base64')); else console.log('sem captura do WebView')
+process.exit(0)
