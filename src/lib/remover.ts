@@ -14,4 +14,4 @@ export function remover(d: Data, c: Colecao, id: string): Data {
   if (c === 'categorias') n = { ...n, categorias: n.categorias.map(x => x.pai === id ? { ...x, pai: undefined } : x) }
   return n
 }
-const mexerInvest = (d: Data, l: Lancamento, sinal: number): Data => ({ ...d, investimentos: d.investimentos.map(i => i.id === l.investimentoId ? comAporte(i, l.data, sinal * l.valor) : i) })
+const mexerInvest = (d: Data, l: Lancamento, sinal: number): Data => ({ ...d, investimentos: d.investimentos.map(i => i.id === l.investimentoId ? comAporte(i, l.data, sinal * l.valor, l.cotas) : i) })

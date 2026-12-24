@@ -29,6 +29,7 @@ import { gibiLevel } from './lib/niveis'
 import { temaDaRoupa } from './lib/temasRoupa'
 import { daCasa } from './lib/rotina'
 import { logErro } from './lib/diag'
+import { buscarPrecos, marcaPapeis, naHora, porPrecos } from './lib/cotacao'
 import { today } from './lib/date'
 import { PARTE, barraDe, irPara, telaDe, type AbaContas, type AbaDinheiro } from './lib/nav'
 import { useLembrado } from './lib/lembrar'
@@ -147,6 +148,13 @@ function Casca() {
   useEffect(() => { if (!s.onboarded) return; const t = setTimeout(() => atualizarWidget(data), 1500); return () => clearTimeout(t) }, [data, s.onboarded])
   // CDB em % do CDI: o valor de hoje anda sozinho, fora do desfazer
   useEffect(() => { const ver = () => { if (renderSozinho(vivo.current) !== vivo.current) deOutro(renderSozinho) }; ver(); document.addEventListener('visibilitychange', ver); return () => document.removeEventListener('visibilitychange', ver) }, [data.investimentos, s.taxas, deOutro])
+  const papeis = marcaPapeis(data)
+  // ações, FIIs e cripto com código e quantidade: o preço chega ao abrir, no máximo de quatro em quatro horas
+  useEffect(() => {
+    if (!s.onboarded) return; let indo = false
+    const ver = () => { if (indo || document.hidden || !navigator.onLine || !naHora(vivo.current)) return; indo = true; void buscarPrecos(vivo.current).then(({ precos }) => { if (porPrecos(vivo.current, precos) !== vivo.current) deOutro(d => porPrecos(d, precos)) }).catch(e => logErro('cotação', e)).finally(() => { indo = false }) }
+    const t = setTimeout(ver, 1500); document.addEventListener('visibilitychange', ver); return () => { clearTimeout(t); document.removeEventListener('visibilitychange', ver) }
+  }, [s.onboarded, deOutro, papeis])
   useEffect(() => { if (!s.onboarded) return; const t = setTimeout(() => void limparAnexos(vivo.current).catch(e => logErro('limpar anexos', e)), 20_000); return () => clearTimeout(t) }, [s.onboarded])
   useEffect(() => esconderNosRecentes(!!(s.esconder ?? s.pinHash)), [s.esconder, s.pinHash])
   // botão voltar do Android: fecha o menu, depois volta ao Início, depois sai

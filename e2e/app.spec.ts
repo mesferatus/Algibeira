@@ -408,3 +408,13 @@ test('tela antiga guardada, atalho e barra do celular caem no lugar novo', async
   await page.evaluate(() => localStorage.setItem('algibeira:view', 'vida')); await page.reload(); await expect(page.getByRole('heading', { level: 1, name: 'Rotina' })).toBeVisible()
   if (isMobile) await expect(page.getByRole('navigation', { name: 'Telas' }).getByRole('button', { name: 'Dinheiro', exact: true })).toBeVisible()
 })
+test('cotação: código e quantidade trazem o valor do dia, e só o código sai', async ({ page }) => {
+  const idas: string[] = []
+  await page.route('https://brapi.dev/**', r => { idas.push(r.request().url()); return r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { results: [{ requestedSymbol: 'PETR4', data: { symbol: 'PETR4', regularMarketPrice: 40 } }] } }) })
+  await entrar(page); await ir(page, 'Investimentos'); await page.locator('.head').getByRole('button', { name: '+ Investimento' }).click(); const j = janela(page)
+  await j.getByLabel('Nome', { exact: true }).fill('Petrobras'); await j.getByLabel('Tipo').selectOption({ label: 'Ações' }); await j.getByLabel('Total aplicado').fill('30000')
+  await j.getByLabel(/Código na bolsa/).fill('petr'); await expect(j.getByText(/quatro letras e um número/)).toBeVisible(); await expect(j.getByRole('button', { name: 'Salvar' })).toBeDisabled()
+  await j.getByLabel(/Código na bolsa/).fill('petr4'); await j.getByLabel('Quantidade').fill('10'); await j.getByRole('button', { name: 'Salvar' }).click()
+  await expect(page.locator('.hero')).toContainText(/400,00/)
+  expect(idas).toEqual(['https://brapi.dev/api/v2/stocks/quote?symbols=PETR4'])
+})

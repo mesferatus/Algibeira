@@ -47,16 +47,18 @@ export function evolucao(d: Data, n = 6, hoje = today()) {
 export function comPonto(i: Investimento, data: string, aplicado: number, atual: number): Investimento {
   return { ...i, hist: [...i.hist.filter(h => h.data !== data), { data, aplicado, atual }].sort((a, b) => a.data.localeCompare(b.data)) }
 }
+/** quantas cotas esse dinheiro compra pelo último preço conhecido */
+export function cotasDe(i: Investimento, valor: number) { const v = i.hist.at(-1)?.atual; return i.qtd && v ? Math.round(Math.abs(valor) / (v / i.qtd) * 1e8) / 1e8 : 0 }
 /** aporte (+) ou resgate (−): mexe no aplicado e no valor atual a partir da data */
 /** quanto rendeu no mês, tirando o que foi aplicado ou resgatado; null sem valor anotado antes do mês */
 export function rendeuNoMes(i: Investimento, mes = mesDe(today())) {
   const a = i.hist.filter(h => h.data < `${mes}-01`).at(-1), b = i.hist.filter(h => mesDe(h.data) <= mes).at(-1)
   return a && b && mesDe(b.data) === mes ? b.atual - a.atual - (b.aplicado - a.aplicado) : null
 }
-export function comAporte(i: Investimento, data: string, valor: number): Investimento {
+export function comAporte(i: Investimento, data: string, valor: number, cotas = cotasDe(i, valor)): Investimento {
   // o valor estimado do dia vira ponto de verdade: senão a próxima estimativa esqueceria o aporte
   const antes = pontoEm(i, data), comHoje = i.hist.some(h => h.data === data) ? i.hist : [...i.hist, { ...antes, data }]
-  return { ...i, hist: comHoje.map(h => h.data >= data ? { data: h.data, aplicado: Math.max(0, h.aplicado + valor), atual: Math.max(0, h.atual + valor) } : h).sort((a, b) => a.data.localeCompare(b.data)) }
+  return { ...i, ...(i.qtd !== undefined && { qtd: Math.max(0, Math.round((i.qtd + Math.sign(valor) * cotas) * 1e8) / 1e8) }), hist: comHoje.map(h => h.data >= data ? { data: h.data, aplicado: Math.max(0, h.aplicado + valor), atual: Math.max(0, h.atual + valor) } : h).sort((a, b) => a.data.localeCompare(b.data)) }
 }
 
 // ---------------- mês ----------------

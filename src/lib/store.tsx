@@ -67,7 +67,7 @@ export function restaurar(d: Data, a: Apagado): Data {
   const n = { ...d, lixeira: d.lixeira?.filter(x => x !== a) } as Data, ids = new Set(a.itens.map(i => i.x.id))
   for (const { c, x } of a.itens) if (!(n[c] as { id: string }[]).some(y => y.id === x.id)) { (n as unknown as Record<string, object[]>)[c] = [...n[c], x]
     // compra ou venda da carteira: o investimento volta a contar esse valor
-    const l = x as Lancamento; if (c === 'lancamentos' && l.investimentoId) n.investimentos = n.investimentos.map(i => i.id === l.investimentoId && !ids.has(i.id) ? comAporte(i, l.data, (l.contaId ? 1 : -1) * l.valor) : i) }
+    const l = x as Lancamento; if (c === 'lancamentos' && l.investimentoId) n.investimentos = n.investimentos.map(i => i.id === l.investimentoId && !ids.has(i.id) ? comAporte(i, l.data, (l.contaId ? 1 : -1) * l.valor, l.cotas) : i) }
   return { ...n, apagados: d.apagados.filter(x => !ids.has(x.id)) }
 }
 

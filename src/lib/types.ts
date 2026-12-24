@@ -38,6 +38,8 @@ export interface Lancamento extends Base {
   compromissoId?: string; ref?: string
   /** aporte (contaId → investimento) ou resgate (investimento → paraContaId) */
   investimentoId?: string
+  /** quantas cotas entraram ou saíram neste aporte ou resgate */
+  cotas?: number
   /** pagou só uma parte da conta: o vencimento continua aberto pelo resto */
   parcial?: boolean
   /** juros ou multa (+), desconto (−) que já estão dentro do valor */
@@ -136,6 +138,9 @@ export interface Investimento extends Base {
   cdi?: number
   /** guarda o dinheiro deste envelope */
   envelopeId?: string
+  /** código na bolsa (PETR4, HGLG11) ou sigla da moeda (BTC): com a quantidade, o valor anda pela cotação */
+  papel?: string
+  qtd?: number
 }
 
 /** Hábito do dia a dia, com os dias em que foi feito. */

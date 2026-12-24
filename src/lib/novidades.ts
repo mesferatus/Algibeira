@@ -1,5 +1,8 @@
 /** O que mudou em cada versão, da mais nova para a mais antiga. */
 export const NOVIDADES: { id: string; itens: [string, string][] }[] = [
+  { id: '2026-12-24k', itens: [
+    ['📈', 'Ações, FIIs e cripto com o valor do dia: ponha o código e a quantidade no investimento'],
+  ] },
   { id: '2026-12-24j', itens: [
     ['🧭', 'Menos abas: gastos, contas, orçamento e investimentos agora moram em Dinheiro. Previsão e fechamento do mês foram para Insights, e a tela Vida para Rotina. Nada se perdeu'],
     ['📅', 'Calendário por mês, semana, lista ou ano'],
