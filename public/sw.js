@@ -20,8 +20,9 @@ self.addEventListener('install', e => {
     } catch { /* sem lista: continua com cache sob demanda */ }
   }))
 })
+// só mexe no que é daqui: no github.io, outros apps da mesma pessoa dividem o endereço
 self.addEventListener('activate', e => e.waitUntil((async () => {
-  await Promise.all((await caches.keys()).filter(k => k !== C && k !== A).map(k => caches.delete(k)))
+  await Promise.all((await caches.keys()).filter(k => k.startsWith('algibeira') && k !== C && k !== A).map(k => caches.delete(k)))
   // tira do cache os arquivos de versões antigas (mantém os da versão atual)
   try {
     const { files } = await (await fetch(SCOPE + 'precache.json', { cache: 'no-store' })).json()
