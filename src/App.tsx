@@ -96,6 +96,8 @@ function Casca() {
   useEffect(() => { const c = document.documentElement.classList; c.toggle('densa', s.densidade === 'compacta'); c.toggle('cantos-retos', s.cantos === 'retos') }, [s.densidade, s.cantos])
   useEffect(() => { document.documentElement.style.setProperty('--letra', String(s.letra ?? 1)) }, [s.letra])
   // roupinha: a escolhida, ou a da época do ano quando está no automático
+  const itensOff = (s.gibiItensOff ?? []).join(' '), itensOn = (s.gibiItensOn ?? []).join(' ')
+  useEffect(() => { const d = document.documentElement.dataset; d.gibiItensOff = itensOff; d.gibiItensOn = itensOn }, [itensOff, itensOn])
   useEffect(() => { const d = document.documentElement.dataset, e = season() ?? ''; d.gibiOutfit = s.gibiRoupa ?? e; d.gibiOutfitAuto = s.gibiRoupa ? '' : '1'; d.season = e }, [s.gibiRoupa])
   // tema que troca sozinho entre dia e noite
   useEffect(() => {
@@ -278,7 +280,6 @@ function Casca() {
     <header className="topbar"><Logo size={40} />
       <div className="t"><b>algibeira<span style={{ color: 'var(--accent)' }}>.</span></b><span>{ola()}{nome && `, ${nome}`}</span></div>
       {solto ? <GibiBuddy size={46} chegaVoando mood={humor} level={s.gibiXp ?? 0} label="Falar com o Gibi" onTap={() => setPapo(true)} /> : <span style={{ width: 46 }} />}
-      <motion.button whileTap={{ scale: .88 }} className="tb-me" aria-label="Buscar" onClick={() => setBusca(true)}><Icon n="search" s={18} /></motion.button>
       <motion.button whileTap={{ scale: .88 }} className={`tb-me ${mais ? 'on' : ''}`} aria-label={atrasadas ? `Mais telas, ${atrasadas} ${atrasadas === 1 ? 'conta vencida' : 'contas vencidas'}` : 'Mais telas'} aria-expanded={mais} onClick={() => setMais(m => !m)}>{(s.userName || 'A').trim()[0].toUpperCase()}{atrasadas > 0 && <i className="ponto" />}</motion.button></header>
     {solto && <div className="gibi-float"><GibiBuddy size={50} chegaVoando mood={humor} level={s.gibiXp ?? 0} label="Falar com o Gibi (Ctrl+Alt+J)" onTap={() => setPapo(true)} /><span className="gibi-tip"><span><b>Gibi</b> · {dica}</span><small><i className="dot" style={{ background: 'var(--ok)' }} />Salvo só neste aparelho</small></span></div>}
     <AnimatePresence>{view !== 'gibi' && papo && <motion.div key="papo" className="gibi-janela" role="dialog" aria-label="Conversa com o Gibi" initial={{ opacity: 0, scale: .6, y: 40 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: .6, y: 40 }} transition={{ type: 'spring', stiffness: 320, damping: 26 }}>
@@ -288,6 +289,7 @@ function Casca() {
     <AnimatePresence>{mais && <motion.div className="sheet-bg" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setMais(false)}>
       <motion.div className="sheet" initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'spring', stiffness: 380, damping: 34 }} drag="y" dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: .5 }} onDragEnd={(_, i) => i.offset.y > 80 && setMais(false)} onClick={e => e.stopPropagation()}>
         <div className="sheet-grab" /><div className="sheet-grid">{MAIS.filter(m => !naBarra.includes(m.id)).map((m, i) => { const n = telas.find(x => x.id === m.id)!; return <motion.button key={m.id} className="sheet-it" aria-label={n.l} whileTap={{ scale: .95 }} initial={{ opacity: 0, y: 18, scale: .94 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ ...spring, delay: .05 + i * .05 }} onClick={() => { setView(m.id); setMais(false) }}><span className="sheet-ic" style={{ background: m.bg }}><Icon n={n.i} /></span><b>{n.l}</b><small>{m.d}</small></motion.button> })}</div>
+        <button className="btn sheet-busca" onClick={() => { setMais(false); setBusca(true) }}><Icon n="search" s={18} /> Buscar em tudo</button>
       </motion.div></motion.div>}</AnimatePresence>
     {!compacto && <div className="side-puxa" role="separator" aria-orientation="vertical" aria-label="Largura do menu" style={{ left: largura }} title="Arraste para mudar a largura (duplo clique volta ao normal)" onDoubleClick={() => setSettings({ larguraMenu: undefined })} onPointerDown={puxar} />}
     <nav className="side" aria-label="Telas">

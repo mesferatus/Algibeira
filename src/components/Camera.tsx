@@ -2,9 +2,9 @@ import { comIcones } from '../lib/comIcones'
 import { useEffect, useRef, useState } from 'react'
 import { useBrl, useStore } from '../lib/store'
 import { useEditores } from './editores'
-import { ehProduto, lerBoleto, lerCupom, lerNota, nomeDoProduto, type Boleto, type Nota } from '../lib/codigos'
-import { encolher, lerCodigos } from '../lib/camera'
-import { lerTextoDaFoto } from '../lib/aparelho'
+import { lerBoleto, nomeDoProduto, type Boleto, type Nota } from '../lib/codigos'
+import { lerCodigos } from '../lib/camera'
+import { dosCodigos, lerImagem, type Lido } from '../lib/lerImagem'
 import { nativo } from '../lib/nativo'
 import { adivinharCategoria } from '../lib/frase'
 import { logErro } from '../lib/diag'
@@ -18,14 +18,9 @@ const APK = 'https://raw.githubusercontent.com/mesferatus/Algibeira/publicado/Al
 export function Camera({ aberto, fechar, para }: { aberto: boolean; fechar: () => void; para?: 'produto' | 'conta' }) {
   const { data, setSettings, toast } = useStore(), { abrir } = useEditores(), brl = useBrl(), foto = useRef<HTMLInputElement>(null), video = useRef<HTMLVideoElement>(null)
   const [lendo, setLendo] = useState(false), [msg, setMsg] = useState(''), [boleto, setBoleto] = useState<Boleto | null>(null), [nota, setNota] = useState<Nota | null>(null), [ean, setEan] = useState(''), [nome, setNome] = useState(''), [num, setNum] = useState(''), [vivo, setVivo] = useState(false), [velho, setVelho] = useState(false)
+  const achar = (l: NonNullable<Lido>) => { play('ding'); navigator.vibrate?.(30); setVivo(false); setMsg(''); if ('boleto' in l) setBoleto(l.boleto); else if ('nota' in l) setNota(l.nota); else if ('ean' in l) { setEan(l.ean); setNome(data.settings.produtos?.[l.ean] ?? '') } }
   const usar = useRef<(xs: string[]) => boolean>(() => false)
-  usar.current = xs => {
-    const b = xs.map(x => lerBoleto(x)).find(Boolean), n = xs.map(lerNota).find(Boolean), p = xs.find(ehProduto)
-    if (!b && !n && !p) return false
-    play('ding'); navigator.vibrate?.(30); setVivo(false); setMsg('')
-    if (b) setBoleto(b); else if (n) setNota(n); else { setEan(p!); setNome(data.settings.produtos?.[p!] ?? '') }
-    return true
-  }
+  usar.current = xs => { const l = dosCodigos(xs); if (l) achar(l); return !!l }
   // no computador e no navegador a câmera fica ao vivo; no Android a foto sai mais nítida
   useEffect(() => {
     if (!vivo || !aberto) return
@@ -43,11 +38,10 @@ export function Camera({ aberto, fechar, para }: { aberto: boolean; fechar: () =
     if (!f) return
     setLendo(true); setMsg(''); setVelho(false)
     try {
-      const img = await encolher(f); let xs = await lerCodigos(img); if (!xs.length && f !== img) xs = await lerCodigos(f)
-      const n = xs.map(lerNota).find(Boolean), texto = !xs.some(x => lerBoleto(x) || ehProduto(x)) ? await lerTextoDaFoto(img).catch(e => { logErro('ler texto da foto', e); return '' }) : '', c = texto ? lerCupom(texto) : null
-      if (c && (n || !xs.length)) { gasto(n?.valor ?? c.valor, n?.data ?? c.data, c.descricao, n?.link); return }
-      if (usar.current(xs)) return
-      setVelho(nativo && texto === null); setMsg(nativo && texto !== null || !nativo ? 'Não achei um código nessa foto. Chegue mais perto, com luz e sem reflexo.' : 'Não achei um código nessa foto. Para ler recibo sem código, instale a versão nova do app por cima desta (nada se perde).')
+      const { lido, semLeitor } = await lerImagem(f)
+      if (lido && 'cupom' in lido) { const c = lido.cupom; gasto(c.valor, c.data, c.descricao, c.link); return }
+      if (lido) { achar(lido); return }
+      setVelho(nativo && semLeitor); setMsg(nativo && semLeitor ? 'Não achei um código nessa foto. Para ler recibo sem código, instale a versão nova do app por cima desta (nada se perde).' : 'Não achei um código nessa foto. Chegue mais perto, com luz e sem reflexo.')
     } catch (e) { logErro('ler foto', e); setMsg('Não consegui ler essa foto.') } finally { setLendo(false) }
   }
   const gasto = (valor: number | undefined, dia: string | undefined, loja: string, link?: string) => { abrir({ k: 'lancar', tipo: 'gasto', detalhes: true, pre: { valor, data: dia ?? today(), descricao: loja, categoriaId: loja ? adivinharCategoria(data, loja, 'gasto', loja) : undefined, obs: link } }); if (valor) toast('Confira o valor antes de salvar') }

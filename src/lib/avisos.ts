@@ -34,7 +34,7 @@ export function planejarAvisos(d: Data, agora = new Date(), dias = 45): Aviso[] 
   for (const i of d.itens) if (i.lista === 'desejos' && i.lembrarEm) por(i.lembrarEm, `esperou:${i.id}:${i.lembrarEm}`, `Ainda quer ${i.nome}?`, 'Você esperou um dia. Se passou a vontade, é só apagar', undefined, { ir: 'compras' })
   for (const i of d.itens) if (i.lista === 'desejos') por(mais(i.criadoEm.slice(0, 10), 30), `desejo:${i.id}`, `Ainda quer ${i.nome}?`, 'Já se passaram 30 dias desde que você anotou')
   for (const i of d.investimentos) if (i.vencimento && pontoEm(i).atual > 0) { por(mais(i.vencimento, -7), `venc7:${i.id}`, `${i.nome} vence em 7 dias`, 'Pense no que fazer com esse dinheiro'); por(i.vencimento, `venc:${i.id}`, `${i.nome} vence hoje`, 'Confira se o dinheiro caiu na conta') }
-  if (d.investimentos.length) por(`${somaMes(mesDe(hoje), 1)}-01`, 'carteira', 'Hora de atualizar a carteira', 'Abra Investimentos e ponha quanto cada um vale hoje')
+  if (d.investimentos.length) por(`${somaMes(mesDe(hoje), 1)}-01`, 'carteira', 'Hora de atualizar a carteira', 'Abra Dinheiro, Investir e ponha quanto cada um vale hoje')
   // à noite: dá para responder na própria notificação, inclusive no relógio
   if (a.noite) for (let k = 0; k < 7; k++) { const dia = mais(hoje, k); if (k || !d.lancamentos.some(l => l.tipo === 'gasto' && l.data === hoje && !l.compromissoId)) por(dia, `noite:${dia}`, 'Gastou algo hoje?', 'Responda aqui: “café 6”', a.noite, { r: 1 }) }
   // o dia seguinte ao gasto que cruzou 80% ou o limite do mês

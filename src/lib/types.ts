@@ -226,13 +226,19 @@ export interface Settings {
   /** Gibi: experiência (dá nível e acessórios) e roupinha escolhida */
   /** cores do "Meu tema" */
   temaMeu?: TemaProprio
-  /** prêmios já pagos, desafios em andamento, enfeites comprados e o que está em cada lugar do quarto */
-  premios?: string[]; desafios?: Desafio[]; loja?: string[]; quarto?: Record<string, string>; jogoRecorde?: number
+  /** prêmios já pagos, desafios em andamento e o que está em cada lugar do quarto */
+  premios?: string[]; desafios?: Desafio[]; quarto?: Record<string, string>; jogoRecorde?: number
   /** código de barras → nome do produto, aprendido aqui */
   produtos?: Record<string, string>
   /** horas de trabalho por mês, e a partir de quanto o Gibi pergunta antes da compra */
   horasMes?: number; freio?: number
   gibiXp?: number; gibiRoupa?: string
+  /** acessórios de nível que a pessoa tirou, e os que pôs antes da hora */
+  gibiItensOff?: string[]; gibiItensOn?: string[]
+  /** o que o Gibi aprendeu: jeitos de falar, fatos e um resumo das conversas (lib/aprender.ts) */
+  gibiJeitos?: { de: string; para: string }[]; gibiFatos?: string[]; gibiMemorias?: string[]; gibiMemoriaAte?: string
+  /** como ele responde, e se fala em voz alta */
+  gibiEstilo?: 'curto' | 'normal' | 'detalhado'; gibiPersona?: 'animada' | 'calma' | 'direta'; gibiVoz?: boolean
   /** troca o tema sozinho entre dia e noite */
   temaAuto?: { dia: string; noite: string; de: number; ate: number; /** segue o claro/escuro do aparelho */ sistema?: boolean }
   fundoTema?: boolean; densidade?: 'compacta'; cantos?: 'retos'; larguraMenu?: number

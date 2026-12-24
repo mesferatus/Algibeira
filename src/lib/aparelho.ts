@@ -49,12 +49,14 @@ export async function ouvir(): Promise<string> {
   const R = doNavegador(); if (!R) throw new Error('sem voz')
   return new Promise(res => { const r = new R(); let t = ''; r.lang = 'pt-BR'; r.onresult = e => { t = e.results[0][0].transcript }; r.onerror = () => { /* onend resolve */ }; r.onend = () => res(t); r.start() })
 }
-/** lê em voz alta (sem os sinais de negrito e lista) */
-export function falar(t: string) {
+/** lê em voz alta (sem os sinais de negrito e lista) e avisa quando termina */
+export async function falar(t: string): Promise<void> {
   const texto = t.replace(/\*\*/g, '').replace(/\n- /g, ', ').replace(/[\p{Extended_Pictographic}\uFE0F]/gu, '')
-  if (nativo) { quieto(Aparelho.falar({ texto })); return }
+  // o Android não conta quando acabou: espera o tempo médio de leitura
+  if (nativo) { quieto(Aparelho.falar({ texto })); return new Promise(ok => setTimeout(ok, 700 + texto.length * 72)) }
   if (!('speechSynthesis' in window)) return
-  speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(texto); u.lang = 'pt-BR'; u.pitch = 1.25; speechSynthesis.speak(u)
+  speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(texto); u.lang = 'pt-BR'; u.pitch = 1.25
+  return new Promise(ok => { u.onend = u.onerror = () => ok(); speechSynthesis.speak(u) })
 }
 export function calar() { if (nativo) quieto(Aparelho.calar()); else if ('speechSynthesis' in window) speechSynthesis.cancel() }
 

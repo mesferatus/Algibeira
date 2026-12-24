@@ -21,7 +21,7 @@ export const CSP = [
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",
   "img-src 'self' data: blob:",
-  "connect-src 'self' https://api.github.com https://gist.githubusercontent.com https://api.bcb.gov.br https://world.openfoodfacts.org https://huggingface.co https://*.huggingface.co https://*.hf.co https://raw.githubusercontent.com",
+  "connect-src 'self' https://api.github.com https://gist.githubusercontent.com https://api.bcb.gov.br https://world.openfoodfacts.org https://huggingface.co https://*.huggingface.co https://*.hf.co https://raw.githubusercontent.com http://localhost:* http://127.0.0.1:*",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",

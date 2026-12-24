@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import { play } from '../lib/sound'
 import { ExtraTemaNovo } from './GibiTemas'
 import { roupaDoTema } from '../lib/temasRoupa'
-import { gibiLevel } from '../lib/niveis'
+import { gibiLevel, itensVisiveis } from '../lib/niveis'
 import { Fantasia } from './GibiRoupas'
 import { NivelAtras, NivelFrente } from './GibiNiveis'
 
@@ -33,6 +33,12 @@ const outfitStore = {
   get: () => (typeof document === 'undefined' ? '' : document.documentElement.dataset.gibiOutfit ?? ''),
   sub: (cb: () => void) => { const o = new MutationObserver(cb); o.observe(document.documentElement, { attributes: true, attributeFilter: ['data-gibi-outfit'] }); return () => o.disconnect() },
 }
+const itensStore = {
+  get: () => (typeof document === 'undefined' ? '|' : `${document.documentElement.dataset.gibiItensOff ?? ''}|${document.documentElement.dataset.gibiItensOn ?? ''}`),
+  sub: (cb: () => void) => { const o = new MutationObserver(cb); o.observe(document.documentElement, { attributes: true, attributeFilter: ['data-gibi-itens-off', 'data-gibi-itens-on'] }); return () => o.disconnect() },
+}
+/** acessórios que a pessoa tirou e os que pôs antes da hora */
+const useItens = () => useSyncExternalStore(itensStore.sub, itensStore.get, () => '|').split('|').map(x => x.split(' '))
 const useOutfit = () => useSyncExternalStore(outfitStore.sub, outfitStore.get, () => '')
 
 /** Prévia do Gibi com uma roupinha (para o guarda-roupa). */
@@ -136,7 +142,7 @@ const HAS_OWN_TOP = new Set(['cafe', 'nuvem', 'morango', 'abobora', 'bruxinha', 
   'meianoite', 'aurora', 'grafite', 'floresta', 'cereja', 'ambar', 'galaxia', 'neon', 'chocolate', 'petroleo', 'vulcao', 'uva', 'pessego', 'limao', 'ceu', 'areia', 'algodao', 'coral', 'papel', 'matcha'])
 
 export function GibiFace({ size = 48, mood = 'idle', look = { x: 0, y: 0 }, level = 0, form: forced, act }: { size?: number; mood?: Mood; look?: { x: number; y: number }; level?: number; form?: string; act?: GibiAct }) {
-  const lv = gibiLevel(level).n
+  const [itensOff, itensOn] = useItens(), itens = level ? itensVisiveis(gibiLevel(level).n, itensOff, itensOn) : itensVisiveis(1, [], itensOn)
   const themeForm = useGibiForm(), form = forced ?? themeForm, outfit = useOutfit()
   const roupa = roupaDoTema(form) ?? (outfit && outfit !== 'nenhuma' && !(HAS_OWN_TOP.has(form) && document.documentElement.dataset.gibiOutfitAuto === '1') ? outfit : undefined)
   const [blink, setBlink] = useState(false)
@@ -156,7 +162,7 @@ export function GibiFace({ size = 48, mood = 'idle', look = { x: 0, y: 0 }, leve
       : mood === 'sad' ? <g><ellipse cx={cx + ex * .5} cy={37.5 + ey * .5} rx="3" ry="3.6" fill="var(--gibi-ink)" /><path d={`M${cx - 5} ${cx < 32 ? 31 : 32.5} l10 ${cx < 32 ? 1.5 : -1.5}`} stroke="var(--gibi-ink)" strokeWidth="1.8" strokeLinecap="round" /></g>
         : <motion.ellipse cx={cx + ex} cy={36 + ey} rx="3.2" animate={{ ry: blink ? .4 : 4.2 }} transition={{ duration: .07 }} fill="var(--gibi-ink)" />
   return <svg width={size} height={size} viewBox="0 0 64 64" overflow="visible" className="gibi-face" aria-hidden>
-    <NivelAtras lv={lv} roupa={roupa} />
+    <NivelAtras itens={itens} roupa={roupa} />
     <Extra form={form} back />
     {roupa && <Fantasia o={roupa} camada="tras" />}
     <Moeda act={act} />
@@ -183,7 +189,7 @@ export function GibiFace({ size = 48, mood = 'idle', look = { x: 0, y: 0 }, leve
     {/* chapéus sobem um pouco para o fecho dourado continuar aparecendo */}
     <g transform={SOBE.has(form) ? 'translate(0 -5)' : undefined}><Extra form={form} /></g>
     {roupa && <g transform={SOBE.has(roupa) ? 'translate(0 -5)' : undefined}><Outfit o={roupa} /></g>}
-    <NivelFrente lv={lv} roupa={roupa} />
+    <NivelFrente itens={itens} roupa={roupa} />
     {(act === 'sing' || act === 'sneeze') && <motion.ellipse cx="32" cy="47" rx="2.4" fill="var(--gibi-ink)" initial={{ ry: 0 }} animate={act === 'sing' ? { ry: [0, 2.6, 1, 2.6, 1, 2.6, 0] } : { ry: [0, 1, 3.4, 0] }} transition={{ duration: act === 'sing' ? 1.8 : .9 }} />}
     {act === 'yawn' && <motion.ellipse cx="32" cy="47" rx="3" fill="var(--gibi-ink)" initial={{ ry: 0 }} animate={{ ry: [0, 4, 4, 0] }} transition={{ duration: 1.4 }} />}
     {mood === 'sleep' && <motion.text x="48" y="18" fontSize="10" fill="var(--gibi-ink)" opacity=".6" animate={{ y: [18, 12, 18], opacity: [.2, .7, .2] }} transition={{ repeat: Infinity, duration: 2.4 }}>z</motion.text>}

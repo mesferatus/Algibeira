@@ -4,7 +4,7 @@ import { motion } from 'framer-motion'
 import type { Desafio } from '../lib/types'
 import { useBrl, useStore } from '../lib/store'
 import { useEditores } from './editores'
-import { DESAFIOS, ENFEITES, LUGARES, cofre, comprarEnfeite, estadoDesafio, infoDesafio, juntou52, missoes, moedinhas, type Lugar } from '../lib/jogo'
+import { DESAFIOS, ENFEITES, LUGARES, cofre, estadoDesafio, infoDesafio, juntou52, missoes, type Lugar } from '../lib/jogo'
 import { conquistas } from '../lib/conquistas'
 import { figurinha } from '../lib/desenho'
 import { entregarBlob } from '../lib/nativo'
@@ -15,31 +15,33 @@ import { Barra } from './linhas'
 import { Campo, CampoValor } from './campos'
 import { confirmar } from './Dialogo'
 import { GibiFace, gibiDo, type Mood } from './Gibi'
+import { Dobra } from './Dobra'
 import { Jogo } from './Jogo'
-import { Btn, Card, Modal, Seg } from './ui'
+import { Btn, Modal, Seg } from './ui'
 
-/** missões da semana, desafios, cofre, quarto, jogo e figurinhas: a coluna divertida da tela do Gibi */
+/** quarto, missões da semana, desafios, cofre, jogo e figurinhas: a parte divertida da tela do Gibi */
 export function Diversao() {
-  const { data, setSettings, mudar, toast } = useStore(), { abrir } = useEditores(), brl = useBrl(), s = data.settings, ms = missoes(data), ds = s.desafios ?? [], c = cofre(data), saldo = moedinhas(data)
-  const [loja, setLoja] = useState(false), [jogo, setJogo] = useState(false), [figs, setFigs] = useState(false), [novo52, setNovo52] = useState(false)
+  const { data, setSettings, toast } = useStore(), { abrir } = useEditores(), brl = useBrl(), s = data.settings, ms = missoes(data), ds = s.desafios ?? [], c = cofre(data)
+  const [jogo, setJogo] = useState(false), [figs, setFigs] = useState(false), [novo52, setNovo52] = useState(false)
   const comecar = (t: Desafio['tipo']) => { if (t === 'semanas52') { setNovo52(true); return } setSettings({ desafios: [...ds.filter(x => x.tipo !== t), { tipo: t, inicio: today() }] }); toast(`${infoDesafio(t).nome}: valendo a partir de hoje!`); play('fanfare'); gibiDo('cheer') }
   const parar = async (t: Desafio['tipo']) => { if (await confirmar('Encerrar este desafio?', { ok: 'Encerrar' })) setSettings({ desafios: ds.filter(x => x.tipo !== t) }) }
   return <>
-    <Card title="Missões da semana" sub={`${ms.filter(m => m.feito >= m.alvo).length} de ${ms.length}`}>{ms.map(m => <div key={m.id} className="missao"><span className="missao-i" aria-hidden>{comIcones(m.feito >= m.alvo ? '✅' : m.icone)}</span><span className="linha-t"><b>{m.nome}</b><Barra pct={m.feito / m.alvo * 100} cor="var(--accent)" /></span><small className="num">{m.feito}/{m.alvo}<br />+{m.pts}</small></div>)}<p className="muted nota-p">Trocam toda segunda. Os pontos entram sozinhos.</p></Card>
-    <Card title="Desafios">{ds.map(x => { const i = infoDesafio(x.tipo), e = estadoDesafio(data, x), env = data.envelopes.find(y => y.id === x.envelopeId); return <div key={x.tipo} className="missao"><span className="missao-i" aria-hidden>{comIcones(e.acabou ? '🏅' : i.icone)}</span><span className="linha-t"><b>{i.nome}</b><small>{e.acabou ? 'Você conseguiu!' : e.quebrou ? `Parou em ${fmt(e.quebrou.data)}: ${e.quebrou.descricao}` : e.falta ? `${e.texto}: faltam ${brl(e.falta)}` : e.texto}</small><Barra pct={e.pct} cor={e.quebrou ? 'var(--warn)' : 'var(--ok)'} /></span>
+    <Dobra id="gibi.loja" titulo="🛍️ Quarto e lojinha" sub="enfeites, bichinhos, jogo e figurinhas · tudo livre"><Quarto />
+      <div className="row wrap" style={{ gap: 8, margin: '10px 0 14px' }}><Btn variant="sm ghost" onClick={() => setJogo(true)}>{comIcones('🎮 ')}Pega-moedas</Btn><Btn variant="sm ghost" onClick={() => setFigs(true)}>{comIcones('💬 ')}Figurinhas</Btn></div>
+      {(Object.keys(LUGARES) as Lugar[]).map(l => { const uso = s.quarto?.[l]; return <div key={l} className="loja-cat"><div className="loja-ct"><b>{LUGARES[l]}</b>{uso && <button className="link" aria-label={`Tirar enfeite: ${LUGARES[l]}`} onClick={() => setSettings({ quarto: { ...s.quarto, [l]: '' } })}>tirar</button>}</div>
+        <div className="loja-g">{ENFEITES.filter(e => e.lugar === l).map(e => <button key={e.id} className={`loja-i ${uso === e.id ? 'on' : ''}`} aria-pressed={uso === e.id} onClick={() => { setSettings({ quarto: { ...s.quarto, [l]: uso === e.id ? '' : e.id } }); play('pop') }}><span className="loja-e" aria-hidden>{e.icone}</span><small>{e.nome}</small><i>{uso === e.id ? 'usando' : 'usar'}</i></button>)}</div></div> })}</Dobra>
+    <Dobra id="gibi.missoes" titulo="🎯 Missões da semana" sub={`${ms.filter(m => m.feito >= m.alvo).length} de ${ms.length}`}>{ms.map(m => <div key={m.id} className="missao"><span className="missao-i" aria-hidden>{comIcones(m.feito >= m.alvo ? '✅' : m.icone)}</span><span className="linha-t"><b>{m.nome}</b><Barra pct={m.feito / m.alvo * 100} cor="var(--accent)" /></span><small className="num">{m.feito}/{m.alvo}<br />+{m.pts}</small></div>)}<p className="muted nota-p">Trocam toda segunda. Os pontos entram sozinhos.</p></Dobra>
+    <Dobra id="gibi.desafios" titulo="🏅 Desafios" sub={ds.length ? `${ds.length} em andamento` : 'semana sem delivery, 52 semanas e mais'}>{ds.map(x => { const i = infoDesafio(x.tipo), e = estadoDesafio(data, x), env = data.envelopes.find(y => y.id === x.envelopeId); return <div key={x.tipo} className="missao"><span className="missao-i" aria-hidden>{comIcones(e.acabou ? '🏅' : i.icone)}</span><span className="linha-t"><b>{i.nome}</b><small>{e.acabou ? 'Você conseguiu!' : e.quebrou ? `Parou em ${fmt(e.quebrou.data)}: ${e.quebrou.descricao}` : e.falta ? `${e.texto}: faltam ${brl(e.falta)}` : e.texto}</small><Barra pct={e.pct} cor={e.quebrou ? 'var(--warn)' : 'var(--ok)'} /></span>
       <span className="missao-b">{!e.acabou && !!e.falta && env && <button className="btn sm soft" onClick={() => abrir({ k: 'mover', e: env })}>Guardar</button>}{(e.quebrou || e.acabou) && <button className="btn sm soft" onClick={() => comecar(x.tipo)}>De novo</button>}<button className="btn sm ghost" aria-label={`Encerrar ${i.nome}`} onClick={() => void (e.acabou ? setSettings({ desafios: ds.filter(y => y !== x) }) : parar(x.tipo))}>✕</button></span></div> })}
-      <div className="desafios">{DESAFIOS.filter(i => !ds.some(x => x.tipo === i.id)).map(i => <button key={i.id} className="desafio" onClick={() => comecar(i.id)}><span aria-hidden>{comIcones(i.icone)}</span><b>{i.nome}</b><small>{i.dica} · +{i.pts}</small></button>)}</div></Card>
-    <Card title="Quarto do Gibi" sub={`🪙 ${saldo} para gastar`}><Quarto /><div className="row wrap" style={{ gap: 8, marginTop: 10 }}><Btn variant="sm soft" onClick={() => setLoja(true)}>{comIcones('🛍️ ')}Lojinha</Btn><Btn variant="sm ghost" onClick={() => setJogo(true)}>{comIcones('🎮 ')}Pega-moedas</Btn><Btn variant="sm ghost" onClick={() => setFigs(true)}>{comIcones('💬 ')}Figurinhas</Btn></div></Card>
-    <Card title="Cofre" sub={c.metas ? `${Math.round(c.pct)}% das metas` : 'tudo que você guardou'}><Cofre pct={c.pct} /><div style={{ textAlign: 'center' }}><b className="num" style={{ fontSize: 20 }}>{brl(c.guardado)}</b><br /><small className="muted">{c.metas ? `em envelopes e investimentos · metas somam ${brl(c.metas)}` : 'em envelopes e investimentos'}</small></div></Card>
+      <div className="desafios">{DESAFIOS.filter(i => !ds.some(x => x.tipo === i.id)).map(i => <button key={i.id} className="desafio" onClick={() => comecar(i.id)}><span aria-hidden>{comIcones(i.icone)}</span><b>{i.nome}</b><small>{i.dica} · +{i.pts}</small></button>)}</div></Dobra>
+    <Dobra id="gibi.cofre" titulo="🏦 Cofre" sub={c.metas ? `${Math.round(c.pct)}% das metas` : 'tudo que você guardou'}><Cofre pct={c.pct} /><div style={{ textAlign: 'center' }}><b className="num" style={{ fontSize: 20 }}>{brl(c.guardado)}</b><br /><small className="muted">{c.metas ? `em envelopes e investimentos · metas somam ${brl(c.metas)}` : 'em envelopes e investimentos'}</small></div></Dobra>
     <Jogo aberto={jogo} fechar={() => setJogo(false)} />
     <Figurinhas aberto={figs} fechar={() => setFigs(false)} />
-    <Modal open={loja} onClose={() => setLoja(false)} title={`🛍️ Lojinha · 🪙 ${saldo}`}><Quarto /><p className="muted" style={{ margin: 0 }}>As moedinhas vêm dos pontos do Gibi. Gastar aqui não baixa o nível e não mexe no seu dinheiro.</p>
-      {(Object.keys(LUGARES) as Lugar[]).map(l => <div key={l}><div className="qa-sec">{LUGARES[l]}</div><div className="loja">{ENFEITES.filter(e => e.lugar === l).map(e => { const tem = s.loja?.includes(e.id), usa = tem && s.quarto?.[l] === e.id; return <button key={e.id} className={`loja-i ${usa ? 'on' : ''}`} aria-pressed={tem ? usa : undefined} aria-label={tem ? `${e.nome}: ${usa ? 'tirar do quarto' : 'pôr no quarto'}` : `Comprar ${e.nome} por ${e.preco}`} onClick={() => { if (tem) setSettings({ quarto: { ...s.quarto, [l]: usa ? '' : e.id } }); else if (saldo < e.preco) toast(`Faltam ${e.preco - saldo} moedinhas`); else { mudar(d => comprarEnfeite(d, e.id)); play('coin'); gibiDo('tada'); toast(`${e.icone} ${e.nome} é do Gibi!`) } }}><span aria-hidden>{comIcones(e.icone)}</span><b>{e.nome}</b><small>{tem ? usa ? 'no quarto' : 'guardado' : `🪙 ${e.preco}`}</small></button> })}</div></div>)}</Modal>
     <Novo52 aberto={novo52} fechar={() => setNovo52(false)} />
   </>
 }
 function Quarto() {
-  const { data } = useStore(), q = data.settings.quarto ?? {}, em = (l: Lugar) => ENFEITES.find(e => e.id === q[l] && data.settings.loja?.includes(e.id)), ganhas = conquistas(data).filter(c => c.ganhou).slice(-7)
+  const { data } = useStore(), q = data.settings.quarto ?? {}, em = (l: Lugar) => ENFEITES.find(e => e.id === q[l]), ganhas = conquistas(data).filter(c => c.ganhou).slice(-7)
   return <div className="quarto" role="img" aria-label={`Quarto do Gibi com ${(Object.keys(LUGARES) as Lugar[]).map(em).filter(Boolean).map(e => e!.nome).join(', ') || 'só a prateleira de troféus'}`}>
     <span className="q-janela">{em('janela')?.icone}</span><span className="q-parede">{em('parede')?.icone}</span><span className="q-prateleira">{ganhas.length ? ganhas.map(c => <i key={c.id} title={c.nome}>{comIcones(c.icone)}</i>) : <small>troféus aqui</small>}</span>
     <span className="q-mesa">{em('mesa')?.icone}</span><span className="q-chao">{em('chao')?.icone}</span><span className="q-bicho">{em('bicho')?.icone}</span><span className="q-gibi"><GibiFace size={78} mood="happy" level={data.settings.gibiXp} /></span></div>
@@ -56,7 +58,7 @@ function Novo52({ aberto, fechar }: { aberto: boolean; fechar: () => void }) {
   return <Modal open={aberto} onClose={fechar} title="🐷 52 semanas guardando" footer={<Btn variant="primary" disabled={!id || !passo} onClick={() => { setSettings({ desafios: [...(data.settings.desafios ?? []).filter(x => x.tipo !== 'semanas52'), { tipo: 'semanas52', inicio: today(), envelopeId: id, passo, base: Math.max(0, noEnvelope(data, id)) }] }); toast('Desafio começou! Guarde a primeira semana 🐷'); fechar() }}>Começar</Btn>}>
     <p className="muted" style={{ margin: 0 }}>Na primeira semana você guarda um pouquinho, e a cada semana aumenta o mesmo tanto.</p>
     <Campo rotulo="Na primeira semana">{i => <CampoValor id={i} valor={passo} onChange={setPasso} />}</Campo>
-    {vivos.length ? <Campo rotulo="Guardar em qual envelope?">{i => <select id={i} className="select" value={id} onChange={e => setEnv(e.target.value)}>{vivos.map(e => <option key={e.id} value={e.id}>{e.nome}</option>)}</select>}</Campo> : <p className="muted">Crie um envelope primeiro, em Envelopes.</p>}
+    {vivos.length ? <Campo rotulo="Guardar em qual envelope?">{i => <select id={i} className="select" value={id} onChange={e => setEnv(e.target.value)}>{vivos.map(e => <option key={e.id} value={e.id}>{e.nome}</option>)}</select>}</Campo> : <p className="muted">Crie um envelope primeiro, em Dinheiro, Orçamento.</p>}
     {passo > 0 && <p style={{ margin: 0 }}>A última semana pede <b>{brl(passo * 52)}</b>, e no fim você tem <b>{brl(juntou52(passo, 52))}</b>.</p>}</Modal>
 }
 const FIGS: [Mood, string][] = [['happy', ''], ['love', 'te amo!'], ['wow', 'caiu o pix?'], ['sad', 'tô sem dinheiro'], ['brava', 'cadê meu dinheiro?'], ['sleep', 'só dia 5…'], ['happy', 'paguei tudo!'], ['think', 'fazendo as contas'], ['sonolenta', 'boleto de novo']]

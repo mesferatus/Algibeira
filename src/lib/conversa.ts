@@ -144,7 +144,7 @@ export function conversar(d: Data, pedido: string, brl: (v: number) => string, h
     const alvo = n.split(/\b(?:para|pra|por|era)\b/).at(-1)!, v = acharValor(alvo), cat = v ? undefined : melhor(d.categorias.filter(c => c.tipo === l?.tipo), alvo)
     if (l && (v || cat)) return { texto: 'Corrijo assim?', acoes: [{ t: 'editar', id: l.id, ...(v ? { valor: v.valor } : { categoriaId: cat!.id }) }] }
     if (l && troca) return { texto: `Mudo **${l.descricao}** para quanto? Escreva “muda o último gasto para 40”.` }
-    if (some || tem(/\bultim[oa]\b/)) return { texto: 'Não achei esse lançamento. Abra em Gastos para corrigir.', efeito: { e: 'ir', tela: 'gastos' } }
+    if (some || tem(/\bultim[oa]\b/)) return { texto: 'Não achei esse lançamento. Abri os gastos para você corrigir.', efeito: { e: 'ir', tela: 'gastos' } }
   }
   // ---- envelope novo ----
   if (tem(/\b(cria|crie|criar|novo|nova|abre|faz)\b.*\b(envelope|meta|cofrinho|caixinha)\b/)) {
@@ -163,7 +163,7 @@ export function conversar(d: Data, pedido: string, brl: (v: number) => string, h
   if ((guarda || tiraDe) && !tem(/\blista\b/)) {
     const v = acharValor(n), e = melhor(d.envelopes, n) ?? (d.envelopes.length === 1 ? d.envelopes[0] : undefined)
     if (v && e) return { texto: guarda ? 'Dinheiro separado continua na conta, só deixa de ficar livre:' : 'Volta a ficar livre:', acoes: [{ t: 'envelope', id: e.id, valor: guarda ? v.valor : -v.valor }] }
-    if (v && guarda) return d.envelopes.length ? { texto: 'Em qual envelope?', sugestoes: d.envelopes.slice(0, 4).map(x => `guarda ${String(v.valor / 100).replace('.', ',')} em ${x.nome}`) } : { texto: 'Você ainda não tem envelopes. Crie o primeiro na tela Envelopes e eu guardo lá.', efeito: { e: 'ir', tela: 'envelopes' } }
+    if (v && guarda) return d.envelopes.length ? { texto: 'Em qual envelope?', sugestoes: d.envelopes.slice(0, 4).map(x => `guarda ${String(v.valor / 100).replace('.', ',')} em ${x.nome}`) } : { texto: 'Você ainda não tem envelopes. Abri Dinheiro, Orçamento para você criar o primeiro.', efeito: { e: 'ir', tela: 'envelopes' } }
   }
   // ---- transferência ----
   if (tem(/\b(transferi|transferir|transfere|passei|passa)\b/)) {
@@ -208,7 +208,7 @@ export function conversar(d: Data, pedido: string, brl: (v: number) => string, h
     if (nomes.length) return { texto: 'Já está na lista ✓' }
   }
   const r = responder(d, n, brl, hoje); if (r) return r
-  return { texto: 'Essa eu não peguei 🤔 Tente de um destes jeitos:', naoEntendi: true, sugestoes: ['gastei 30 no mercado', 'quanto gastei este mês?', 'o que vence essa semana?', 'ajuda'] }
+  return { texto: 'Essa eu não peguei 🤔 É alguma destas? Toque e eu aprendo, ou escreva de outro jeito.', naoEntendi: true, sugestoes: pedidosPerto(n) }
 }
 
 /** quanto sobra num mês comum: o que entra todo mês, menos as contas e o dia a dia dos últimos 30 dias */
@@ -235,7 +235,7 @@ function responder(d: Data, n: string, brl: (v: number) => string, hoje: string)
   }
   if (tem(/\b(fecha|fechar|termina|terminar|previsao|projecao)\b/)) { const p = previsao(d, hoje); return { texto: `No ritmo de agora, ${nomeMes(mes)} deve fechar em **${brl(p.total)}** de gastos:\n${linhas([`${brl(p.saiu)} já saíram`, `${brl(p.contas)} de contas em aberto`, `${brl(p.ritmo)} do dia a dia, se continuar igual`])}` } }
   if (tem(/\b(quando)\b.*\b(recebo|cai|entra|salario)\b|\bproximo (salario|pagamento)\b|\bquanto (vou receber|recebo)\b/)) {
-    const xs = agenda(d, hoje, mais(hoje, 60), 'receber').filter(v => !v.pago).slice(0, 3); return { texto: xs.length ? `Próximos recebimentos:\n${linhas(xs.map(venc))}` : 'Não tem nenhum recebimento cadastrado. Crie em Contas e eu aviso.' } }
+    const xs = agenda(d, hoje, mais(hoje, 60), 'receber').filter(v => !v.pago).slice(0, 3); return { texto: xs.length ? `Próximos recebimentos:\n${linhas(xs.map(venc))}` : 'Não tem nenhum recebimento cadastrado. Crie em Dinheiro, Contas e eu aviso.' } }
   if (tem(/\b(venc\w*|contas?|boletos?|pagar|devo)\b/) && !tem(/\b(na conta|minha conta|gastei|saldo)\b/)) {
     const atras = emAberto(d, 0, hoje).filter(v => v.ref < hoje), dias = tem(/\bmes\b/) ? daysBetween(hoje, diaNoMes(mes, 31)) : tem(/\bhoje\b/) ? 0 : tem(/\bamanha\b/) ? 1 : 7, xs = emAberto(d, dias, hoje).filter(v => v.ref >= hoje)
     if (!xs.length && !atras.length) { const p = emAberto(d, 60, hoje)[0]; return { texto: `Nada vence ${dias === 0 ? 'hoje' : dias === 1 ? 'até amanhã' : tem(/\bmes\b/) ? 'até o fim do mês' : 'nos próximos 7 dias'} 🎉${p ? ` A próxima é ${venc(p)}.` : ''}` } }
@@ -286,6 +286,14 @@ function responder(d: Data, n: string, brl: (v: number) => string, hoje: string)
   return null
 }
 
+/** perguntas que ele sempre entende, com palavras que costumam aparecer em volta delas */
+const PEDIDOS: [string, string][] = [['Quanto gastei este mês?', 'gasto gastei despesa saiu torrei fui foi'], ['O que vence essa semana?', 'conta boleto pagar vencer atrasado'], ['Quanto eu tenho?', 'saldo dinheiro grana bufunfa banco conta sobrou'], ['Posso gastar 100?', 'posso comprar da caro vale'], ['Como fecha o mês?', 'futuro previsao fim acabar vai dar'],
+  ['O que falta comprar?', 'lista mercado feira compras acabou'], ['Como estão os limites?', 'orcamento limite categoria passei'], ['Quanto tenho nos envelopes?', 'envelope guardado meta juntei reserva'], ['Quais são minhas assinaturas?', 'streaming mensal assino plano'], ['Quanto tenho investido?', 'investimento acao rendeu carteira cdb'], ['O que falta na casa?', 'limpar arrumar casa habito rotina'], ['Dica para economizar', 'economia cortar poupar gastar menos']]
+/** os pedidos mais parecidos com o que a pessoa escreveu */
+export function pedidosPerto(pedido: string, fora?: string, quantos = 4): string[] {
+  const ps = plano(pedido).split(/\W+/).filter(p => p.length > 2 && !/^(como|que|qual|quais|quanto|quando|para|esta|este|esse|essa|meu|minha|com|uma|tem|vai)$/.test(p)).map(p => p.slice(0, 5))
+  return PEDIDOS.map(([t, dica], i) => { const k = plano(`${t} ${dica}`); return { t, v: ps.filter(p => new RegExp(`\\b${p}`).test(k)).length - i / 100 } }).filter(x => x.t !== fora).sort((a, b) => b.v - a.v).slice(0, quantos).map(x => x.t)
+}
 /** Sugestões embaixo da caixa: mudam com a hora e com o que está pendente. */
 export function chipsDaHora(d: Data, agora = new Date()): string[] {
   const h = agora.getHours(), v = emAberto(d, 7)[0]

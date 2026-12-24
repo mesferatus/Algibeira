@@ -24,7 +24,7 @@ export function Rachar({ aberto, fechar, l }: P & { l: Lancamento }) {
   const { setSettings } = useStore()
   const ok = async () => {
     const agora = today(), novas: Divida[] = xs.map(n => ({ id: uid(), nome: `${n}: ${l.descricao}`, quem: 'outro', total: parte, inicio: agora })); setSettings({ minhaChave: chave.trim() || undefined })
-    mudar(d => ({ ...d, dividas: [...d.dividas, ...novas] }), `${plural(xs.length, 'pessoa anotada', 'pessoas anotadas')} em Planejar, Dívidas`); fechar()
+    mudar(d => ({ ...d, dividas: [...d.dividas, ...novas] }), `${plural(xs.length, 'pessoa anotada', 'pessoas anotadas')} em Dinheiro, Contas, Dívidas`); fechar()
     const r = await compartilharTexto(`Oi! ${l.descricao} (${fmt(l.data)}) deu ${real(l.valor)}. A parte de cada um é ${real(parte)}.${chave.trim() ? `\nMeu Pix: ${chave.trim()}` : ''}`); if (r === 'copiado') toast('Mensagem copiada: é só colar na conversa')
   }
   return <Modal open={aberto} onClose={fechar} title="Rachar com alguém" footer={<Btn variant="primary" disabled={!xs.length} onClick={() => void ok()}>Anotar e cobrar</Btn>}>
@@ -32,7 +32,7 @@ export function Rachar({ aberto, fechar, l }: P & { l: Lancamento }) {
     <Campo rotulo="Com quem? (separe os nomes por vírgula)">{id => <input id={id} className="input" autoFocus value={nomes} onChange={e => setNomes(e.target.value)} />}</Campo>
     {antigos.length > 0 && <div className="row wrap">{antigos.map(n => <button key={n} type="button" className="chip" onClick={() => setNomes([...xs.filter(x => x !== n), n].join(', '))}>+ {n}</button>)}</div>}
     <Campo rotulo="Seu Pix, para ir na mensagem (opcional)">{id => <input id={id} className="input" value={chave} onChange={e => setChave(e.target.value)} />}</Campo>
-    {xs.length > 0 && <p style={{ margin: 0 }}>Cada um paga <b>{brl(parte)}</b>, contando você. Quando receberem, marque em Planejar, Dívidas.</p>}
+    {xs.length > 0 && <p style={{ margin: 0 }}>Cada um paga <b>{brl(parte)}</b>, contando você. Quando receberem, marque em Dinheiro, Contas, Dívidas.</p>}
   </Modal>
 }
 const MOEDAS: Record<string, string> = { USD: 'US$', EUR: '€', GBP: '£', ARS: 'AR$', CLP: 'CLP$', UYU: 'UY$', PYG: '₲' }

@@ -46,7 +46,7 @@ export default function Compras() {
   const marcar = (i: ItemCompra) => mudar(d => ({ ...d, itens: d.itens.map(x => x.id === i.id ? { ...x, feito: !x.feito } : x) }))
   const mover = (i: ItemCompra, para: Lista) => mudar(d => ({ ...d, itens: d.itens.map(x => x.id === i.id ? { ...x, lista: para, feito: false, secao: para === 'mercado' ? x.secao ?? secaoDe(x.nome) : x.secao } : x) }), `${i.nome} foi para ${LISTAS.find(l => l.v === para)!.l} ✓`)
   const comprar = (i: ItemCompra) => abrir({ k: 'lancar', item: i, pre: compraDe(data, i) })
-  const Mover = ({ i }: { i: ItemCompra }) => <select className="mover" aria-label={`Mover ${i.nome}`} value="" onChange={e => mover(i, e.target.value as Lista)}><option value="" disabled>{comIcones('⇄')}</option>{LISTAS.filter(l => l.v !== i.lista).map(l => <option key={l.v} value={l.v}>Mover para {l.l}</option>)}</select>
+  const Mover = ({ i }: { i: ItemCompra }) => <select className="mover" aria-label={`Mover ${i.nome}`} value="" onChange={e => mover(i, e.target.value as Lista)}><option value="" disabled>{'⇄'}</option>{LISTAS.filter(l => l.v !== i.lista).map(l => <option key={l.v} value={l.v}>Mover para {l.l}</option>)}</select>
   return <Page>
     <div className="head"><div><h1>Compras</h1><p>{aba === 'mercado' ? 'Marque enquanto coloca no carrinho' : aba === 'urgentes' ? 'O que não dá para esperar' : 'O que eu quero, sem pressa'}</p></div>
       <Seg value={aba} onChange={setAba} options={LISTAS.map(l => { const n = data.itens.filter(i => i.lista === l.v && !i.feito).length; return { v: l.v, l: n ? `${l.l} ${n}` : l.l } })} /></div>

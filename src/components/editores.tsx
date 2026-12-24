@@ -40,7 +40,7 @@ export type Janela =
   | { k: 'fatura'; conta: Conta }
   | { k: 'envelope'; e?: Envelope }
   | { k: 'mover'; e: Envelope; tira?: boolean }
-  | { k: 'importar'; texto?: string }
+  | { k: 'importar'; texto?: string; arquivo?: File }
   | { k: 'separar'; l: Lancamento }
   | { k: 'rachar'; l: Lancamento }
   | { k: 'lixeira' }
@@ -84,7 +84,7 @@ export function EditoresProvider({ children }: { children: ReactNode }) {
     {j?.k === 'fatura' && <Fatura key={n} {...p} conta={j.conta} />}
     {j?.k === 'envelope' && <EdEnvelope key={n} {...p} e={j.e} />}
     {j?.k === 'mover' && <Mover key={n} {...p} e={j.e} tira={j.tira} />}
-    {j?.k === 'importar' && <Importar key={n} {...p} texto={j.texto} />}
+    {j?.k === 'importar' && <Importar key={n} {...p} texto={j.texto} arquivo={j.arquivo} />}
     {j?.k === 'separar' && <SepararGasto key={n} {...p} l={j.l} />}
     {j?.k === 'rachar' && <Rachar key={n} {...p} l={j.l} />}
     {j?.k === 'lixeira' && <Lixeira key={n} {...p} />}

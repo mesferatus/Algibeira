@@ -1,4 +1,4 @@
-/* A parte divertida: prêmios por bons hábitos, missões da semana, desafios, moedinhas e o quarto do Gibi. Tudo sai das anotações; nada disso mexe nos números de dinheiro. */
+/* A parte divertida: prêmios por bons hábitos, missões da semana, desafios e o quarto do Gibi. Tudo sai das anotações; nada disso mexe nos números de dinheiro. */
 import type { Data, Desafio, Lancamento } from './types'
 import { agenda, entrouNoMes, gastoAte, mais, mesDe, noEnvelope, orcamento, raiz, somaMes, totalInvestido } from './contas'
 import { daysBetween, parse, today } from './date'
@@ -68,19 +68,15 @@ export function premios(d: Data, hoje = today()): Premio[] {
 
 // ---------------- lojinha e quarto ----------------
 export type Lugar = 'parede' | 'janela' | 'chao' | 'mesa' | 'bicho'
-export interface Enfeite { id: string; lugar: Lugar; icone: string; nome: string; preco: number }
+export interface Enfeite { id: string; lugar: Lugar; icone: string; nome: string }
 export const LUGARES: Record<Lugar, string> = { janela: 'Janela', parede: 'Parede', mesa: 'Mesinha', chao: 'Chão', bicho: 'Bichinho' }
 export const ENFEITES: Enfeite[] = [
-  { id: 'j-sol', lugar: 'janela', icone: '🌅', nome: 'Nascer do sol', preco: 20 }, { id: 'j-noite', lugar: 'janela', icone: '🌃', nome: 'Cidade à noite', preco: 40 }, { id: 'j-praia', lugar: 'janela', icone: '🏖️', nome: 'Vista para a praia', preco: 80 }, { id: 'j-galaxia', lugar: 'janela', icone: '🌌', nome: 'Galáxia', preco: 150 },
-  { id: 'p-quadro', lugar: 'parede', icone: '🖼️', nome: 'Quadro', preco: 20 }, { id: 'p-relogio', lugar: 'parede', icone: '🕰️', nome: 'Relógio antigo', preco: 45 }, { id: 'p-luzes', lugar: 'parede', icone: '🎏', nome: 'Bandeirinhas', preco: 60 }, { id: 'p-guitarra', lugar: 'parede', icone: '🎸', nome: 'Guitarra', preco: 110 },
-  { id: 'm-planta', lugar: 'mesa', icone: '🪴', nome: 'Plantinha', preco: 15 }, { id: 'm-cafe', lugar: 'mesa', icone: '☕', nome: 'Cafezinho', preco: 25 }, { id: 'm-lava', lugar: 'mesa', icone: '🔮', nome: 'Bola de cristal', preco: 70 }, { id: 'm-pc', lugar: 'mesa', icone: '🖥️', nome: 'Computador', preco: 130 },
-  { id: 'c-puff', lugar: 'chao', icone: '🛋️', nome: 'Sofá', preco: 50 }, { id: 'c-bola', lugar: 'chao', icone: '⚽', nome: 'Bola', preco: 25 }, { id: 'c-livros', lugar: 'chao', icone: '📚', nome: 'Pilha de livros', preco: 35 }, { id: 'c-bau', lugar: 'chao', icone: '🧰', nome: 'Baú de tesouro', preco: 120 },
-  { id: 'b-gato', lugar: 'bicho', icone: '🐈', nome: 'Gatinho', preco: 60 }, { id: 'b-cao', lugar: 'bicho', icone: '🐕', nome: 'Cachorrinho', preco: 60 }, { id: 'b-pinto', lugar: 'bicho', icone: '🐥', nome: 'Pintinho', preco: 40 }, { id: 'b-dino', lugar: 'bicho', icone: '🦕', nome: 'Dino', preco: 160 },
+  { id: 'j-sol', lugar: 'janela', icone: '🌅', nome: 'Nascer do sol' }, { id: 'j-noite', lugar: 'janela', icone: '🌃', nome: 'Cidade à noite' }, { id: 'j-praia', lugar: 'janela', icone: '🏖️', nome: 'Vista para a praia' }, { id: 'j-galaxia', lugar: 'janela', icone: '🌌', nome: 'Galáxia' },
+  { id: 'p-quadro', lugar: 'parede', icone: '🖼️', nome: 'Quadro' }, { id: 'p-relogio', lugar: 'parede', icone: '🕰️', nome: 'Relógio antigo' }, { id: 'p-luzes', lugar: 'parede', icone: '🎏', nome: 'Bandeirinhas' }, { id: 'p-guitarra', lugar: 'parede', icone: '🎸', nome: 'Guitarra' },
+  { id: 'm-planta', lugar: 'mesa', icone: '🪴', nome: 'Plantinha' }, { id: 'm-cafe', lugar: 'mesa', icone: '☕', nome: 'Cafezinho' }, { id: 'm-lava', lugar: 'mesa', icone: '🔮', nome: 'Bola de cristal' }, { id: 'm-pc', lugar: 'mesa', icone: '🖥️', nome: 'Computador' },
+  { id: 'c-puff', lugar: 'chao', icone: '🛋️', nome: 'Sofá' }, { id: 'c-bola', lugar: 'chao', icone: '⚽', nome: 'Bola' }, { id: 'c-livros', lugar: 'chao', icone: '📚', nome: 'Pilha de livros' }, { id: 'c-bau', lugar: 'chao', icone: '🧰', nome: 'Baú de tesouro' },
+  { id: 'b-gato', lugar: 'bicho', icone: '🐈', nome: 'Gatinho' }, { id: 'b-cao', lugar: 'bicho', icone: '🐕', nome: 'Cachorrinho' }, { id: 'b-pinto', lugar: 'bicho', icone: '🐥', nome: 'Pintinho' }, { id: 'b-dino', lugar: 'bicho', icone: '🦕', nome: 'Dino' },
 ]
-/** moedinhas para a lojinha: os pontos do Gibi menos o que já foi trocado (o nível não cai) */
-export const gastoLoja = (d: Data) => (d.settings.loja ?? []).reduce((s, id) => s + (ENFEITES.find(e => e.id === id)?.preco ?? 0), 0)
-export const moedinhas = (d: Data) => Math.max(0, (d.settings.gibiXp ?? 0) - gastoLoja(d))
-export const comprarEnfeite = (d: Data, id: string): Data => { const e = ENFEITES.find(x => x.id === id); return !e || d.settings.loja?.includes(id) || moedinhas(d) < e.preco ? d : { ...d, settings: { ...d.settings, loja: [...(d.settings.loja ?? []), id], quarto: { ...d.settings.quarto, [e.lugar]: id } } } }
 /** o cofre: quanto das metas já foi guardado */
 export function cofre(d: Data) { const es = d.envelopes.filter(e => !e.arquivado), guardado = es.reduce((s, e) => s + Math.max(0, noEnvelope(d, e.id)), 0) + totalInvestido(d), metas = es.reduce((s, e) => s + (e.meta ?? 0), 0); return { guardado, metas, pct: metas ? Math.min(100, guardado / metas * 100) : guardado ? Math.min(90, Math.log10(guardado / 100 + 1) * 18) : 0 } }
 

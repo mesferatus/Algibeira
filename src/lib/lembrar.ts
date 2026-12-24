@@ -17,3 +17,5 @@ export function useLembrado<T>(chave: string, inicial: T | (() => T)): [T, (v: T
   const por = useCallback((n: T | ((a: T) => T)) => lembrarDe(chave, typeof n === 'function' ? (n as (a: T) => T)(guardado.has(chave) ? guardado.get(chave) as T : comeco()) : n), [chave]) // eslint-disable-line react-hooks/exhaustive-deps
   return [v, por]
 }
+/** recado para a próxima tela, lido uma vez só */
+export const pegarRecado = <T>(chave: string): T | undefined => { const v = guardado.get(chave) as T | undefined; guardado.delete(chave); return v }

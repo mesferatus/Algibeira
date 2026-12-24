@@ -1,5 +1,5 @@
 import { comIcones } from '../lib/comIcones'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { contaPadrao, useBrl, useStore } from '../lib/store'
 import { decodificar, lerExtrato, preparar, virarLancamento, type Linha } from '../lib/extrato'
 import { PdfComSenha, lerFatura, linhasDoPdf } from '../lib/pdf'
@@ -11,7 +11,7 @@ import { Btn, Modal, plural } from './ui'
 import { Campo, EscolheCategoria, EscolheConta } from './campos'
 
 /** Extrato do banco ou fatura do cartão: escolhe o arquivo, confere e só entra o que é novo. */
-export function Importar({ aberto, fechar, texto }: { aberto: boolean; fechar: () => void; texto?: string }) {
+export function Importar({ aberto, fechar, texto, arquivo }: { aberto: boolean; fechar: () => void; texto?: string; arquivo?: File }) {
   const { data, mudar } = useStore(), brl = useBrl(), arq = useRef<HTMLInputElement>(null)
   const [linhas, setLinhas] = useState<Linha[] | null>(() => texto ? lerExtrato(texto) : null), [conta, setConta] = useState(contaPadrao(data)), [sem, setSem] = useState<Set<number>>(new Set()), [com, setCom] = useState<Set<number>>(new Set()), [cats, setCats] = useState<Record<number, string>>({}), [n, setN] = useState(80)
   const xs = useMemo(() => linhas ? preparar(data, linhas, conta) : [], [linhas, conta]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -23,6 +23,7 @@ export function Importar({ aberto, fechar, texto }: { aberto: boolean; fechar: (
   // PDF de banco costuma ter senha: ela só abre o arquivo, não fica guardada
   const doPdf = async (f: File) => { for (let senha: string | undefined, vez = 0; ; vez++) try { const ls = lerFatura(await linhasDoPdf(await f.arrayBuffer(), senha)); return compraPositiva(ls) ? ls.map(x => ({ ...x, valor: -x.valor })) : ls } catch (e) { if (!(e instanceof PdfComSenha) || vez > 4) throw e; const s = await perguntar(e.errada ? 'Senha errada. Tente de novo' : 'Este PDF tem senha (costuma ser parte do CPF)', { senha: true }); if (!s) return null; senha = s } }
   const abrirArq = async (f?: File) => { if (f) { let ls: Linha[] | null; if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') { setLendo(true); try { ls = await doPdf(f) } catch (e) { logErro('ler pdf', e); ls = [] } setLendo(false); if (!ls) return } else ls = lerExtrato(decodificar(await f.arrayBuffer())); setLinhas(ls); setSem(new Set()); setCom(new Set()); setCats({}) } }
+  useEffect(() => { void abrirArq(arquivo) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const ok = () => {
     const novos = escolhidos.map(({ x, i }) => ({ ...virarLancamento(x, conta, uid()), categoriaId: (i in cats ? cats[i] : x.categoriaId) || undefined })), marca = new Map(xs.filter(x => x.ja && x.fit && !x.ja.fit).map(x => [x.ja!.id, x.fit!]))
     mudar(d => ({ ...d, lancamentos: [...d.lancamentos.map(l => marca.has(l.id) ? { ...l, fit: marca.get(l.id) } : l), ...novos] }), `${plural(novos.length, 'lançamento entrou', 'lançamentos entraram')} ✓`); fechar()

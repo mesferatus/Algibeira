@@ -1,5 +1,13 @@
 /** O que mudou em cada versão, da mais nova para a mais antiga. */
 export const NOVIDADES: { id: string; itens: [string, string][] }[] = [
+  { id: '2026-12-24j', itens: [
+    ['🧭', 'Menos abas: gastos, contas, orçamento e investimentos agora moram em Dinheiro. Previsão e fechamento do mês foram para Insights, e a tela Vida para Rotina. Nada se perdeu'],
+    ['📅', 'Calendário por mês, semana, lista ou ano'],
+    ['📎', 'Mande para o Gibi a foto do recibo, o boleto ou o extrato'],
+    ['💡', 'O Gibi aprende o seu jeito de falar, guarda o que você pede para lembrar e conversa por voz'],
+    ['⚙️', 'Configurar o Gibi: cérebro, voz, jeito de responder e o que ele lembra'],
+    ['👗', 'Roupas, acessórios e enfeites do Gibi, tudo liberado'],
+  ] },
   { id: '2026-12-24i', itens: [
     ['🧠', 'Cérebro maior para o Gibi: uma IA que roda no próprio aparelho. Ligue em Ajustes, se quiser'],
   ] },

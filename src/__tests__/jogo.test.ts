@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { vazio } from '../lib/padrao'
-import { comprarEnfeite, emHoras, estadoDesafio, juntou52, missoes, moedinhas, premios } from '../lib/jogo'
+import { emHoras, estadoDesafio, juntou52, missoes, premios } from '../lib/jogo'
 import { fazerXlsx, folhas, serial } from '../lib/planilha'
 import { gerarIcs } from '../lib/agendaIcs'
 import { retrospectiva } from '../lib/retro'
@@ -44,14 +44,10 @@ describe('missões, desafios e prêmios', () => {
     expect(estadoDesafio(d, { tipo: 'semanas52', inicio: '2026-12-01', envelopeId: 'e', passo: 100, base: 5000 }, '2026-12-09')).toMatchObject({ semana: 2, falta: 100, acabou: false })
   })
 })
-describe('lojinha e horas de trabalho', () => {
-  it('compra com moedinhas sem baixar os pontos', () => {
-    const d = vazio(); d.settings.gibiXp = 30; const n = comprarEnfeite(d, 'm-planta')
-    expect(n.settings.gibiXp).toBe(30); expect(moedinhas(n)).toBe(15); expect(n.settings.quarto?.mesa).toBe('m-planta'); expect(comprarEnfeite(n, 'b-gato')).toBe(n); expect(comprarEnfeite(n, 'm-planta')).toBe(n)
-  })
-  it('dois aparelhos: enfeites e prêmios somam', () => {
-    const a = vazio(), b = vazio(); a.settings.loja = ['m-planta']; b.settings.loja = ['b-gato']; a.settings.premios = ['x']; b.settings.premios = ['y']
-    const n = juntarAparelhos(a, b); expect([...n.settings.loja!].sort()).toEqual(['b-gato', 'm-planta']); expect([...n.settings.premios!].sort()).toEqual(['x', 'y'])
+describe('prêmios e horas de trabalho', () => {
+  it('dois aparelhos: prêmios pagos somam', () => {
+    const a = vazio(), b = vazio(); a.settings.premios = ['x']; b.settings.premios = ['y']
+    expect([...juntarAparelhos(a, b).settings.premios!].sort()).toEqual(['x', 'y'])
   })
   it('calcula horas pelo salário', () => {
     const d = com([], { compromissos: [{ id: 's', nome: 'Salário', direcao: 'receber', valor: 200000, inicio: '2026-01-05', repete: 'mensal' }] }); expect(emHoras(d, 10000)).toBeUndefined()

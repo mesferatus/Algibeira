@@ -35,7 +35,7 @@ export function Relatorios({ aberto, fechar }: P) {
     <L i="🖼️" t="Imagem para compartilhar" d="O mês num cartão, sem mostrar valores se quiser" f={() => abrir({ k: 'imagem' })} />
     <L i="📊" t="Planilha do Excel" d="Lançamentos, meses, contas, envelopes e carteira" f={() => void excel()} />
     <L i="📅" t="Vencimentos na agenda" d="Arquivo para o Kairotec ou o Google Agenda" on={ics} f={() => setIcs(v => !v)} /></div>
-    {ics && <div className="pilha"><p className="muted" style={{ margin: 0 }}>São os próximos 6 meses de contas, recebimentos e datas da tela Vida. No Kairotec, importe em Ajustes, Lembretes e calendário. Quando algo mudar aqui, baixe de novo.</p><label className="marca"><input type="checkbox" checked={valores} onChange={e => setValores(e.target.checked)} />Mostrar os valores no nome</label><Btn variant="sm primary" onClick={() => void agendaIcs()}>Criar arquivo</Btn></div>}
+    {ics && <div className="pilha"><p className="muted" style={{ margin: 0 }}>São os próximos 6 meses de contas, recebimentos e datas da Rotina. No Kairotec, importe em Ajustes, Lembretes e calendário. Quando algo mudar aqui, baixe de novo.</p><label className="marca"><input type="checkbox" checked={valores} onChange={e => setValores(e.target.checked)} />Mostrar os valores no nome</label><Btn variant="sm primary" onClick={() => void agendaIcs()}>Criar arquivo</Btn></div>}
   </Modal>
 }
 

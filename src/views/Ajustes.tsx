@@ -15,8 +15,7 @@ import { PASTAS, THEMES } from '../lib/temas'
 import { TEMA_PADRAO, contraste } from '../lib/tema'
 import { WIDGETS_PC, pc, type AjustesPC } from '../lib/pc'
 import { porHora } from '../lib/jogo'
-import { AjustesCerebro } from '../components/AjustesCerebro'
-import { cerebroAtual } from '../lib/cerebro'
+import { lembrarDe, pegarRecado } from '../lib/lembrar'
 import { logErro } from '../lib/diag'
 import { hashPin } from '../lib/pin'
 import { cofreAberto, conferirSenha, desligarCofre, ligarCofre } from '../lib/cofre'
@@ -48,13 +47,13 @@ function Sec({ id, icon, title, sub, aberta, abre, painel, children }: SecP & { 
 }
 
 /** o que a busca dos ajustes acha: seção, nome e outras palavras */
-const ACHAR: [string, string, string][] = [['cerebro', 'Cérebro maior do Gibi (IA no aparelho)', 'ia inteligencia modelo offline'], ['nuvem', 'Sincronizar celular e PC', 'nuvem github computador outro aparelho'], ['dados', 'Cópia numa pasta', 'backup automático senha'], ['voce', 'Seu nome', 'apelido'], ['freio', 'Pergunta antes de compra grande', 'impulso esperar limite'], ['freio', 'Horas de trabalho', 'salario quanto custa'], ['tema', 'Meu tema', 'cor propria criar'], ['lembretes', 'Perguntar à noite', 'relogio notificacao responder'], ['voce', 'Semana começa', 'domingo segunda'], ['voce', 'Sons', 'barulho volume'], ['voce', 'Animações', 'movimento'], ['voce', 'Dicas do Gibi', 'tour tutorial ajuda'], ['tema', 'Tema', 'cor visual aparência escuro claro'], ['tema', 'Tema de dia e de noite', 'automático horário'], ['tema', 'Fundo animado', 'neve estrelas'], ['tema', 'Tamanho e cantos', 'compacto denso retos redondos'], ['lembretes', 'Lembretes', 'aviso notificação vencer'], ['contas', 'Contas e cartões', 'banco carteira saldo'], ['contas', 'Conta padrão', 'escolhida'], ['categorias', 'Categorias', 'ícone cor'], ['privacidade', 'PIN', 'senha trancar'], ['privacidade', 'Esconder valores', 'discreto'], ['dados', 'Backup', 'exportar baixar cópia salvar'], ['dados', 'Abrir arquivo', 'importar restaurar'], ['dados', 'Começar do zero', 'apagar tudo'], ['diag', 'Diagnóstico', 'erro problema']]
+const ACHAR: [string, string, string][] = [['cerebro', 'Configurar o Gibi', 'ia inteligencia modelo cerebro voz memoria jeito'], ['nuvem', 'Sincronizar celular e PC', 'nuvem github computador outro aparelho'], ['dados', 'Cópia numa pasta', 'backup automático senha'], ['voce', 'Seu nome', 'apelido'], ['freio', 'Pergunta antes de compra grande', 'impulso esperar limite'], ['freio', 'Horas de trabalho', 'salario quanto custa'], ['tema', 'Meu tema', 'cor propria criar'], ['lembretes', 'Perguntar à noite', 'relogio notificacao responder'], ['voce', 'Semana começa', 'domingo segunda'], ['voce', 'Sons', 'barulho volume'], ['voce', 'Animações', 'movimento'], ['voce', 'Dicas do Gibi', 'tour tutorial ajuda'], ['tema', 'Tema', 'cor visual aparência escuro claro'], ['tema', 'Tema de dia e de noite', 'automático horário'], ['tema', 'Fundo animado', 'neve estrelas'], ['tema', 'Tamanho e cantos', 'compacto denso retos redondos'], ['lembretes', 'Lembretes', 'aviso notificação vencer'], ['contas', 'Contas e cartões', 'banco carteira saldo'], ['contas', 'Conta padrão', 'escolhida'], ['categorias', 'Categorias', 'ícone cor'], ['privacidade', 'PIN', 'senha trancar'], ['privacidade', 'Esconder valores', 'discreto'], ['dados', 'Backup', 'exportar baixar cópia salvar'], ['dados', 'Abrir arquivo', 'importar restaurar'], ['dados', 'Começar do zero', 'apagar tudo'], ['diag', 'Diagnóstico', 'erro problema']]
 const opcoesTema = () => PASTAS.map(p => <optgroup key={p.id} label={p.nome}>{p.temas.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</optgroup>)
 
 const ABAS_POSSIVEIS = [['inicio', 'Início'], ['calendario', 'Calendário'], ['dinheiro', 'Dinheiro'], ['compras', 'Compras'], ['gibi', 'Gibi'], ['rotina', 'Rotina'], ['insights', 'Insights']] as const
 export default function Ajustes() {
   const { data, setSettings, trocarTudo, mudar, toast, agora } = useStore(), { abrir } = useEditores(), brl = useBrl(), s = data.settings, mob = useIsMobile()
-  const [aberta, abre] = useState<string | null>(mob ? null : 'voce'), [painel, setPainel] = useState<HTMLElement | null>(null), [cats, setCats] = useState<'gasto' | 'entrada'>('gasto')
+  const [aberta, abre] = useState<string | null>(() => pegarRecado<string>('ajustes.abrir') ?? (mob ? null : 'voce')), [painel, setPainel] = useState<HTMLElement | null>(null), [cats, setCats] = useState<'gasto' | 'entrada'>('gasto')
   const [buscando, setBuscando] = useState(false), buscar = async () => {
     setBuscando(true); const x = await procurar(); setBuscando(false)
     if (x.r === 'pronta') toast(`Versão ${x.v} pronta ✨`, { label: 'Atualizar', run: () => void aplicar() })
@@ -65,7 +64,7 @@ export default function Ajustes() {
   useEffect(() => { void listBackups().then(setBks) }, [])
   const [leDigital, setLeDigital] = useState(false); useEffect(() => { void temDigital().then(setLeDigital) }, [])
   const [comSenha, setComSenha] = useState(false)
-  const [bq, setBq] = useState(''), achados = bq.trim().length > 1 ? ACHAR.filter(a => norm(`${a[1]} ${a[2]}`).includes(norm(bq))).slice(0, 7) : [], achar = (a: [string, string, string]) => { setBq(''); abre(a[0]) }
+  const [bq, setBq] = useState(''), achados = bq.trim().length > 1 ? ACHAR.filter(a => norm(`${a[1]} ${a[2]}`).includes(norm(bq))).slice(0, 7) : [], achar = (a: [string, string, string]) => { setBq(''); if (a[0] === 'cerebro') { lembrarDe('gibi.aba', 'config'); irPara('gibi') } else abre(a[0]) }
   const avisos = async (on: boolean) => {
     if (!on) { setSettings({ avisos: undefined }); return }
     const ok = await permitirAvisos(); setSettings({ avisos: { hora: '09:00', antes: 1 } })
@@ -147,7 +146,6 @@ export default function Ajustes() {
             <label className="marca"><input type="checkbox" checked={s.resumos !== false} onChange={e => setSettings({ resumos: e.target.checked })} />Resumo da semana (segunda) e do mês (dia 1º)</label>
             {prox.length > 0 && <div><div className="qa-sec">Próximos</div>{prox.map(a => <div key={a.id} className="list-row"><span style={{ flex: 1 }}>{a.titulo}</span><small className="muted">{a.quando.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</small></div>)}</div>}
             {(s.pinHash || s.discreto) && <p className="muted">Com PIN ou valores escondidos, o lembrete não mostra quanto é.</p>}</>}</Sec>
-        <Sec id="cerebro" {...p} icon="🧠" title="Cérebro maior do Gibi" sub={cerebroAtual() ? 'ligado' : 'desligado'}><AjustesCerebro /></Sec>
         <Sec id="freio" {...p} icon="🐢" title="Antes de comprar" sub={s.freio ? `pergunto a partir de ${brl(s.freio)}` : 'desligado'}>
           <p className="muted">Numa compra grande, o Gibi pergunta se você já comprou ou prefere esperar um dia.</p>
           <div className="field"><label htmlFor="aj-freio">Perguntar a partir de</label><CampoValor id="aj-freio" valor={s.freio ?? 0} onChange={v => setSettings({ freio: v || undefined })} /></div>

@@ -44,8 +44,8 @@ export function juntarAparelhos(aqui: Data, la: Data, base?: Base, agora = new D
   for (const k of new Set([...Object.keys(A), ...Object.keys(L)])) { const mudouAqui = !B || !igual(A[k], B[k]), mudouLa = !B || !igual(L[k], B[k]); s[k] = mudouAqui && (!mudouLa || mandaAqui) ? A[k] : L[k]; if (s[k] === undefined && !B) s[k] = A[k] ?? L[k] }
   for (const k of DAQUI) s[k] = A[k]
   for (const k of Object.keys(s)) if (s[k] === undefined) delete s[k]
-  // prêmios pagos e enfeites comprados somam: um aparelho não desfaz o outro
-  for (const k of ['premios', 'loja'] as const) { const u = [...new Set([...(a.settings[k] ?? []), ...(la.settings[k] ?? [])])]; if (u.length) s[k] = u }
+  // prêmios pagos somam: um aparelho não desfaz o outro
+  const pr = [...new Set([...(a.settings.premios ?? []), ...(la.settings.premios ?? [])])]; if (pr.length) s.premios = pr
   s.gibiXp = Math.max(a.settings.gibiXp ?? 0, la.settings.gibiXp ?? 0); s.onboarded = true
   if (!n.contas.length) n.contas = a.contas
   return { ...n, settings: s as unknown as Settings, apagados: [...morto].map(([id, at]) => ({ id, at })).sort((x, y) => y.at.localeCompare(x.at)).slice(0, 2000), updatedAt: agora }
