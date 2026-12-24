@@ -12,8 +12,12 @@ import { saldoConta } from '../lib/contas'
 import { TIPOS_CONTA } from '../lib/nomes'
 import { PASTAS, THEMES } from '../lib/temas'
 import { TEMA_PADRAO, contraste } from '../lib/tema'
+import { WIDGETS_PC, pc, type AjustesPC } from '../lib/pc'
 import { porHora } from '../lib/jogo'
+import { logErro } from '../lib/diag'
 import { hashPin } from '../lib/pin'
+import { cofreAberto, conferirSenha, desligarCofre, ligarCofre } from '../lib/cofre'
+import { apagarAberta, saveData } from '../lib/persist'
 import { exportarAnexos, importarAnexos } from '../lib/anexos'
 import { lerBackup, vazio } from '../lib/padrao'
 import { listBackups, makeBackup, type Backup } from '../lib/backup'
@@ -46,7 +50,7 @@ const opcoesTema = () => PASTAS.map(p => <optgroup key={p.id} label={p.nome}>{p.
 
 const ABAS_POSSIVEIS = [['inicio', 'Início'], ['calendario', 'Calendário'], ['gastos', 'Gastos'], ['compras', 'Compras'], ['contas', 'Contas'], ['gibi', 'Gibi'], ['orcamento', 'Orçamento'], ['envelopes', 'Envelopes'], ['carteira', 'Investimentos'], ['planejar', 'Planejar'], ['insights', 'Insights'], ['rotina', 'Rotina']] as const
 export default function Ajustes() {
-  const { data, setSettings, trocarTudo, mudar, toast } = useStore(), { abrir } = useEditores(), brl = useBrl(), s = data.settings, mob = useIsMobile()
+  const { data, setSettings, trocarTudo, mudar, toast, agora } = useStore(), { abrir } = useEditores(), brl = useBrl(), s = data.settings, mob = useIsMobile()
   const [aberta, abre] = useState<string | null>(mob ? null : 'voce'), [painel, setPainel] = useState<HTMLElement | null>(null), [cats, setCats] = useState<'gasto' | 'entrada'>('gasto')
   const [buscando, setBuscando] = useState(false), buscar = async () => {
     setBuscando(true); const x = await procurar(); setBuscando(false)
@@ -66,11 +70,11 @@ export default function Ajustes() {
   }, prox = planejarAvisos(data).slice(0, 3)
   const nuvem = useNuvem()
   const tema = s.theme === 'meu' ? { id: 'meu', name: 'Meu tema', c: (x => [x.fundo, x.fundo, x.destaque])(s.temaMeu ?? TEMA_PADRAO) } : THEMES.find(t => t.id === s.theme) ?? THEMES[0], p: SecP = { aberta, abre, painel: mob ? null : painel }
-  const baixar = async () => {
+  const baixar = async (): Promise<boolean | void> => {
     // o PIN não vai no arquivo: ele é só deste aparelho
     let txt = JSON.stringify({ ...data, anexos: await exportarAnexos(data), settings: { ...s, pinHash: undefined, digital: undefined } })
     if (comSenha) { const a = await perguntar('Senha do arquivo (8 caracteres ou mais)', { senha: true }); if (!a) return; if (a.length < 8) { await avisar('Use pelo menos 8 caracteres'); return } if (await perguntar('Repita a senha', { senha: true }) !== a) { await avisar('As senhas não batem'); return } txt = await cifrar(txt, await chaveDe(a)) }
-    try { if (await entregarArquivo(`algibeira-${today()}.${comSenha ? 'algibeira' : 'json'}`, txt)) { setSettings({ ultimoBackup: today() }); toast(comSenha ? 'Backup com senha pronto. Guarde a senha junto com você.' : 'Backup pronto. Guarde num lugar seguro: ele não tem senha.') } }
+    try { if (await entregarArquivo(`algibeira-${today()}.${comSenha ? 'algibeira' : 'json'}`, txt)) { setSettings({ ultimoBackup: today() }); toast(comSenha ? 'Backup com senha pronto. Guarde a senha junto com você.' : 'Backup pronto. Guarde num lugar seguro: ele não tem senha.'); return true } }
     catch { await avisar('Não consegui criar o arquivo de backup. Tente de novo.') }
   }
   const modoJuntar = useRef(false)
@@ -92,6 +96,18 @@ export default function Ajustes() {
     if (await perguntar('Repita o PIN', { senha: true, inputMode: 'numeric' }) !== a) { await avisar('Os PINs não batem'); return }
     setSettings({ pinHash: await hashPin(a) }); toast('PIN ligado. Baixe um backup: sem o PIN, não dá para entrar.')
   }
+  const [cifrado, setCifrado] = useState(cofreAberto), [cifrando, setCifrando] = useState(false)
+  const cifrarTudo = async () => {
+    if (!await confirmar('Cifrar os dados com uma senha?\n\nO app vai pedir a senha toda vez que abrir do zero. Se você esquecer, não existe jeito de recuperar: sobra só o seu arquivo de backup. Por isso eu baixo um backup antes.', { ok: 'Baixar backup e continuar' })) return
+    if (!await baixar()) return
+    const a = await perguntar('Escolha uma senha (8 caracteres ou mais; uma frase é melhor)', { senha: true }); if (!a) return
+    if (a.length < 8) { await avisar('Use pelo menos 8 caracteres'); return }
+    if (await perguntar('Repita a senha', { senha: true }) !== a) { await avisar('As senhas não batem'); return }
+    setCifrando(true)
+    try { await ligarCofre(a, JSON.stringify(agora()), apagarAberta); try { localStorage.removeItem('algibeira:conversa') } catch { /* sem acesso */ } setCifrado(true); toast('Dados cifrados ✓ Guarde bem a senha.') } catch (e) { logErro('cifrar', e); await avisar('Não consegui cifrar agora. Seus dados continuam como estavam.') }
+    setCifrando(false)
+  }
+  const decifrarTudo = async () => { const a = await perguntar('Digite a senha para tirar a cifra', { senha: true }); if (!a) return; if (!await conferirSenha(a)) { await avisar('Senha errada'); return } try { await desligarCofre(async () => { const r = await saveData(agora(), localStorage, true); return r.idb || r.local }); setCifrado(false); toast('Cifra desligada') } catch (e) { logErro('decifrar', e); await avisar('Não consegui tirar a cifra. Seus dados continuam cifrados e inteiros.') } }
   const tirarPin = async () => { const a = await perguntar('Digite o PIN atual para tirar', { senha: true, inputMode: 'numeric' }); if (a === null) return; if (await hashPin(a) === s.pinHash) { setSettings({ pinHash: undefined, digital: undefined }); toast('PIN desligado') } else await avisar('PIN errado') }
   return <Page>
     <div className="head"><div><h1>Ajustes</h1><p>{mob ? 'Toque numa seção para abrir' : 'Escolha uma aba à esquerda'}</p></div><div className="sp" />
@@ -141,8 +157,9 @@ export default function Ajustes() {
           <div className="row"><Btn variant="sm soft" onClick={() => abrir({ k: 'categoria', tipo: cats })}>+ Categoria</Btn></div></Sec>
       </div>
       <div className="sec-group">
-        <Sec id="privacidade" {...p} icon="🔒" title="Privacidade" sub={s.pinHash ? 'PIN ligado' : 'sem PIN'}><p className="muted">O app não tem servidor nem conta: nada sai deste aparelho, a não ser que você ligue a sincronização, e aí vai cifrado. O PIN tranca a tela, mas não cifra os dados guardados no navegador.</p>
+        <Sec id="privacidade" {...p} icon="🔒" title="Privacidade" sub={s.pinHash ? 'PIN ligado' : 'sem PIN'}><p className="muted">O app não tem servidor nem conta: nada sai deste aparelho, a não ser que você ligue a sincronização, e aí vai cifrado. O PIN tranca a tela. Para que nem outra pessoa com acesso ao aparelho leia o que está guardado, cifre com uma senha.</p>
           <div className="row wrap">{s.pinHash ? <Btn onClick={() => void tirarPin()}>Tirar o PIN</Btn> : <Btn variant="soft" onClick={() => void porPin()}>Definir PIN</Btn>}</div>
+          <div className="pilha"><div className="row wrap">{cifrado ? <Btn onClick={() => void decifrarTudo()}>Tirar a cifra</Btn> : <Btn variant="soft" disabled={cifrando} onClick={() => void cifrarTudo()}>{cifrando ? 'Cifrando…' : 'Cifrar com senha'}</Btn>}</div><small className="muted">{cifrado ? 'Ligado: lançamentos, cópias diárias e fotos só abrem com a senha. Os lembretes já marcados ainda mostram o nome da conta, sem o valor.' : 'Opcional. O app pede a senha ao abrir.'}</small></div>
           {s.pinHash && <div className="field"><label htmlFor="aj-trava">Pedir o PIN de novo depois de</label><select id="aj-trava" className="select" value={s.travaEm ?? 2} onChange={e => setSettings({ travaEm: Number(e.target.value) })}><option value={0}>Sempre que sair do app</option><option value={1}>1 minuto fora</option><option value={2}>2 minutos fora</option><option value={5}>5 minutos fora</option><option value={15}>15 minutos fora</option><option value={60}>1 hora fora</option></select></div>}
           {nativo && <div className="pilha">{s.pinHash && leDigital && <label className="marca"><input type="checkbox" checked={!!s.digital} onChange={async e => { if (!e.target.checked) setSettings({ digital: undefined }); else if (await pedirDigital()) { setSettings({ digital: true }); toast('Digital ligada ✓') } }} />Entrar com a digital (o PIN continua valendo)</label>}
             <label className="marca"><input type="checkbox" checked={!!(s.esconder ?? s.pinHash)} onChange={e => setSettings({ esconder: e.target.checked })} />Esconder o conteúdo na lista de apps recentes</label></div>}
@@ -154,8 +171,9 @@ export default function Ajustes() {
           <AjustePasta />
           {bks.length > 0 && <div>{bks.map(b => <div key={b.at} className="list-row"><span style={{ flex: 1 }}>{new Date(b.at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })} <small className="muted">· {b.data.lancamentos?.length ?? 0} lançamentos</small></span><Btn variant="sm" onClick={async () => { try { await usar(lerBackup(JSON.stringify(b.data)), 'desta cópia') } catch (e) { await avisar((e as Error).message) } }}>Voltar para esta</Btn></div>)}</div>}
           <div className="row"><Btn variant="ghost" style={{ color: 'var(--bad)' }} onClick={async () => { if (await confirmar('Apagar contas, lançamentos, listas, envelopes e investimentos? Eu guardo uma cópia antes, em Backup.', { ok: 'Apagar tudo', perigo: true })) { try { await makeBackup(data, true) } catch { await avisar('Não consegui guardar a cópia, então não apaguei nada. Baixe um backup primeiro.'); return } const v = vazio(); trocarTudo({ ...v, settings: { ...s, contaPadrao: undefined, exemplosVistos: true } }); setBks(await listBackups()); toast('Tudo limpo ✓') } }}>Começar do zero</Btn></div></Sec>
+        {pc && <Sec id="pc" {...p} icon="🖥️" title="Programa do Windows" sub="widgets, atalho e abertura"><AjustesDoPC /></Sec>}
         <Sec id="nuvem" {...p} icon="🔁" title="Celular e PC" sub={nuvem.ligada ? nuvem.erro ? 'com problema' : 'sincronizando' : 'desligado'}><AjusteNuvem usar={usar} /></Sec>
-        <Sec id="diag" {...p} icon="🩺" title="Versão e diagnóstico" sub={(VERSAO ? `versão ${VERSAO} · ` : '') + (erros.length ? `${erros.length} erros anotados` : 'nenhum erro anotado')}>{nativo && <><p className="muted">O app procura versão nova sozinho e troca quando você sai dele. Para isso ele só baixa arquivos; nada seu é enviado.</p><Btn variant="sm soft" disabled={buscando} onClick={() => void buscar()}>{buscando ? 'Procurando…' : '⟳ Procurar agora'}</Btn></>}{erros.length ? <div className="mono" style={{ maxHeight: 220, overflow: 'auto', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{relatorio()}</div> : <p className="muted">Nenhum erro anotado ✨</p>}
+        <Sec id="diag" {...p} icon="🩺" title="Versão e diagnóstico" sub={(VERSAO ? `versão ${VERSAO} · ` : '') + (erros.length ? `${erros.length} erros anotados` : 'nenhum erro anotado')}>{(nativo || pc) && <><p className="muted">O app procura versão nova sozinho e troca quando você sai dele. Para isso ele só baixa arquivos; nada seu é enviado.</p><Btn variant="sm soft" disabled={buscando} onClick={() => void buscar()}>{buscando ? 'Procurando…' : '⟳ Procurar agora'}</Btn></>}{erros.length ? <div className="mono" style={{ maxHeight: 220, overflow: 'auto', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{relatorio()}</div> : <p className="muted">Nenhum erro anotado ✨</p>}
           {erros.length > 0 && <div className="row"><Btn variant="sm" onClick={() => navigator.clipboard.writeText(relatorio()).then(() => toast('Copiado'), () => toast('Não deu para copiar'))}>Copiar</Btn><Btn variant="sm ghost" onClick={() => { limparErros(); setErros([]) }}>Limpar</Btn></div>}</Sec>
       </div>
     </div>{!mob && <div className="aj-pane" ref={setPainel} />}</div>
@@ -168,4 +186,14 @@ function MeuTema() {
   const cor = (k: keyof typeof t, l: string) => <label className="meu-cor"><input type="color" value={t[k]} onChange={e => setSettings({ temaMeu: { ...t, [k]: e.target.value }, theme: 'meu', temaAuto: undefined })} />{l}</label>
   return <div className={`meu-tema ${on ? 'on' : ''}`}><b>🎨 Meu tema</b>{cor('fundo', 'Fundo')}{cor('texto', 'Letras')}{cor('destaque', 'Destaque')}<Btn variant={on ? 'sm ghost' : 'sm soft'} disabled={on} onClick={() => setSettings({ theme: 'meu', temaMeu: t, temaAuto: undefined })}>{on ? 'Em uso' : 'Usar'}</Btn>
     {on && (ruim || fraco) && <small style={{ color: 'var(--warn)', flexBasis: '100%' }}>{ruim ? 'As letras estão parecidas com o fundo e vão ficar difíceis de ler.' : 'O destaque está parecido com o fundo.'}</small>}</div>
+}
+function AjustesDoPC() {
+  const [x, setX] = useState<AjustesPC>(); useEffect(() => { void pc!.ajustes().then(setX) }, [])
+  if (!x) return null
+  const muda = (p: Parameters<NonNullable<typeof pc>['ajustes']>[0]) => void pc!.ajustes(p).then(setX)
+  return <><span className="rot">Widgets na área de trabalho</span><div className="row wrap">{WIDGETS_PC.map(([t, l]) => { const on = x.widgets.includes(t); return <button key={t} className={`chip ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => muda({ widget: t, on: !on })}>{l}</button> })}</div>
+    <p className="muted">Arraste pelo topo para mudar de lugar. Com PIN, eles não mostram valores.</p>
+    <label className="marca"><input type="checkbox" checked={x.comWindows} onChange={e => muda({ comWindows: e.target.checked })} />Abrir junto com o Windows</label>
+    <label className="marca"><input type="checkbox" checked={x.bandeja} onChange={e => muda({ bandeja: e.target.checked })} />Ao fechar, ficar no ícone perto do relógio (os lembretes continuam)</label>
+    <p className="muted"><b>Ctrl + Alt + G</b> abre um gasto novo de qualquer programa.</p></>
 }

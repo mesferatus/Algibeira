@@ -27,6 +27,7 @@ export default function Contas() {
   const cartoes = data.contas.filter(c => c.tipo === 'cartao' && !c.arquivada), pausadas = data.compromissos.filter(c => c.pausado && c.direcao === dir)
   return <Page>
     <div className="head"><div><h1>Contas</h1><p>O que vence e o que vai entrar</p></div><Seg value={aba} onChange={setAba} options={[{ v: 'pagar', l: 'A pagar' }, { v: 'receber', l: 'A receber' }, { v: 'assinaturas', l: 'Assinaturas' }]} />
+      {aba === 'pagar' && <Btn variant="soft icon" aria-label="Ler boleto com a câmera" onClick={() => abrir({ k: 'camera', para: 'conta' })}>📷</Btn>}
       <Btn variant="primary" onClick={() => abrir({ k: 'compromisso', pre: { direcao: dir, assinatura: aba === 'assinaturas' || undefined } })}>+ {aba === 'receber' ? 'Recebimento' : aba === 'pagar' ? 'Conta' : 'Assinatura'}</Btn></div>
     <div className="estreita">{aba === 'assinaturas' ? <>
       <div className="kpis"><Card className="kpi"><div className="l">Por mês</div><div className="v">{brl(ass.mes)}</div></Card><Card className="kpi"><div className="l">Por ano</div><div className="v">{brl(ass.ano)}</div></Card></div>

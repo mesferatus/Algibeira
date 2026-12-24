@@ -25,3 +25,6 @@ dist-ssr
 release/
 test-results/
 playwright-report/
+
+pc/app
+pc/saida

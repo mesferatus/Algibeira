@@ -25,6 +25,10 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.text.Text;
+import com.google.mlkit.vision.text.TextRecognition;
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -50,6 +54,38 @@ public class AparelhoPlugin extends Plugin {
     protected void handleOnDestroy() {
         if (voz != null) voz.shutdown();
         if (vivo == this) vivo = null;
+    }
+
+    /** Lê o texto de uma foto (cupom, recibo) com o leitor do próprio Android. A foto não sai do aparelho. */
+    @PluginMethod
+    public void lerFoto(PluginCall call) {
+        try {
+            byte[] b = Base64.decode(call.getString("base64", ""), Base64.DEFAULT);
+            android.graphics.Bitmap f = android.graphics.BitmapFactory.decodeByteArray(b, 0, b.length);
+            if (f == null) { call.reject("foto"); return; }
+            TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS).process(InputImage.fromBitmap(f, 0))
+                .addOnSuccessListener(t -> call.resolve(new JSObject().put("texto", emLinhas(t))))
+                .addOnFailureListener(e -> call.reject("leitor", e));
+        } catch (Exception e) {
+            call.reject("foto", e);
+        }
+    }
+
+    /** o leitor separa em blocos; no cupom, "TOTAL" e o valor ficam longe um do outro mas na mesma altura */
+    private static String emLinhas(Text t) {
+        ArrayList<Text.Line> ls = new ArrayList<>();
+        for (Text.TextBlock b : t.getTextBlocks()) for (Text.Line l : b.getLines()) if (l.getBoundingBox() != null) ls.add(l);
+        ls.sort((a, b) -> Integer.compare(a.getBoundingBox().centerY(), b.getBoundingBox().centerY()));
+        StringBuilder s = new StringBuilder();
+        for (int i = 0; i < ls.size(); ) {
+            ArrayList<Text.Line> fila = new ArrayList<>();
+            android.graphics.Rect r = ls.get(i).getBoundingBox();
+            while (i < ls.size() && ls.get(i).getBoundingBox().centerY() - r.centerY() < r.height() * 0.6) fila.add(ls.get(i++));
+            fila.sort((a, b) -> Integer.compare(a.getBoundingBox().left, b.getBoundingBox().left));
+            for (Text.Line l : fila) s.append(l.getText()).append(' ');
+            s.append('\n');
+        }
+        return s.toString();
     }
 
     static void receber(Context c, Intent i) {

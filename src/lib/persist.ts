@@ -6,6 +6,7 @@
  */
 import type { Data } from './types'
 import { kvDel, kvGet, kvSet } from './idb'
+import { COFRE, apagarCofre, cofreAberto, doCofre, gravarCofre } from './cofre'
 
 export const KEY = 'algibeira:data'
 /** marca que o localStorage encheu: a cópia completa está só no IndexedDB */
@@ -23,10 +24,11 @@ const ls = {
 }
 
 /** cópia rápida do localStorage, se for confiável (null = é preciso esperar o IndexedDB) */
-export const readLocal = (): string | null => ls.get(IDB_ONLY) === '1' ? null : ls.get(KEY)
+export const readLocal = (): string | null => cofreAberto() ? doCofre() : ls.get(IDB_ONLY) === '1' ? null : ls.get(KEY)
 
 /** lê a cópia do IndexedDB */
 export const readIdb = async (): Promise<string | undefined> => {
+  if (cofreAberto()) return doCofre() ?? undefined
   try { return await kvGet<string>(IDB_KEY) } catch { return undefined }
 }
 
@@ -60,9 +62,12 @@ function writeIdb(json: string): Promise<boolean> {
  * Salva os dados. O localStorage é gravado na hora (síncrono); o IndexedDB logo em seguida.
  * Quando o localStorage enche, a cópia velha dele só é apagada depois que o IndexedDB confirmou a nova.
  */
-export async function saveData(d: Data, store: Pick<Storage, 'setItem' | 'removeItem'> = localStorage): Promise<SaveResult> {
+export async function saveData(d: Data, store: Pick<Storage, 'setItem' | 'removeItem'> = localStorage, tirandoCifra = false): Promise<SaveResult> {
   if (apagado) return { local: false, idb: false, full: false }
   const json = JSON.stringify(d)
+  if (cofreAberto()) { const r = await gravarCofre(json).catch(() => ({ local: false, idb: false })); return { ...r, full: !r.local && r.idb, error: !r.local && !r.idb ? 'não consegui gravar os dados no aparelho' : undefined } }
+  // a cifra foi ligada em outra janela: esta não pode gravar os dados em claro
+  if (!tirandoCifra && ls.get(COFRE)) return { local: false, idb: false, full: false }
   let local = true, full = false
   try { store.setItem(KEY, json); store.removeItem(IDB_ONLY) } catch (e) { local = false; full = isQuotaError(e) }
   const idb = await writeIdb(json)
@@ -78,8 +83,11 @@ let apagado = false
 export async function clearData() {
   apagado = true // nada mais é gravado até recarregar
   ls.del(KEY); ls.del(IDB_ONLY)
+  await apagarCofre()
   try { await kvDel(IDB_KEY) } catch { /* nada a apagar */ }
 }
+/** tira só a cópia em claro, depois que a cifrada já foi conferida */
+export async function apagarAberta() { if (running) await running; ls.del(KEY); ls.del(IDB_ONLY); await kvDel(IDB_KEY) }
 
 /** pede ao navegador para não apagar os dados quando faltar espaço no disco e diz quanto já foi usado */
 export async function storageInfo(): Promise<{ usage: number; quota: number; persisted: boolean } | null> {

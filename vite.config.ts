@@ -13,15 +13,15 @@ const precache = (): Plugin => ({
 })
 
 // Política de segurança de conteúdo (só na publicação; no modo dev o Vite precisa de script inline).
-// Tudo vem do próprio app. As saídas permitidas são o GitHub, para quem liga a sincronização (vai cifrado), e o Banco Central, só para buscar o CDI e a inflação quando a pessoa pede.
+// Tudo vem do próprio app. As saídas permitidas são o GitHub, para quem liga a sincronização (vai cifrado), o Banco Central, para buscar o CDI e a inflação, e o Open Food Facts, para o nome de um produto. Os dois últimos só quando a pessoa pede.
 export const CSP = [
   "default-src 'self'",
-  "script-src 'self'",
+  "script-src 'self' 'wasm-unsafe-eval'", // o leitor de código de barras é um módulo compilado que vem dentro do app
   "worker-src 'self'",
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",
   "img-src 'self' data: blob:",
-  "connect-src 'self' https://api.github.com https://gist.githubusercontent.com https://api.bcb.gov.br",
+  "connect-src 'self' https://api.github.com https://gist.githubusercontent.com https://api.bcb.gov.br https://world.openfoodfacts.org",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",

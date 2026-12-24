@@ -1,0 +1,26 @@
+{
+  "name": "algibeira-pc",
+  "productName": "Algibeira",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Algibeira para Windows",
+  "author": "Algibeira",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --publish never"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.algibeira.app",
+    "productName": "Algibeira",
+    "directories": { "output": "saida" },
+    "files": ["main.cjs", "atualiza.cjs", "preload.cjs", "icon.png", "app/**"],
+    "electronLanguages": ["pt-BR", "en-US"],
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "icon.png", "artifactName": "Algibeira-Setup-${version}.${ext}" },
+    "nsis": { "oneClick": true, "perMachine": false, "createDesktopShortcut": true, "createStartMenuShortcut": true, "shortcutName": "Algibeira", "deleteAppDataOnUninstall": false }
+  }
+}

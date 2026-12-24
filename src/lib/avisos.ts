@@ -1,4 +1,5 @@
 /* Lembretes no aparelho: contas, casa e compras com prazo. O plano é puro; quem agenda é o Android (com o app fechado) ou a aba aberta. */
+import { cofreAberto } from './cofre'
 import type { Data } from './types'
 import { agenda, doMes, mais, mesDe, orcamento, pontoEm, raiz, somaMes, ultimoDia } from './contas'
 import { brl } from './dinheiro'
@@ -17,7 +18,7 @@ const numero = (s: string) => { let h = 7; for (const c of s) h = (h * 31 + c.ch
 export function planejarAvisos(d: Data, agora = new Date(), dias = 45): Aviso[] {
   const a = d.settings.avisos; if (!a) return []
   // a tela de bloqueio não mostra valores se a pessoa usa PIN ou esconde os números
-  const quieto = !!(d.settings.pinHash || d.settings.discreto), v = (c: number) => quieto ? '' : ` · ${brl(c)}`, hoje = iso(agora), [h, m] = a.hora.split(':').map(Number), out: Aviso[] = []
+  const quieto = !!(d.settings.pinHash || d.settings.discreto || cofreAberto()), v = (c: number) => quieto ? '' : ` · ${brl(c)}`, hoje = iso(agora), [h, m] = a.hora.split(':').map(Number), out: Aviso[] = []
   const por = (dia: string, chave: string, titulo: string, texto: string, hora?: string, extra?: Extra) => { const q = parse(dia), [hh, mm] = hora ? hora.split(':').map(Number) : [h, m]; q.setHours(hh, mm, 0, 0); if (q > agora) out.push({ id: numero(chave), chave, quando: q, titulo, texto, extra }) }
   for (const x of agenda(d, hoje, mais(hoje, dias)).filter(x => !x.pago)) {
     const paga = x.c.direcao === 'pagar', k = `${x.c.id}:${x.chave}`

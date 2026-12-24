@@ -1,5 +1,11 @@
 /** O que mudou em cada versão, da mais nova para a mais antiga. */
 export const NOVIDADES: { id: string; itens: [string, string][] }[] = [
+  { id: '2026-12-24h', itens: [
+    ['📷', 'Câmera: leia boleto, nota fiscal e código de barras de produto. A foto não sai do aparelho'],
+    ['📄', 'Importe a fatura ou o extrato em PDF, mesmo com senha'],
+    ['🔐', 'Cifre os dados com uma senha, em Ajustes, Privacidade'],
+    ['💻', 'Programa para Windows, com widgets na área de trabalho e atalho para anotar'],
+  ] },
   { id: '2026-12-24g', itens: [
     ['🎯', 'Gibi: missões da semana, desafios, quarto para decorar, lojinha e o jogo Pega-moedas'],
     ['📤', 'Relatórios em Insights: PDF do mês, retrospectiva do ano, planilha do Excel e imagem para compartilhar'],

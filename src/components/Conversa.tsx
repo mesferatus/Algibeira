@@ -1,3 +1,4 @@
+import { cofreAberto } from '../lib/cofre'
 /* Conversa com o Gibi: a mesma na janelinha flutuante e na tela inteira. As últimas mensagens ficam só neste aparelho. */
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
@@ -17,7 +18,7 @@ interface Msg { de: 'eu' | 'gibi'; texto: string; acoes?: Acao[]; fora?: number[
 const GUARDA = 'algibeira:conversa'
 const lerMsgs = (): Msg[] => { try { const x = JSON.parse(localStorage.getItem(GUARDA) ?? '[]') as Msg[]; return Array.isArray(x) ? x.filter(m => typeof m?.texto === 'string') : [] } catch { return [] } }
 // proposta que não foi confirmada não volta: os dados podem ter mudado
-const gravarMsgs = () => { try { if (msgs.length) localStorage.setItem(GUARDA, JSON.stringify(msgs.slice(-40).map(({ de, texto, resumo, desfeito }) => ({ de, texto, resumo, desfeito })))); else localStorage.removeItem(GUARDA) } catch { /* sem espaço */ } }
+const gravarMsgs = () => { try { if (msgs.length && !cofreAberto()) localStorage.setItem(GUARDA, JSON.stringify(msgs.slice(-40).map(({ de, texto, resumo, desfeito }) => ({ de, texto, resumo, desfeito })))); else localStorage.removeItem(GUARDA) } catch { /* sem espaço */ } }
 let msgs: Msg[] = lerMsgs(); const ouvintes = new Set<() => void>()
 const por = (f: (m: Msg[]) => Msg[]) => { msgs = f(msgs).slice(-80); gravarMsgs(); ouvintes.forEach(o => o()) }
 const useMsgs = () => useSyncExternalStore(cb => { ouvintes.add(cb); return () => ouvintes.delete(cb) }, () => msgs)

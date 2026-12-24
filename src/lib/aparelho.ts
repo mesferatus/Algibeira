@@ -1,4 +1,5 @@
 /* Recursos do Android que o navegador não tem (AparelhoPlugin.java). Num APK antigo ou no navegador, cada um falha quieto. */
+import { cofreAberto } from './cofre'
 import { registerPlugin, type PluginListenerHandle } from '@capacitor/core'
 import type { Data } from './types'
 import { nativo } from './nativo'
@@ -11,7 +12,7 @@ interface Plugin {
   pegarPedido(): Promise<Pedido>; addListener(e: 'pedido', f: () => void): Promise<PluginListenerHandle>
   telaAcesa(o: { ligado: boolean }): Promise<void>; esconder(o: { ligado: boolean }): Promise<void>; imprimir(o: { nome: string }): Promise<void>
   temDigital(): Promise<{ pode: boolean }>; digital(): Promise<{ ok: boolean }>
-  ouvir(): Promise<{ texto: string }>; falar(o: { texto: string }): Promise<void>; calar(): Promise<void>
+  ouvir(): Promise<{ texto: string }>; falar(o: { texto: string }): Promise<void>; calar(): Promise<void>; lerFoto(o: { base64: string }): Promise<{ texto: string }>
   escolherPasta(): Promise<{ uri?: string; nome?: string }>; gravarNaPasta(o: { uri: string; nome: string; texto: string }): Promise<void>; lerDaPasta(o: { uri: string; nome: string }): Promise<{ texto?: string }>
   widget(o: { titulo: string; valor: string; linha: string }): Promise<void>
 }
@@ -59,8 +60,15 @@ export function calar() { if (nativo) quieto(Aparelho.calar()); else if ('speech
 
 /** o que o widget mostra; com PIN ou valores escondidos, nenhum número vai para a tela inicial */
 export function textoDoWidget(d: Data, hoje = today()) {
-  const segredo = !!(d.settings.pinHash || d.settings.discreto), v = (c: number) => segredo ? 'R$ ••••' : brl(c), prox = emAberto(d, 31, hoje)[0], l = livreAgora(d, hoje)
+  const segredo = !!(d.settings.pinHash || d.settings.discreto || cofreAberto()), v = (c: number) => segredo ? 'R$ ••••' : brl(c), prox = emAberto(d, 31, hoje)[0], l = livreAgora(d, hoje)
   const falta = d.itens.filter(i => i.lista === 'urgentes' && !i.feito).length
   return { titulo: `Tenho ${v(saldoTotal(d, hoje))}`, valor: `${v(l.livre)} livres`, linha: prox ? `${prox.c.nome} ${prox.ref < hoje ? 'venceu' : 'vence'} ${prox.ref === hoje ? 'hoje' : fmt(prox.ref)}` : falta ? `${falta} ${falta === 1 ? 'item urgente' : 'itens urgentes'} para comprar` : 'Nenhuma conta por perto' }
 }
 export const atualizarWidget = (d: Data) => { if (nativo) quieto(Aparelho.widget(textoDoWidget(d))) }
+
+/** texto de uma foto, lido pelo próprio Android; null quando este APK ainda não tem o leitor */
+export async function lerTextoDaFoto(b: Blob): Promise<string | null> {
+  if (!nativo) return null
+  const base64 = await new Promise<string>((ok, nao) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = () => nao(r.error ?? new Error('foto')); r.readAsDataURL(b) })
+  try { return (await Aparelho.lerFoto({ base64 })).texto } catch (e) { if (/not implemented|unimplemented/i.test(`${(e as { code?: string }).code} ${(e as Error).message}`)) return null; throw e }
+}

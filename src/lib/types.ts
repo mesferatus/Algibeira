@@ -226,6 +226,8 @@ export interface Settings {
   temaMeu?: TemaProprio
   /** prêmios já pagos, desafios em andamento, enfeites comprados e o que está em cada lugar do quarto */
   premios?: string[]; desafios?: Desafio[]; loja?: string[]; quarto?: Record<string, string>; jogoRecorde?: number
+  /** código de barras → nome do produto, aprendido aqui */
+  produtos?: Record<string, string>
   /** horas de trabalho por mês, e a partir de quanto o Gibi pergunta antes da compra */
   horasMes?: number; freio?: number
   gibiXp?: number; gibiRoupa?: string

@@ -343,3 +343,46 @@ test('compra grande espera um dia; tema próprio, lojinha, planilha e agenda', a
   await j.getByRole('button', { name: /Vencimentos/ }).click(); const [i] = await Promise.all([page.waitForEvent('download'), j.getByRole('button', { name: 'Criar arquivo' }).click()]); expect(await readFile((await i.path())!, 'utf8')).toContain('END:VCALENDAR')
   await j.getByRole('button', { name: /Retrospectiva/ }).click(); await j.getByRole('button', { name: 'Próximo' }).click(); await expect(j).toContainText('a mais do que entrou')
 })
+
+/** desenha um código como imagem, para o teste "fotografar" */
+const codigo = async (texto: string, format: 'ITF' | 'QRCode' | 'EAN13') => {
+  const { prepareZXingModule, writeBarcode } = await import('zxing-wasm/writer'); prepareZXingModule({ overrides: { wasmBinary: (await readFile('node_modules/zxing-wasm/dist/writer/zxing_writer.wasm')).buffer as ArrayBuffer } })
+  const r = await writeBarcode(texto, { format, scale: 4, addQuietZones: true }); return { name: 'foto.png', mimeType: 'image/png', buffer: Buffer.from(await r.image!.arrayBuffer()) }
+}
+/** um PDF de uma página só com linhas de texto */
+const pdf = (ls: string[]) => {
+  const txt = `BT /F1 11 Tf 40 780 Td 16 TL ${ls.map(l => `(${l}) Tj T*`).join(' ')} ET`, objs = ['<</Type/Catalog/Pages 2 0 R>>', '<</Type/Pages/Kids[3 0 R]/Count 1>>', '<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>', `<</Length ${txt.length}>>stream\n${txt}\nendstream`, '<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>']
+  let s = '%PDF-1.4\n'; const pos = objs.map((o, i) => { const p = s.length; s += `${i + 1} 0 obj${o}endobj\n`; return p }), x = s.length
+  return `${s}xref\n0 6\n0000000000 65535 f \n${pos.map(p => `${String(p).padStart(10, '0')} 00000 n \n`).join('')}trailer<</Size 6/Root 1 0 R>>\nstartxref\n${x}\n%%EOF`
+}
+test('câmera lê boleto, nota e produto; fatura em PDF entra na conta', async ({ page, isMobile }) => {
+  await entrar(page); const j = janela(page), foto = page.locator('input[aria-label="Foto do código"]')
+  await ir(page, 'Contas'); const boleto = async () => page.getByRole('button', { name: 'Ler boleto com a câmera' }).click()
+  await boleto(); await foto.setInputFiles(await codigo('23799755200003700003381260007827139500006330', 'ITF')); await expect(j).toContainText('3.700,00'); await j.getByRole('button', { name: 'Pôr nas contas' }).click()
+  await expect(j.getByLabel('Valor', { exact: true })).toHaveValue(/3\.700,00/); await page.keyboard.press('Escape'); await expect(page.locator('.overlay')).toHaveCount(0)
+  await ir(page, 'Compras'); await page.getByRole('button', { name: /Código de barras/ }).click(); await foto.setInputFiles(await codigo('7891000100103', 'EAN13')); await j.getByLabel('Que produto é este?').fill('Leite condensado'); await j.getByRole('button', { name: 'Pôr na lista' }).click()
+  await expect(j.getByLabel('O que é?')).toHaveValue('Leite condensado'); await page.keyboard.press('Escape'); await expect(page.locator('.overlay')).toHaveCount(0)
+  await page.getByRole('button', { name: /Código de barras/ }).click(); await foto.setInputFiles(await codigo('7891000100103', 'EAN13')); await expect(j.getByLabel('Que produto é este?')).toHaveValue('Leite condensado')
+  await j.getByRole('button', { name: 'Ler outro' }).click(); await foto.setInputFiles(await codigo('https://nota.exemplo.gov.br/?p=35261211222333000181650010000001231000000129|2|1|24|65.90|AAAA|1|BBBB', 'QRCode')); await expect(j).toContainText('65,90'); await j.getByRole('button', { name: 'Anotar o gasto' }).click(); await expect(j.getByLabel('Valor', { exact: true })).toHaveValue(/65,90/); await page.keyboard.press('Escape'); await expect(page.locator('.overlay')).toHaveCount(0)
+  await ir(page, 'Gastos'); await page.getByRole('button', { name: /Importar/ }).first().click(); await page.locator('input[aria-label="Arquivo do extrato"]').setInputFiles({ name: 'fatura.pdf', mimeType: 'application/pdf', buffer: Buffer.from(pdf(['Fatura de exemplo', '03/01/2026 PADARIA EXEMPLO 12,50', '04/01/2026 MERCADO EXEMPLO 230,10', '05/01/2026 Pagamento recebido -500,00', 'Total da fatura 242,60'])) })
+  await expect(j).toContainText('PADARIA EXEMPLO'); await expect(j).toContainText('230,10'); await expect(j.locator('.imp-l')).toHaveCount(3); expect(isMobile).toBeDefined()
+})
+
+/** tudo que está guardado no aparelho, como quem abre os arquivos do navegador veria */
+const guardado = (page: Page) => page.evaluate(async () => {
+  const db = await new Promise<IDBDatabase>((ok, nao) => { const r = indexedDB.open('algibeira', 1); r.onsuccess = () => ok(r.result); r.onerror = () => nao(r.error) }), s = db.transaction('kv').objectStore('kv')
+  const xs = await new Promise<unknown[]>(ok => { const q = s.getAll(); q.onsuccess = () => ok(q.result as unknown[]) }); db.close(); return JSON.stringify({ ...localStorage }) + JSON.stringify(xs)
+})
+test('dados cifrados com senha: nada em claro no aparelho, abre com a senha, e dá para voltar atrás', async ({ page }) => {
+  test.setTimeout(60_000); await entrar(page); await expect.poll(() => guardado(page)).toContain('Duda')
+  const dlg = page.locator('.overlay').last(), responde = async (t: string) => { await dlg.locator('input').fill(t); await page.keyboard.press('Enter') }
+  await ir(page, 'Ajustes'); await page.locator('.sec-h, .aj button').filter({ hasText: 'Privacidade' }).first().click(); await page.getByRole('button', { name: 'Cifrar com senha' }).click()
+  await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Baixar backup e continuar' }).click()])
+  await expect(dlg).toContainText('Escolha uma senha'); await responde('uma frase boa'); await expect(dlg).toContainText('Repita'); await responde('uma frase boa')
+  await expect(page.getByRole('button', { name: 'Tirar a cifra' })).toBeVisible(); await page.waitForTimeout(500); expect(await guardado(page)).not.toContain('Duda')
+  await page.getByText('Esconder', { exact: true }).click(); await page.waitForTimeout(700); await page.getByText('Mostrar', { exact: true }).click(); await page.waitForTimeout(700); expect(await guardado(page)).not.toContain('Duda')
+  await page.reload(); const senha = page.getByLabel('Senha dos dados'); await senha.fill('outra coisa'); await page.keyboard.press('Enter'); await expect(page.getByRole('status')).toContainText('Senha errada')
+  await senha.fill('uma frase boa'); await page.keyboard.press('Enter'); await expect(page.getByRole('heading', { level: 1, name: 'Ajustes' })).toBeVisible(); await ir(page, 'Início'); await expect(hero(page)).toHaveText(/1\.000,00/); await page.waitForTimeout(5000); expect(await guardado(page)).not.toContain('Duda')
+  await ir(page, 'Ajustes'); await page.locator('.sec-h, .aj button').filter({ hasText: 'Privacidade' }).first().click(); await page.getByRole('button', { name: 'Tirar a cifra' }).click(); await responde('uma frase boa'); await expect(page.getByRole('button', { name: 'Cifrar com senha' })).toBeVisible()
+  await page.reload(); await expect(page.getByRole('heading', { level: 1, name: 'Ajustes' })).toBeVisible(); await ir(page, 'Início'); await expect(hero(page)).toHaveText(/1\.000,00/); expect(await guardado(page)).toContain('Duda')
+})

@@ -1,3 +1,4 @@
+import { cofreAberto } from './lib/cofre'
 import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
 import { StoreProvider, contaPadrao, useBrl, useStore, useToasts } from './lib/store'
@@ -37,6 +38,7 @@ import { atualizarWidget, esconderNosRecentes, ouvirPedidos, type Pedido } from 
 import { decodificar } from './lib/extrato'
 import { lerComprovante, lerLink } from './lib/comprovante'
 import { adivinharCategoria } from './lib/frase'
+import { pc } from './lib/pc'
 import { season } from './lib/epoca'
 import { play, setSoundOn, setTemaSom } from './lib/sound'
 import Inicio from './views/Inicio'
@@ -87,7 +89,7 @@ function Casca() {
   const mob = useIsMobile(), [papo, setPapo] = useState(false), [leque, setLeque] = useState(false), [recibo, setRecibo] = useState(false), [teclas, setTeclas] = useState(false), [festa, setFesta] = useState<{ n: number; icone?: string } | null>(null)
   // no celular a pessoa escolhe o que fica na barra de baixo; o resto vai para o menu
   const telas = useMemo(() => { const a = mob && s.abas?.length === ABAS ? s.abas.map(id => NAV.find(n => n.id === id)).filter(x => !!x) : []; return a.length === ABAS ? [...a, ...NAV.filter(n => !a.includes(n))] : NAV }, [mob, s.abas]), naBarra = telas.slice(0, ABAS).map(n => n.id)
-  const [mais, setMais] = useState(false), [busca, setBusca] = useState(false), [travado, setTravado] = useState(() => !!s.pinHash)
+  const [mais, setMais] = useState(false), [busca, setBusca] = useState(false), [travado, setTravado] = useState(() => !!s.pinHash && !cofreAberto())
   const [compacto, setCompacto] = useState(() => guarda('algibeira:compact') === '1')
   const [splash, setSplash] = useState(() => { try { return !sessionStorage.getItem('algibeira:splash') && !matchMedia('(prefers-reduced-motion: reduce)').matches } catch { return false } })
   const vivo = useRef(data); vivo.current = data
@@ -134,7 +136,7 @@ function Casca() {
   }, [pronto, abrir])
   // atalho do ícone, widget, bloco rápido e "Compartilhar" de outro app (espera o PIN, se tiver)
   const [pedido, setPedido] = useState<Pedido | null>(null)
-  useEffect(() => ouvirPedidos(setPedido), [])
+  useEffect(() => ouvirPedidos(setPedido), []); useEffect(() => pc?.aoPedir(atalho => setPedido({ atalho })), [])
   useEffect(() => {
     if (!pronto || !pedido) return
     setPedido(null); const { atalho: a, texto, titulo } = pedido

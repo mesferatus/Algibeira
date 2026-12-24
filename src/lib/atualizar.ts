@@ -5,6 +5,7 @@
  */
 import { registerPlugin } from '@capacitor/core'
 import { nativo } from './nativo'
+import { pc } from './pc'
 import { logErro } from './diag'
 
 const env = import.meta.env as Record<string, string | undefined>
@@ -37,11 +38,12 @@ async function baixar(url: string, path: string, directory: 'DATA' | 'CACHE') {
 }
 
 /** a tela abriu: avisa o lado nativo que esta versão está boa */
-let ruim: string | undefined
-export const abriuBem = async () => { document.documentElement.dataset.versao = String(VERSAO); if (nativo) ruim = (await Versao.pronto()).ruim }
+let ruim: string | undefined, pcPronta = false
+export const abriuBem = async () => { document.documentElement.dataset.versao = String(VERSAO); pc?.pronto(VERSAO); if (nativo) ruim = (await Versao.pronto()).ruim }
 
 /** passa a usar a versão que já foi baixada (o app recarrega; os dados não mudam de lugar) */
 export async function aplicar(): Promise<boolean> {
+  if (pc) return pcPronta ? pc.aplicar() : false
   const v = guarda(); if (!nativo || !v || Number(v) <= VERSAO) return false
   guarda(null) // se der errado, tenta de novo na próxima busca, sem ficar em círculo
   try { await Versao.usar({ v }); return true } catch (e) { logErro('usar versão nova', e); return false }
@@ -50,6 +52,7 @@ export async function aplicar(): Promise<boolean> {
 let ocupado = false
 /** procura versão nova. 'pronta': baixada e conferida; 'apk': precisa instalar; 'atual': nada novo; 'erro': sem internet ou fonte fora do ar */
 export async function procurar(): Promise<{ r: 'pronta' | 'apk' | 'atual' | 'erro'; v?: number; url?: string }> {
+  if (pc) { const x = await pc.procurar(); pcPronta = x.r === 'pronta'; return x }
   if (!nativo || ocupado) return { r: 'atual' }
   ocupado = true
   try {
@@ -78,7 +81,7 @@ async function limpar(fica: string) {
 
 /** liga a busca: ao abrir, ao voltar e a cada 30 min. Com a versão pronta, troca quando o app sai da tela. */
 export function atualizarSozinho(aviso: (r: { r: 'pronta' | 'apk'; v?: number; url?: string }) => void) {
-  if (!nativo) return () => { /* no navegador quem cuida é o service worker */ }
+  if (!nativo && !pc) return () => { /* no navegador quem cuida é o service worker */ }
   let ultima = 0, avisada = 0, fora: number | undefined
   const ver = async () => { if (Date.now() - ultima < 1_800_000) return; ultima = Date.now(); const x = await procurar(); if (x.r === 'erro') ultima = Date.now() - 1_500_000; if ((x.r === 'pronta' || x.r === 'apk') && x.v !== avisada) { avisada = x.v!; aviso({ ...x, r: x.r }) } }
   const muda = () => {

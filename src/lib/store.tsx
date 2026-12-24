@@ -13,6 +13,7 @@ import { quitar, type ComoPagou } from './quitar'
 import { juntar, marcarValores, situacao, valoresDoApk } from './semente'
 import { nativo } from './nativo'
 import { aplicarTema } from './tema'
+import { pc } from './pc'
 import { logErro } from './diag'
 
 const JANELA = uid()
@@ -174,6 +175,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const cs = getComputedStyle(el), v = (k: string) => cs.getPropertyValue(k).trim()
       const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
       if (link) link.href = 'data:image/svg+xml,' + encodeURIComponent(logoSvg({ bg1: v('--logo-bg1'), bg2: v('--logo-bg2'), top: v('--logo-top'), low1: v('--logo-low1'), low2: v('--logo-low2') }))
+      pc?.cor(v('--bg'))
       document.querySelector('meta[name="theme-color"]')?.setAttribute('content', v('--bg'))
     })
     return () => cancelAnimationFrame(r)

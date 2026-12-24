@@ -4,17 +4,17 @@
  * Assim dá para voltar atrás mesmo depois de um engano.
  */
 import type { Data } from './types'
-import { kvGet, kvSet } from './idb'
+import { guardar, pegar } from './cofre'
 
 export interface Backup { at: string; size: number; data: Data }
 const KEY = 'backups', KEEP = 7, DAY = 864e5
 
-export const listBackups = async () => ((await kvGet<Backup[]>(KEY).catch(() => undefined)) ?? [])
+export const listBackups = async () => ((await pegar<Backup[]>(KEY).catch(() => undefined)) ?? [])
 
 export async function makeBackup(d: Data, force = false): Promise<Backup | null> {
   const all = await listBackups()
   if (!force && all[0] && Date.now() - new Date(all[0].at).getTime() < DAY) return null
   const json = JSON.stringify(d), b: Backup = { at: new Date().toISOString(), size: json.length, data: JSON.parse(json) }
-  await kvSet(KEY, [b, ...all].slice(0, KEEP))
+  await guardar(KEY, [b, ...all].slice(0, KEEP))
   return b
 }

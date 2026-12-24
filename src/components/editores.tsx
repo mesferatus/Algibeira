@@ -26,6 +26,7 @@ import { guardar as guardarNaDespensa } from '../lib/despensa'
 import { devido } from '../lib/planejar'
 import { GibiFace, gibiDo } from './Gibi'
 import { Imagem, RelatorioMes, Relatorios, Retro } from './Relatorios'
+import { Camera } from './Camera'
 import { emHoras } from '../lib/jogo'
 import { confirmar } from './Dialogo'
 import { TIPOS_CONTA, TIPOS_INVEST } from '../lib/nomes'
@@ -59,6 +60,7 @@ export type Janela =
   | { k: 'dividir'; v: Vencimento }
   | { k: 'item'; lista: Lista; i?: ItemCompra; pre?: Partial<ItemCompra> }
   | { k: 'terminar' }
+  | { k: 'camera'; para?: 'produto' | 'conta' }
   | { k: 'relatorios' } | { k: 'relatorio' } | { k: 'retro' } | { k: 'imagem' }
   | { k: 'invest'; i?: Investimento }
   | { k: 'aporte'; i: Investimento }
@@ -96,6 +98,7 @@ export function EditoresProvider({ children }: { children: ReactNode }) {
     {j?.k === 'mercado' && <MercadoMais key={n} {...p} q={j.q} />}
     {j?.k === 'planoInvest' && <PlanoInvest key={n} {...p} />}
     {j?.k === 'ir' && <ResumoIR key={n} {...p} />}
+    {j?.k === 'camera' && <Camera key={n} {...p} para={j.para} />}
     {j?.k === 'relatorios' && <Relatorios key={n} {...p} />}
     {j?.k === 'relatorio' && <RelatorioMes key={n} {...p} />}
     {j?.k === 'retro' && <Retro key={n} {...p} />}
