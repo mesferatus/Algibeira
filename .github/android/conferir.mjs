@@ -1,6 +1,8 @@
 // Fala com o WebView do app pelo protocolo de depuração (só existe na versão de debug) e passa pelas boas-vindas.
 import { writeFileSync } from 'node:fs'
-const [alvo] = await (await fetch('http://localhost:9222/json')).json()
+// logo depois de abrir o app, o endereço de depuração do WebView pode ainda não estar no ar: tenta por 20 s
+const pagina = async () => { for (let i = 0; ; i++) try { const [a] = await (await fetch('http://localhost:9222/json')).json(); if (!a) throw new Error('nenhuma página aberta'); return a } catch (e) { if (i >= 20) throw e; await new Promise(r => setTimeout(r, 1000)) } }
+const alvo = await pagina()
 const ws = new WebSocket(alvo.webSocketDebuggerUrl); await new Promise((r, x) => { ws.onopen = r; ws.onerror = x })
 ws.onclose = () => { console.log('o WebView fechou a conexão'); process.exit(1) }
 let n = 0; const espera = new Map()
@@ -18,6 +20,8 @@ if (modo === 'versao') { await ate(`versão ${versao} com os dados`, `document.d
 if (modo === 'pronta') { await ate(`versão ${versao} baixada e conferida`, `localStorage.getItem('algibeira:versao-pronta') === '${versao}'`, 60); console.log('versão em uso:', await js('document.documentElement.dataset.versao')); process.exit(0) }
 if (modo === 'valores') { await ate('já abriu com os valores', `${comDados} && document.body.innerText.includes('1.234,00') && document.body.innerText.includes('Duda') && !document.querySelector('.overlay, .tour2')`); process.exit(0) }
 if (modo === 'janela') { await ate(`janela com ${versao}`, `(m => m && (m.innerText + [...m.querySelectorAll('input')].map(i => i.value).join(' ')).includes('${versao}'))([...document.querySelectorAll('.overlay .modal')].at(-1))`); process.exit(0) }
+// só informa: o leitor de texto depende dos serviços do Google, que baixam o modelo na primeira vez
+if (modo === 'cupom') { console.log('texto lido da foto:', await js(`(async () => { const c = document.createElement('canvas'); c.width = 700; c.height = 420; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 700, 420); g.fillStyle = '#000'; g.font = '34px monospace'; ['PADARIA EXEMPLO', '20/12/2026 08:15', 'PAO FRANCES     5,00', 'TOTAL R$       10,49'].forEach((t, i) => g.fillText(t, 30, 70 + i * 80)); try { return JSON.stringify(await Capacitor.Plugins.Aparelho.lerFoto({ base64: c.toDataURL('image/png').split(',')[1] })) } catch (e) { return 'erro: ' + e.message + ' ' + (e.code ?? '') } })()`)); process.exit(0) }
 if (modo === 'reaberto') { await ate('reabriu com os dados', `!document.querySelector('.ob') && /R\\$\\s*\\d/.test(document.querySelector('.hero')?.innerText ?? '')`); process.exit(0) }
 await ate('boas-vindas', `document.body.innerText.includes('Eu sou o Gibi')`)
 await toca('Continuar'); await ate('começo', `document.body.innerText.includes('Como quer começar')`)

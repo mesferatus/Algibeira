@@ -14,6 +14,7 @@ adb logcat -c
 abrir 20; T=150 conferir
 timeout 40 adb exec-out screencap -p > saida/tela.png
 abrir 15; conferir reaberto
+timeout 50 node .github/android/conferir.mjs cupom || echo 'leitor de texto: sem resposta'
 sleep 5; timeout 40 adb exec-out screencap -p > saida/reaberto.png
 echo "== atalho e compartilhar de outro app"
 timeout 60 adb shell am start -W -n $P/.MainActivity --es atalho gasto; conferir janela 'Novo lançamento'

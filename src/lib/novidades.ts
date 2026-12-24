@@ -1,5 +1,8 @@
 /** O que mudou em cada versão, da mais nova para a mais antiga. */
 export const NOVIDADES: { id: string; itens: [string, string][] }[] = [
+  { id: '2026-12-24i', itens: [
+    ['🧠', 'Cérebro maior para o Gibi: uma IA que roda no próprio aparelho. Ligue em Ajustes, se quiser'],
+  ] },
   { id: '2026-12-24h', itens: [
     ['📷', 'Câmera: leia boleto, nota fiscal e código de barras de produto. A foto não sai do aparelho'],
     ['📄', 'Importe a fatura ou o extrato em PDF, mesmo com senha'],

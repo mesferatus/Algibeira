@@ -1,3 +1,5 @@
+import { cerebroAtual, perguntarAoCerebro } from '../lib/cerebro'
+import { logErro } from '../lib/diag'
 import { cofreAberto } from '../lib/cofre'
 /* Conversa com o Gibi: a mesma na janelinha flutuante e na tela inteira. As últimas mensagens ficam só neste aparelho. */
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
@@ -49,8 +51,11 @@ export function Conversa({ compacto, fechar, expandir }: { compacto?: boolean; f
   const falar = (t: string) => {
     const pedido = t.trim(); if (!pedido || pensando) return
     setTexto(''); play('send'); por(m => [...m, { de: 'eu', texto: pedido }]); setPensando(true); setHumor('think')
-    espera.current = window.setTimeout(() => {
-      const r = conversar(vivo.current, pedido, brl); setPensando(false); setHumor(r.naoEntendi ? 'wow' : r.carinho ? 'love' : 'happy')
+    espera.current = window.setTimeout(async () => {
+      let r = conversar(vivo.current, pedido, brl)
+      // as regras não pegaram: o cérebro maior tenta, se estiver ligado. O que ele quiser fazer volta pelas regras e espera o "sim".
+      if (r.naoEntendi && cerebroAtual()) try { const c = await perguntarAoCerebro(vivo.current, brl, msgs), f = c.fazer ? conversar(vivo.current, c.fazer, brl) : null; if (f && !f.naoEntendi) r = f; else if (c.texto) r = { texto: c.texto } } catch (e) { logErro('cérebro', e) }
+      setPensando(false); setHumor(r.naoEntendi ? 'wow' : r.carinho ? 'love' : 'happy')
       por(m => [...m, { de: 'gibi', texto: r.texto, acoes: r.acoes, sugestoes: r.sugestoes }]); play('pop'); if (porVoz.current) { porVoz.current = false; emVoz(r.texto) } gibiDo(r.carinho ? 'heart' : 'hop'); if (r.efeito) efeito(r.efeito); if (!r.naoEntendi) ganhar(1)
     }, 420)
   }
