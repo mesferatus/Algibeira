@@ -1,1 +1,0 @@
-import{r as u}from"./index-CA59_HDV.js";const s=new Map;function d(t,o){const[n,p]=u.useState(()=>s.has(t)?s.get(t):typeof o=="function"?o():o),a=u.useCallback(r=>p(f=>{const e=typeof r=="function"?r(f):r;return s.set(t,e),e}),[t]);return[n,a]}export{d as u};
