@@ -145,3 +145,5 @@ button.it { appearance: none; border-top: 0; border-right: 0; border-bottom: 0; 
 
 /* filtros em duas colunas também no celular */
 @media (max-width: 640px) { .filtros-m { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .filtros-m > :first-child { grid-column: 1 / -1; } .filtros-m .field { min-width: 0; margin: 0; } .filtros-m .input { padding-inline: 10px; } }
+
+.passos { margin: 0; padding-left: 20px; display: grid; gap: 6px; } .passos a { color: var(--accent); }

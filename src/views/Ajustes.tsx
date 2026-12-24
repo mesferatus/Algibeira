@@ -5,6 +5,8 @@ import { useBrl, useStore } from '../lib/store'
 import { useEditores } from '../components/editores'
 import { Btn, Page, Seg, useIsMobile } from '../components/ui'
 import { Bolinha, EscolheConta, emArvore } from '../components/campos'
+import { AjusteNuvem, AjustePasta, useNuvem } from '../components/Nuvem'
+import { chaveDe, decifrar, estaCifrado, salDe, cifrar } from '../lib/cifra'
 import { avisar, confirmar, perguntar } from '../components/Dialogo'
 import { saldoConta } from '../lib/contas'
 import { TIPOS_CONTA } from '../lib/nomes'
@@ -35,7 +37,7 @@ function Sec({ id, icon, title, sub, aberta, abre, painel, children }: SecP & { 
 }
 
 /** o que a busca dos ajustes acha: seção, nome e outras palavras */
-const ACHAR: [string, string, string][] = [['voce', 'Seu nome', 'apelido'], ['voce', 'Semana começa', 'domingo segunda'], ['voce', 'Sons', 'barulho volume'], ['voce', 'Animações', 'movimento'], ['voce', 'Dicas do Gibi', 'tour tutorial ajuda'], ['tema', 'Tema', 'cor visual aparência escuro claro'], ['tema', 'Tema de dia e de noite', 'automático horário'], ['tema', 'Fundo animado', 'neve estrelas'], ['tema', 'Tamanho e cantos', 'compacto denso retos redondos'], ['lembretes', 'Lembretes', 'aviso notificação vencer'], ['contas', 'Contas e cartões', 'banco carteira saldo'], ['contas', 'Conta padrão', 'escolhida'], ['categorias', 'Categorias', 'ícone cor'], ['privacidade', 'PIN', 'senha trancar'], ['privacidade', 'Esconder valores', 'discreto'], ['dados', 'Backup', 'exportar baixar cópia salvar'], ['dados', 'Abrir arquivo', 'importar restaurar'], ['dados', 'Começar do zero', 'apagar tudo'], ['diag', 'Diagnóstico', 'erro problema']]
+const ACHAR: [string, string, string][] = [['nuvem', 'Sincronizar celular e PC', 'nuvem github computador outro aparelho'], ['dados', 'Cópia numa pasta', 'backup automático senha'], ['voce', 'Seu nome', 'apelido'], ['voce', 'Semana começa', 'domingo segunda'], ['voce', 'Sons', 'barulho volume'], ['voce', 'Animações', 'movimento'], ['voce', 'Dicas do Gibi', 'tour tutorial ajuda'], ['tema', 'Tema', 'cor visual aparência escuro claro'], ['tema', 'Tema de dia e de noite', 'automático horário'], ['tema', 'Fundo animado', 'neve estrelas'], ['tema', 'Tamanho e cantos', 'compacto denso retos redondos'], ['lembretes', 'Lembretes', 'aviso notificação vencer'], ['contas', 'Contas e cartões', 'banco carteira saldo'], ['contas', 'Conta padrão', 'escolhida'], ['categorias', 'Categorias', 'ícone cor'], ['privacidade', 'PIN', 'senha trancar'], ['privacidade', 'Esconder valores', 'discreto'], ['dados', 'Backup', 'exportar baixar cópia salvar'], ['dados', 'Abrir arquivo', 'importar restaurar'], ['dados', 'Começar do zero', 'apagar tudo'], ['diag', 'Diagnóstico', 'erro problema']]
 const opcoesTema = () => PASTAS.map(p => <optgroup key={p.id} label={p.nome}>{p.temas.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</optgroup>)
 
 export default function Ajustes() {
@@ -50,16 +52,20 @@ export default function Ajustes() {
   const [bks, setBks] = useState<Backup[]>([]), [erros, setErros] = useState(lerErros), arq = useRef<HTMLInputElement>(null)
   useEffect(() => { void listBackups().then(setBks) }, [])
   const [leDigital, setLeDigital] = useState(false); useEffect(() => { void temDigital().then(setLeDigital) }, [])
+  const [comSenha, setComSenha] = useState(false)
   const [bq, setBq] = useState(''), achados = bq.trim().length > 1 ? ACHAR.filter(a => norm(`${a[1]} ${a[2]}`).includes(norm(bq))).slice(0, 7) : [], achar = (a: [string, string, string]) => { setBq(''); abre(a[0]) }
   const avisos = async (on: boolean) => {
     if (!on) { setSettings({ avisos: undefined }); return }
     const ok = await permitirAvisos(); setSettings({ avisos: { hora: '09:00', antes: 1 } })
     toast(ok ? '🔔 Lembretes ligados' : '🔔 Ligado só dentro do app: o aparelho não deixou mostrar notificações')
   }, prox = planejarAvisos(data).slice(0, 3)
+  const nuvem = useNuvem()
   const tema = THEMES.find(t => t.id === s.theme) ?? THEMES[0], p: SecP = { aberta, abre, painel: mob ? null : painel }
   const baixar = async () => {
     // o PIN não vai no arquivo: ele é só deste aparelho
-    try { if (await entregarArquivo(`algibeira-${today()}.json`, JSON.stringify({ ...data, settings: { ...s, pinHash: undefined, digital: undefined } }))) toast('Backup pronto. Guarde num lugar seguro: ele não tem senha.') }
+    let txt = JSON.stringify({ ...data, settings: { ...s, pinHash: undefined, digital: undefined } })
+    if (comSenha) { const a = await perguntar('Senha do arquivo (8 caracteres ou mais)', { senha: true }); if (!a) return; if (a.length < 8) { await avisar('Use pelo menos 8 caracteres'); return } if (await perguntar('Repita a senha', { senha: true }) !== a) { await avisar('As senhas não batem'); return } txt = await cifrar(txt, await chaveDe(a)) }
+    try { if (await entregarArquivo(`algibeira-${today()}.${comSenha ? 'algibeira' : 'json'}`, txt)) toast(comSenha ? 'Backup com senha pronto. Guarde a senha junto com você.' : 'Backup pronto. Guarde num lugar seguro: ele não tem senha.') }
     catch { await avisar('Não consegui criar o arquivo de backup. Tente de novo.') }
   }
   const usar = async (d: Data, de: string) => {
@@ -67,7 +73,7 @@ export default function Ajustes() {
     try { await makeBackup(data, true) } catch { if (!await confirmar('Não consegui guardar a cópia do que está aqui. Trocar mesmo assim?', { ok: 'Trocar', perigo: true })) return }
     trocarTudo({ ...d, settings: { ...d.settings, onboarded: true, exemplosVistos: true, pinHash: s.pinHash, digital: s.digital, userName: d.settings.userName || s.userName } }); setBks(await listBackups()); toast('Dados trocados ✓')
   }
-  const doArquivo = async (f?: File) => { if (!f) return; try { await usar(lerBackup(await f.text()), `do arquivo ${f.name}`) } catch (e) { await avisar((e as Error).message) } finally { if (arq.current) arq.current.value = '' } }
+  const doArquivo = async (f?: File) => { if (!f) return; try { let t = (await f.text()).trim(); if (estaCifrado(t)) { const senha = await perguntar('Este arquivo tem senha', { senha: true }); if (!senha) return; t = await decifrar(t, await chaveDe(senha, salDe(t))) } await usar(lerBackup(t), `do arquivo ${f.name}`) } catch (e) { await avisar((e as Error).message) } finally { if (arq.current) arq.current.value = '' } }
   const porPin = async () => {
     const a = await perguntar('Escolha um PIN de 4 a 8 números', { senha: true, inputMode: 'numeric' }); if (!a) return
     if (!/^\d{4,8}$/.test(a)) { await avisar('Use só números, de 4 a 8 dígitos'); return }
@@ -114,17 +120,20 @@ export default function Ajustes() {
           <div className="row"><Btn variant="sm soft" onClick={() => abrir({ k: 'categoria', tipo: cats })}>+ Categoria</Btn></div></Sec>
       </div>
       <div className="sec-group">
-        <Sec id="privacidade" {...p} icon="🔒" title="Privacidade" sub={s.pinHash ? 'PIN ligado' : 'sem PIN'}><p className="muted">Nada sai deste aparelho: o app não tem servidor nem conta. O PIN tranca a tela, mas não cifra os dados guardados no navegador.</p>
+        <Sec id="privacidade" {...p} icon="🔒" title="Privacidade" sub={s.pinHash ? 'PIN ligado' : 'sem PIN'}><p className="muted">O app não tem servidor nem conta: nada sai deste aparelho, a não ser que você ligue a sincronização, e aí vai cifrado. O PIN tranca a tela, mas não cifra os dados guardados no navegador.</p>
           <div className="row wrap">{s.pinHash ? <Btn onClick={() => void tirarPin()}>Tirar o PIN</Btn> : <Btn variant="soft" onClick={() => void porPin()}>Definir PIN</Btn>}</div>
           {s.pinHash && <div className="field"><label htmlFor="aj-trava">Pedir o PIN de novo depois de</label><select id="aj-trava" className="select" value={s.travaEm ?? 2} onChange={e => setSettings({ travaEm: Number(e.target.value) })}><option value={0}>Sempre que sair do app</option><option value={1}>1 minuto fora</option><option value={2}>2 minutos fora</option><option value={5}>5 minutos fora</option><option value={15}>15 minutos fora</option><option value={60}>1 hora fora</option></select></div>}
           {nativo && <div className="pilha">{s.pinHash && leDigital && <label className="marca"><input type="checkbox" checked={!!s.digital} onChange={async e => { if (!e.target.checked) setSettings({ digital: undefined }); else if (await pedirDigital()) { setSettings({ digital: true }); toast('Digital ligada ✓') } }} />Entrar com a digital (o PIN continua valendo)</label>}
             <label className="marca"><input type="checkbox" checked={!!(s.esconder ?? s.pinHash)} onChange={e => setSettings({ esconder: e.target.checked })} />Esconder o conteúdo na lista de apps recentes</label></div>}
           <div className="field"><span className="rot">Valores na tela</span><Seg value={s.discreto ? 'off' : 'on'} onChange={v => setSettings({ discreto: v === 'off' })} options={[{ v: 'on', l: 'Mostrar' }, { v: 'off', l: 'Esconder' }]} /></div></Sec>
         <Sec id="dados" {...p} icon="💾" title="Backup e dados" sub={bks[0] ? `última cópia ${new Date(bks[0].at).toLocaleDateString('pt-BR')}` : 'cópia automática todo dia'}>
-          <p className="muted">Uma cópia por dia fica aqui no aparelho (as 7 últimas). Se você limpar o navegador ela some junto, então baixe um arquivo de vez em quando.</p>
-          <div className="row wrap"><Btn variant="soft" onClick={() => void baixar()}>⬇ Baixar backup</Btn><Btn onClick={() => arq.current?.click()}>📂 Abrir arquivo</Btn><input ref={arq} type="file" accept=".json,application/json" hidden aria-label="Arquivo de backup" onChange={e => void doArquivo(e.target.files?.[0])} /></div>
+          <p className="muted">Uma cópia por dia fica aqui no aparelho (as 7 últimas). Ela some se o app for apagado, então guarde também um arquivo fora daqui.</p>
+          <div className="row wrap"><Btn variant="soft" onClick={() => void baixar()}>⬇ Baixar backup</Btn><Btn onClick={() => arq.current?.click()}>📂 Abrir arquivo</Btn><input ref={arq} type="file" accept=".json,.algibeira,.txt,application/json,application/octet-stream,text/plain" hidden aria-label="Arquivo de backup" onChange={e => void doArquivo(e.target.files?.[0])} /></div>
+          <label className="marca"><input type="checkbox" checked={comSenha} onChange={e => setComSenha(e.target.checked)} />Pôr senha no arquivo baixado</label>
+          <AjustePasta />
           {bks.length > 0 && <div>{bks.map(b => <div key={b.at} className="list-row"><span style={{ flex: 1 }}>{new Date(b.at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })} <small className="muted">· {b.data.lancamentos?.length ?? 0} lançamentos</small></span><Btn variant="sm" onClick={async () => { try { await usar(lerBackup(JSON.stringify(b.data)), 'desta cópia') } catch (e) { await avisar((e as Error).message) } }}>Voltar para esta</Btn></div>)}</div>}
           <div className="row"><Btn variant="ghost" style={{ color: 'var(--bad)' }} onClick={async () => { if (await confirmar('Apagar contas, lançamentos, listas, envelopes e investimentos? Eu guardo uma cópia antes, em Backup.', { ok: 'Apagar tudo', perigo: true })) { try { await makeBackup(data, true) } catch { await avisar('Não consegui guardar a cópia, então não apaguei nada. Baixe um backup primeiro.'); return } const v = vazio(); trocarTudo({ ...v, settings: { ...s, contaPadrao: undefined, exemplosVistos: true } }); setBks(await listBackups()); toast('Tudo limpo ✓') } }}>Começar do zero</Btn></div></Sec>
+        <Sec id="nuvem" {...p} icon="🔁" title="Celular e PC" sub={nuvem.ligada ? nuvem.erro ? 'com problema' : 'sincronizando' : 'desligado'}><AjusteNuvem usar={usar} /></Sec>
         <Sec id="diag" {...p} icon="🩺" title="Versão e diagnóstico" sub={(VERSAO ? `versão ${VERSAO} · ` : '') + (erros.length ? `${erros.length} erros anotados` : 'nenhum erro anotado')}>{nativo && <><p className="muted">O app procura versão nova sozinho e troca quando você sai dele. Para isso ele só baixa arquivos; nada seu é enviado.</p><Btn variant="sm soft" disabled={buscando} onClick={() => void buscar()}>{buscando ? 'Procurando…' : '⟳ Procurar agora'}</Btn></>}{erros.length ? <div className="mono" style={{ maxHeight: 220, overflow: 'auto', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{relatorio()}</div> : <p className="muted">Nenhum erro anotado ✨</p>}
           {erros.length > 0 && <div className="row"><Btn variant="sm" onClick={() => navigator.clipboard.writeText(relatorio()).then(() => toast('Copiado'), () => toast('Não deu para copiar'))}>Copiar</Btn><Btn variant="sm ghost" onClick={() => { limparErros(); setErros([]) }}>Limpar</Btn></div>}</Sec>
       </div>

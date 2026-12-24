@@ -241,3 +241,25 @@ test('fatura automática soma a parcela do mês; pagar uma parte deixa o resto',
   await janela(page).getByRole('button', { name: 'Anotar esta parte' }).click()
   await expect(page.locator('.linha-c', { hasText: 'Energia' }).first()).toContainText('100,00')
 })
+
+test('sincronizar: outro aparelho recebe tudo com a mesma chave e senha', async ({ page, browser }) => {
+  const gists: { id: string; description: string; files: Record<string, { content: string }> }[] = []
+  const falso = (p: Page) => p.route('https://api.github.com/**', async r => {
+    const q = r.request(), id = /gists\/(\w+)/.exec(q.url())?.[1], cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
+    if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors })
+    if (q.method() === 'POST') { const g = { ...q.postDataJSON(), id: `g${gists.length}` }; gists.push(g); return r.fulfill({ json: g, headers: cors }) }
+    const g = gists.find(x => x.id === id); if (q.method() === 'PATCH') Object.assign(g!.files, q.postDataJSON().files)
+    return r.fulfill({ json: id ? g : gists, headers: cors })
+  })
+  const ligar = async (p: Page) => {
+    await ir(p, 'Ajustes'); await p.locator('.settings-list').getByRole('button', { name: /Celular e PC/ }).click()
+    await p.getByLabel('Chave de acesso do GitHub').fill('ghp_teste'); await p.getByLabel('Senha dos seus dados').fill('senha de teste')
+    await p.getByRole('button', { name: 'Ligar', exact: true }).click(); await expect(p.getByText(/Tudo igual nos aparelhos/)).toBeVisible({ timeout: 15000 })
+  }
+  await falso(page); await entrar(page); await ligar(page)
+  expect(JSON.stringify(gists)).not.toContain('Duda')
+  const outro = await browser.newPage({ baseURL: 'http://localhost:4173', serviceWorkers: 'block' }); await falso(outro)
+  await outro.goto('/'); const ob = outro.getByRole('dialog', { name: 'Boas-vindas' }); await ob.getByLabel('Seu nome').fill('Duda'); await ob.getByRole('button', { name: 'Continuar' }).click(); await ob.getByRole('button', { name: 'Começar ✨' }).click(); await expect(ob).toBeHidden()
+  await ligar(outro); await ir(outro, 'Início'); await expect(hero(outro)).toHaveText(/1\.000,00/)
+  await outro.close()
+})

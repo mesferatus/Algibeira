@@ -30,6 +30,9 @@ interface Acoes {
   pagar: (v: Vencimento, valor: number, contaId: string, data: string, como?: ComoPagou) => void
   setSettings: (s: Partial<Settings>) => void
   trocarTudo: (d: Data) => void
+  /** mudança que veio de outro aparelho: não entra no desfazer, senão o desfazer apagaria o que o outro anotou */
+  deOutro: (fn: (d: Data) => Data) => void
+  agora: () => Data
   apagarExemplos: () => void
   undo: () => boolean; redo: () => boolean
 }
@@ -103,6 +106,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       pagar: (v, valor, contaId, data, como) => { mudar(d => quitar(d, v, valor, contaId, data, como), como?.parcial ? `${v.c.nome}: parte ${v.c.direcao === 'pagar' ? 'paga' : 'recebida'} ✓` : `${v.c.nome}: ${v.c.direcao === 'pagar' ? 'pago' : 'recebido'} ✓`) },
       setSettings: s => por({ ...ref.current, settings: { ...ref.current.settings, ...s }, updatedAt: new Date().toISOString() }),
       trocarTudo: d => { past.current = [...past.current, ref.current]; future.current = []; por({ ...d, updatedAt: new Date().toISOString() }) },
+      deOutro: fn => { past.current = []; future.current = []; por(fn(ref.current)) },
+      agora: () => ref.current,
       apagarExemplos: () => { mudar(semExemplos, 'Exemplos apagados. O que você criou ficou.') },
       undo: () => pular(past, future), redo: () => pular(future, past),
     }

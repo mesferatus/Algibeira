@@ -12,6 +12,7 @@ import { Recibo } from './components/Recibo'
 import { Novidades, Tour } from './components/Tour'
 import { Lock } from './components/Lock'
 import { BoasVindas } from './components/BoasVindas'
+import { Sincronia } from './components/Nuvem'
 import { Busca } from './components/Busca'
 import { emAberto, livreAgora, mesDe, noEnvelope, orcamento } from './lib/contas'
 import { conquistas } from './lib/conquistas'
@@ -265,6 +266,7 @@ function Casca() {
     <main className="main" onTouchStart={inicioToque} onTouchEnd={fimToque}><AnimatePresence mode="wait" custom={dir}><motion.div key={view} custom={dir} variants={SLIDE} initial="in" animate="on" exit="out" transition={mob ? { type: 'tween', ease: [.22, 1, .36, 1], duration: .26 } : { type: 'spring', stiffness: 420, damping: 36 }} style={mob ? { willChange: 'transform, opacity' } : undefined}><Suspense fallback={<div className="tela-carregando" aria-busy="true" />}><Tela /></Suspense></motion.div></AnimatePresence></main>
     <Busca aberta={busca} fechar={() => setBusca(false)} ir={setView} nav={NAV} />
     <Leque aberto={leque} fechar={() => setLeque(false)} />
+    <Sincronia />
     <Recibo aberto={recibo} fechar={() => setRecibo(false)} />
     <Modal open={teclas} onClose={() => setTeclas(false)} title="⌨️ Atalhos de teclado"><div className="keys">{ATALHOS.map(([k, l]) => <div key={k} className="key-row"><kbd>{k}</kbd><span>{l}</span></div>)}</div></Modal>
     <Novidades aberta={verNovas} fechar={() => setVerNovas(false)} />
