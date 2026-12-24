@@ -1,5 +1,10 @@
 /** O que mudou em cada versão, da mais nova para a mais antiga. */
 export const NOVIDADES: { id: string; itens: [string, string][] }[] = [
+  { id: '2026-12-24l', itens: [
+    ['📱', 'No celular as telas não sobram mais no fim, e a barra de baixo fica parada'],
+    ['🔎', 'Dinheiro mais limpo: a busca, os filtros e o extrato ficam atrás da lupa'],
+    ['📊', 'Insights começa no mês atual, com os mesmos números das outras telas'],
+  ] },
   { id: '2026-12-24k', itens: [
     ['📈', 'Ações, FIIs e cripto com o valor do dia: ponha o código e a quantidade no investimento'],
   ] },

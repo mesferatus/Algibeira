@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
-import { entrar, ir, janela, mostrarBarra } from './ajuda'
+import { entrar, ir, filtros, janela } from './ajuda'
 
 const hojeBr = () => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date())
 const hero = (p: Page) => p.locator('.hero .big')
@@ -129,16 +129,19 @@ test('celular: o + abre o leque', async ({ page, isMobile }) => {
   await expect(janela(page).getByLabel('Nome')).toBeVisible()
 })
 
-test('celular: a barra some ao rolar e volta ao subir, no fim da página e ao trocar de tela', async ({ page, isMobile }) => {
+test('celular: a barra fica fixa, nada vaza para o lado e não sobra vazio no fim das telas', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'no computador o menu é fixo')
-  await entrar(page, true); await ir(page, 'Gastos')
-  const some = page.locator('html.nav-oculta'), rola = async (y: number) => { await page.mouse.move(4, 600); // na margem, fora das listas que rolam por dentro
-    for (let i = 0; i < 5; i++) { await page.mouse.wheel(0, y / 5); await page.waitForTimeout(60) } } // em passos, como um dedo
-  await rola(300); await expect(some).toHaveCount(1)
-  await mostrarBarra(page)
-  await rola(300); await expect(some).toHaveCount(1)
-  await rola(9000); await expect(some).toHaveCount(0)
-  await ir(page, 'Compras'); await expect(some).toHaveCount(0)
+  await entrar(page, true)
+  for (const nome of ['Início', 'Calendário', 'Gastos', 'Contas', 'Orçamento', 'Investimentos', 'Compras', 'Rotina', 'Insights', 'Mês', 'Futuro', 'Ajustes']) {
+    await ir(page, nome); await page.waitForTimeout(400)
+    const r = await page.evaluate(async () => {
+      window.scrollTo({ top: 1e6, behavior: 'instant' }); await new Promise(ok => setTimeout(ok, 150))
+      const lado = Array.from(document.querySelectorAll('.main *')).filter(e => e.getBoundingClientRect().width && e.getBoundingClientRect().right > innerWidth + 1 && !e.closest('svg')).map(e => e.className).slice(0, 3)
+      const barra = document.querySelector('.side')!.getBoundingClientRect(), fim = Math.max(...Array.from(document.querySelectorAll('.main .card, .main .hero, .main button, .main input')).map(e => e.getBoundingClientRect().bottom))
+      return { lado, visivel: barra.top < innerHeight - 40, sobra: scrollY < 5 ? 0 : barra.top - fim }
+    })
+    expect(r.lado, `vaza em ${nome}`).toEqual([]); expect(r.visivel, `barra em ${nome}`).toBe(true); expect(r.sobra, `vazio no fim de ${nome}`).toBeLessThan(70)
+  }
 })
 
 test('quem já usava a versão anterior abre com tudo no lugar', async ({ page }) => {
@@ -220,7 +223,7 @@ test('acessibilidade e largura de todas as telas', async ({ page }) => {
 test('fatura automática soma a parcela do mês; pagar uma parte deixa o resto', async ({ page, isMobile }) => {
   await entrar(page, true)
   await ir(page, 'Contas')
-  await page.getByRole('button', { name: /ligar fatura automática/ }).click()
+  await page.getByRole('button', { name: /ligar fatura/ }).click()
   await janela(page).getByLabel('Fecha no dia').fill('3')
   await janela(page).getByLabel('Vence no dia').fill('10')
   await janela(page).getByRole('button', { name: 'Salvar' }).click()
@@ -268,7 +271,7 @@ test('sincronizar: outro aparelho recebe tudo com a mesma chave e senha', async 
 test('importar extrato: confere, entra uma vez só e aparece em Gastos', async ({ page }) => {
   await entrar(page); const csv = { name: 'extrato.csv', mimeType: 'text/csv', buffer: Buffer.from(`Data;Descrição;Valor\n${hojeBr()};Padaria Sol;-12,50\n${hojeBr()};Pagamento de fatura;-300,00`) }
   for (const botao of ['Pôr 1 lançamento', 'Nada novo']) {
-    await ir(page, 'Gastos'); await page.getByRole('button', { name: 'Importar extrato' }).click()
+    await ir(page, 'Gastos'); await filtros(page); await page.getByRole('button', { name: 'Importar extrato' }).click()
     await page.getByLabel('Arquivo do extrato').setInputFiles(csv); const b = page.getByRole('button', { name: botao }); await expect(b).toBeVisible()
     if (botao === 'Nada novo') await expect(b).toBeDisabled(); else { await b.click(); await expect(page.getByRole('dialog')).toHaveCount(0); await expect(page.locator('.main').getByText('Padaria Sol')).toBeVisible() }
   }
@@ -288,11 +291,11 @@ test('gasto: favorito, etiqueta, separar em categorias e lixeira', async ({ page
   await novo(); await j.getByLabel('Valor', { exact: true }).fill('600'); await j.getByRole('button', { name: /mudar detalhes/ }).click()
   await j.getByLabel('Descrição').fill('Cafezinho'); await j.getByLabel('Etiquetas').fill('trabalho'); await j.getByLabel(/Guardar como favorito/).check(); await j.getByRole('button', { name: 'Salvar' }).click()
   await novo(); await j.getByRole('button', { name: /Cafezinho/ }).click(); await expect(hero(page)).toHaveText(/988,00/)
-  await ir(page, 'Gastos'); await page.getByRole('button', { name: '#trabalho', exact: true }).click(); await expect(page.locator('.dia .linha-c')).toHaveCount(1)
+  await ir(page, 'Gastos'); await filtros(page); await page.getByRole('button', { name: '#trabalho', exact: true }).click(); await expect(page.locator('.dia .linha-c')).toHaveCount(1)
   await page.locator('.dia .linha-c').click(); await j.getByRole('button', { name: /Separar/ }).click(); await j.getByLabel('Valor', { exact: true }).fill('200'); await j.getByLabel('Categoria').selectOption({ label: 'Mercado' }); await j.getByRole('button', { name: 'Separar' }).click()
   await expect(page.locator('.dia .linha-c')).toHaveCount(2)
   await page.locator('.dia .linha-c').first().click(); await j.getByRole('button', { name: 'Apagar' }).click(); await expect(page.locator('.dia .linha-c')).toHaveCount(1)
-  await page.reload(); await ir(page, 'Gastos'); await page.getByRole('button', { name: /Lixeira/ }).click(); await j.getByRole('button', { name: 'Trazer de volta' }).first().click(); await page.keyboard.press('Escape'); await expect(page.locator('.dia .linha-c')).toHaveCount(3)
+  await page.reload(); await ir(page, 'Gastos'); await filtros(page); await page.getByRole('button', { name: /Lixeira/ }).click(); await j.getByRole('button', { name: 'Trazer de volta' }).first().click(); await page.keyboard.press('Escape'); await expect(page.locator('.dia .linha-c')).toHaveCount(3)
 })
 test('boas-vindas com salário, cartão e contas; barra do celular do seu jeito', async ({ page, isMobile }) => {
   await page.goto('/'); const ob = page.getByRole('dialog', { name: 'Boas-vindas' })
@@ -318,7 +321,7 @@ test('vida: remédio, viagem com etiqueta, diário e foto guardada no aparelho',
 })
 test('mercado: modelo, despensa, cardápio e CDB que rende sozinho', async ({ page }) => {
   await entrar(page); await ir(page, 'Compras'); const j = janela(page), fecha = async () => { await page.keyboard.press('Escape'); await expect(page.locator('.overlay')).toHaveCount(0) }
-  await page.getByRole('button', { name: 'Modelos' }).click(); await j.getByRole('button', { name: 'Usar Churrasco' }).click(); await fecha(); await expect(page.locator('.list-row.item')).toHaveCount(11)
+  await page.getByRole('button', { name: 'Mais opções da lista' }).click(); await page.getByRole('button', { name: 'Modelos' }).click(); await j.getByRole('button', { name: 'Usar Churrasco' }).click(); await fecha(); await expect(page.locator('.list-row.item')).toHaveCount(11)
   await page.getByRole('button', { name: 'Despensa' }).click(); await j.getByLabel(/Guardar aqui/).check(); await j.getByLabel('Adicionar na despensa').fill('1 kg arroz'); await j.getByLabel('Adicionar na despensa').press('Enter'); await j.getByRole('button', { name: 'Usei arroz' }).click(); await j.getByRole('button', { name: 'Usei arroz' }).click()
   await j.getByRole('button', { name: /1 item que acabou/ }).click(); await fecha(); await expect(page.locator('.list-row.item')).toHaveCount(12)
   await page.getByRole('button', { name: 'Cardápio' }).click(); await j.getByRole('button', { name: '+ Prato' }).click(); await j.getByLabel('Prato').fill('Sopa'); await j.getByLabel(/Ingredientes/).fill('batata\ncenoura\ncebola'); await j.getByRole('button', { name: 'Salvar' }).click()
@@ -338,7 +341,7 @@ test('compra grande espera um dia; tema próprio, lojinha, planilha e agenda', a
   await ir(page, 'Compras'); await page.getByRole('button', { name: /Desejos/ }).first().click(); await expect(page.locator('.list-row.item')).toContainText('350,00')
   await ir(page, 'Gibi'); await page.getByRole('button', { name: /Missões da semana/ }).click(); await expect(page.locator('.missao')).toHaveCount(3); await page.getByRole('button', { name: /^Desafios/ }).click(); await page.getByRole('button', { name: /Semana sem delivery/ }).click(); await expect(page.locator('.missao')).toHaveCount(4)
   await page.getByRole('button', { name: /Quarto e lojinha/ }).click(); await page.getByRole('button', { name: /^Galáxia/ }).click(); await expect(page.locator('.quarto')).toHaveAttribute('aria-label', /Galáxia/); await page.getByRole('button', { name: /Acessórios do Gibi/ }).click(); await page.getByRole('button', { name: /^Varinha mágica/ }).click(); await expect(page.getByRole('button', { name: /^Varinha mágica/ })).toHaveAttribute('aria-pressed', 'true'); await fecha()
-  await ir(page, 'Insights'); await expect(page.locator('.mapa')).toBeVisible(); await page.getByRole('button', { name: /Relatórios/ }).click()
+  await ir(page, 'Insights'); await expect(page.locator('.mapa')).toHaveCount(isMobile ? 0 : 1); if (isMobile) await page.getByRole('button', { name: 'Escolher gráficos' }).click(); await page.getByRole('button', { name: /Relatórios/ }).click()
   const [x] = await Promise.all([page.waitForEvent('download'), j.getByRole('button', { name: /Planilha/ }).click()]); expect((await readFile((await x.path())!)).subarray(0, 2).toString()).toBe('PK')
   await j.getByRole('button', { name: /Vencimentos/ }).click(); const [i] = await Promise.all([page.waitForEvent('download'), j.getByRole('button', { name: 'Criar arquivo' }).click()]); expect(await readFile((await i.path())!, 'utf8')).toContain('END:VCALENDAR')
   await j.getByRole('button', { name: /Retrospectiva/ }).click(); await j.getByRole('button', { name: 'Próximo' }).click(); await expect(j).toContainText('a mais do que entrou')
@@ -357,14 +360,14 @@ const pdf = (ls: string[]) => {
 }
 test('câmera lê boleto, nota e produto; fatura em PDF entra na conta', async ({ page, isMobile }) => {
   await entrar(page); const j = janela(page), foto = page.locator('input[aria-label="Foto do código"]')
-  await ir(page, 'Contas'); const boleto = async () => page.getByRole('button', { name: 'Ler boleto com a câmera' }).click()
+  await ir(page, 'Contas'); const boleto = async () => page.getByRole('button', { name: 'Ler boleto' }).click()
   await boleto(); await foto.setInputFiles(await codigo('23799755200003700003381260007827139500006330', 'ITF')); await expect(j).toContainText('3.700,00'); await j.getByRole('button', { name: 'Pôr nas contas' }).click()
   await expect(j.getByLabel('Valor', { exact: true })).toHaveValue(/3\.700,00/); await page.keyboard.press('Escape'); await expect(page.locator('.overlay')).toHaveCount(0)
-  await ir(page, 'Compras'); await page.getByRole('button', { name: /Código de barras/ }).click(); await foto.setInputFiles(await codigo('7891000100103', 'EAN13')); await j.getByLabel('Que produto é este?').fill('Leite condensado'); await j.getByRole('button', { name: 'Pôr na lista' }).click()
+  await ir(page, 'Compras'); await page.getByRole('button', { name: 'Mais opções da lista' }).click(); await page.getByRole('button', { name: /Código de barras/ }).click(); await foto.setInputFiles(await codigo('7891000100103', 'EAN13')); await j.getByLabel('Que produto é este?').fill('Leite condensado'); await j.getByRole('button', { name: 'Pôr na lista' }).click()
   await expect(j.getByLabel('O que é?')).toHaveValue('Leite condensado'); await page.keyboard.press('Escape'); await expect(page.locator('.overlay')).toHaveCount(0)
   await page.getByRole('button', { name: /Código de barras/ }).click(); await foto.setInputFiles(await codigo('7891000100103', 'EAN13')); await expect(j.getByLabel('Que produto é este?')).toHaveValue('Leite condensado')
   await j.getByRole('button', { name: 'Ler outro' }).click(); await foto.setInputFiles(await codigo('https://nota.exemplo.gov.br/?p=35261211222333000181650010000001231000000129|2|1|24|65.90|AAAA|1|BBBB', 'QRCode')); await expect(j).toContainText('65,90'); await j.getByRole('button', { name: 'Anotar o gasto' }).click(); await expect(j.getByLabel('Valor', { exact: true })).toHaveValue(/65,90/); await page.keyboard.press('Escape'); await expect(page.locator('.overlay')).toHaveCount(0)
-  await ir(page, 'Gastos'); await page.getByRole('button', { name: /Importar/ }).first().click(); await page.locator('input[aria-label="Arquivo do extrato"]').setInputFiles({ name: 'fatura.pdf', mimeType: 'application/pdf', buffer: Buffer.from(pdf(['Fatura de exemplo', '03/01/2026 PADARIA EXEMPLO 12,50', '04/01/2026 MERCADO EXEMPLO 230,10', '05/01/2026 Pagamento recebido -500,00', 'Total da fatura 242,60'])) })
+  await ir(page, 'Gastos'); await filtros(page); await page.getByRole('button', { name: /Importar/ }).first().click(); await page.locator('input[aria-label="Arquivo do extrato"]').setInputFiles({ name: 'fatura.pdf', mimeType: 'application/pdf', buffer: Buffer.from(pdf(['Fatura de exemplo', '03/01/2026 PADARIA EXEMPLO 12,50', '04/01/2026 MERCADO EXEMPLO 230,10', '05/01/2026 Pagamento recebido -500,00', 'Total da fatura 242,60'])) })
   await expect(j).toContainText('PADARIA EXEMPLO'); await expect(j).toContainText('230,10'); await expect(j.locator('.imp-l')).toHaveCount(3); expect(isMobile).toBeDefined()
 })
 

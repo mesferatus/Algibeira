@@ -89,7 +89,7 @@ function Casca() {
   const nome = s.userName.split(' ')[0], pronto = !!s.onboarded && !travado
 
   useEffect(() => { if (!splash) return; try { sessionStorage.setItem('algibeira:splash', '1') } catch { /* sem acesso */ } const t = setTimeout(() => setSplash(false), 1250); return () => clearTimeout(t) }, [splash])
-  useEffect(() => { guarda('algibeira:view', view); document.title = `${telas.find(n => n.id === view)!.l} · Algibeira`; window.scrollTo(0, 0); document.documentElement.classList.remove('nav-oculta') }, [view])
+  useEffect(() => { guarda('algibeira:view', view); document.title = `${telas.find(n => n.id === view)!.l} · Algibeira`; window.scrollTo(0, 0) }, [view])
   useEffect(() => { guarda('algibeira:compact', compacto ? '1' : '0') }, [compacto])
   useEffect(() => { setSoundOn(s.sounds !== false) }, [s.sounds])
   useEffect(() => { setTemaSom(s.theme) }, [s.theme])
@@ -106,7 +106,7 @@ function Casca() {
     const mq = matchMedia('(prefers-color-scheme: dark)'), ver = () => { const h = new Date().getHours(), dia = a.sistema ? !mq.matches : a.de <= a.ate ? h >= a.de && h < a.ate : h >= a.de || h < a.ate, t = dia ? a.dia : a.noite; if (vivo.current.settings.theme !== t) setSettings({ theme: t }) }
     ver(); const i = setInterval(ver, 60_000); mq.addEventListener('change', ver); return () => { clearInterval(i); mq.removeEventListener('change', ver) }
   }, [s.temaAuto, setSettings])
-  useEffect(() => { setPapo(p => p && view !== 'gibi'); document.documentElement.classList.remove('nav-oculta') }, [view])
+  useEffect(() => { setPapo(p => p && view !== 'gibi') }, [view])
   useEffect(() => { const t = setTimeout(() => Object.values(carregar).forEach(f => f().catch(() => { /* carrega quando abrir */ })), 1200); return () => clearTimeout(t) }, [])
   // trava de novo depois do tempo escolhido em segundo plano
   useEffect(() => { let saiu = 0; const v = () => { if (document.hidden) saiu = Date.now(); else if (vivo.current.settings.pinHash && saiu && Date.now() - saiu >= (vivo.current.settings.travaEm ?? 2) * 60_000) setTravado(true) }; document.addEventListener('visibilitychange', v); return () => document.removeEventListener('visibilitychange', v) }, [])
@@ -160,15 +160,13 @@ function Casca() {
   // botão voltar do Android: fecha o menu, depois volta ao Início, depois sai
   const voltar = useRef<() => boolean>(() => false); voltar.current = () => { if (travado) return false; if (leque) { setLeque(false); return true } if (mais) { setMais(false); return true } if (papo) { setPapo(false); return true } if (view !== 'inicio') { setView('inicio'); return true } return false }
   useEffect(() => ouvirVoltar(() => voltar.current()), [])
-  // celular: a barra de baixo some ao rolar para baixo e volta ao subir; o campo com foco sobe acima do teclado
+  // celular: o campo com foco sobe acima do teclado, só se estiver mesmo escondido (rolar sempre fazia a tela pular)
   useEffect(() => {
-    if (!mob) return
-    const pos = new WeakMap<EventTarget, number>(), raiz = document.documentElement; let t = 0
-    const rola = (e: Event) => { const el = (e.target === document ? document.scrollingElement : e.target) as HTMLElement | null; if (!el || el.closest?.('.modal, .sheet, .leque-bg, .gibi-janela, .rc')) return
-      const y = el.scrollTop, a = pos.get(el) ?? y; pos.set(el, y); if (y < 40 || y - a < -8 || y + el.clientHeight >= el.scrollHeight - 4) raiz.classList.remove('nav-oculta'); else if (y - a > 10 && el.scrollHeight - el.clientHeight > 200) raiz.classList.add('nav-oculta') }
-    const foco = (e: FocusEvent) => { const el = e.target as HTMLElement; if (!el.matches?.('input:not([type=checkbox]):not([type=radio]), select, textarea')) return; clearTimeout(t); t = window.setTimeout(() => el.scrollIntoView({ block: 'center', behavior: 'smooth' }), 320) }
-    document.addEventListener('scroll', rola, { capture: true, passive: true }); document.addEventListener('focusin', foco)
-    return () => { clearTimeout(t); document.removeEventListener('scroll', rola, { capture: true }); document.removeEventListener('focusin', foco); raiz.classList.remove('nav-oculta') }
+    if (!mob) return; let t = 0
+    const mostra = (el: HTMLElement) => { const r = el.getBoundingClientRect(), alt = window.visualViewport?.height ?? innerHeight; if (r.top < 60 || r.bottom > alt - 12) el.scrollIntoView({ block: r.height > alt * .6 ? 'nearest' : 'center', behavior: 'smooth' }) }
+    const foco = (e: FocusEvent) => { const el = e.target as HTMLElement; if (!el.matches?.('input:not([type=checkbox]):not([type=radio]), select, textarea')) return; clearTimeout(t); t = window.setTimeout(() => mostra(el), 320) }
+    document.addEventListener('focusin', foco)
+    return () => { clearTimeout(t); document.removeEventListener('focusin', foco) }
   }, [mob])
   // lembretes: no Android quem agenda é o sistema; na aba, confere a cada minuto
   useEffect(() => { if (!s.onboarded) return; const t = setTimeout(() => void agendarNoAparelho(data).catch(e => logErro('agendar lembretes', e)), 2500); return () => clearTimeout(t) }, [data, s.onboarded])
