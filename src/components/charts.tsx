@@ -56,3 +56,17 @@ export function Area({ data, nomes, fmt }: { data: { label: string; a: number; b
     </motion.div>}</AnimatePresence>
   </div>
 }
+
+/** saldo dia a dia; a linha fina é como seria sem a mudança */
+export function LinhaSaldo({ xs, fmt }: { xs: { data: string; v: number; antes?: number }[]; fmt: (v: number) => string }) {
+  const [i, setI] = useState<number | null>(null), w = 640, h = 190, todos = xs.flatMap(x => x.antes === undefined ? [x.v] : [x.v, x.antes]), min = Math.min(0, ...todos), max = Math.max(1, ...todos)
+  const X = (k: number) => k / Math.max(1, xs.length - 1) * w, Y = (v: number) => h - 8 - (v - min) / (max - min || 1) * (h - 16), passo = (f: (x: typeof xs[number]) => number) => xs.map((x, k) => k ? `H${X(k).toFixed(1)}V${Y(f(x)).toFixed(1)}` : `M0 ${Y(f(x)).toFixed(1)}`).join('')
+  const s = xs[i ?? xs.length - 1], dia = (d: string) => `${d.slice(8)}/${d.slice(5, 7)}`
+  return <div className="linha-s"><div className="row" style={{ justifyContent: 'space-between' }}><small className="muted">{dia(s.data)}</small><b className="num" style={{ color: s.v < 0 ? 'var(--bad)' : undefined }}>{fmt(s.v)}</b></div>
+    <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" role="img" aria-label={`Saldo de ${dia(xs[0].data)} a ${dia(xs.at(-1)!.data)}: começa em ${fmt(xs[0].v)} e termina em ${fmt(xs.at(-1)!.v)}`}
+      onPointerMove={e => { const r = e.currentTarget.getBoundingClientRect(); setI(Math.max(0, Math.min(xs.length - 1, Math.round((e.clientX - r.left) / r.width * (xs.length - 1))))) }} onPointerLeave={() => setI(null)}>
+      <path d={`${passo(x => x.v)}V${Y(0)}H0Z`} fill="var(--accent)" opacity=".14" /><path d={`M0 ${Y(0)}H${w}`} stroke="var(--line)" vectorEffect="non-scaling-stroke" />
+      {xs[0].antes !== undefined && <path d={passo(x => x.antes!)} fill="none" stroke="var(--muted)" strokeDasharray="4 4" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />}
+      <path d={passo(x => x.v)} fill="none" stroke="var(--accent)" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />{i !== null && <path d={`M${X(i)} 0V${h}`} stroke="var(--text)" opacity=".4" vectorEffect="non-scaling-stroke" />}</svg>
+    <div className="row muted" style={{ justifyContent: 'space-between', fontSize: 12 }}><span>hoje</span><span>{dia(xs[Math.floor(xs.length / 2)].data)}</span><span>{dia(xs.at(-1)!.data)}</span></div></div>
+}

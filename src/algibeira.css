@@ -153,3 +153,12 @@ button.it { appearance: none; border-top: 0; border-right: 0; border-bottom: 0; 
 .env .row { align-items: center; } .env .ordem { margin-left: auto; display: flex; opacity: .7; }
 .preco-l .valor-in { width: 112px; height: 40px; padding: 0 10px; } .linha-t.inteiro > b { white-space: normal; overflow-wrap: anywhere; }
 textarea.input { height: auto; padding: 12px 14px; resize: vertical; line-height: 1.5; }
+
+/* importar e planejar */
+.imp-l { padding: 8px 0; border-bottom: 1px solid var(--line); display: grid; gap: 6px; } .imp-l label { display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; } .imp-l label > span { flex: 1; min-width: 0; display: grid; gap: 2px; } .imp-l label b { overflow-wrap: anywhere; } .imp-l input { width: 22px; height: 22px; flex: none; accent-color: var(--accent); } .imp-l .select { margin-left: 34px; width: auto; height: 40px; }
+.linha-s svg { width: 100%; height: 190px; display: block; touch-action: pan-y; }
+.orc-l { display: grid; gap: 6px; padding: 10px 0; } .fech { list-style: none; padding: 0; margin: 10px 0; display: grid; gap: 8px; }
+.icones { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; margin-bottom: 8px; } .icones button { height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--card-2); font-size: 20px; cursor: pointer; } .icones button.on { border: 2px solid var(--accent); }
+.hab-mes { display: grid; gap: 8px; } .hab-g { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; } .hab-g button { height: 40px; border-radius: 10px; border: 1px solid transparent; background: var(--card-2); color: var(--text); cursor: pointer; } .hab-g button.on { background: var(--ok); color: var(--bg); font-weight: 700; } .hab-g button.meio { background: color-mix(in srgb, var(--ok) 28%, var(--card-2)); } .hab-g button.hoje { border-color: var(--accent); } .hab-g button:disabled { opacity: .35; cursor: default; }
+.wb-check small { font-size: 12px; font-weight: 700; }
+.novo-r > .input:first-child { min-width: 170px; } .estreita .card .duas, .estreita .card .field { margin-top: 12px; } .estreita .card .duas .field { margin-top: 0; } .prev-v small { font-size: 14px; font-weight: 400; }

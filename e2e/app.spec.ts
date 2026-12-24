@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { entrar, ir, janela, mostrarBarra } from './ajuda'
 
+const hojeBr = () => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date())
 const hero = (p: Page) => p.locator('.hero .big')
 
 test('lançar um gasto muda o saldo, o mês e a categoria; desfazer volta', async ({ page, isMobile }) => {
@@ -30,7 +31,7 @@ test('conta a pagar: cadastra, paga e sai da lista', async ({ page }) => {
   await entrar(page)
   await ir(page, 'Contas')
   await page.getByRole('button', { name: '+ Conta' }).click()
-  await janela(page).getByLabel('Nome').fill('Água')
+  await janela(page).getByLabel('Nome').fill('Alongar')
   await janela(page).getByLabel('Valor', { exact: true }).fill('8000')
   await janela(page).getByRole('button', { name: 'Salvar' }).click()
   await page.getByRole('button', { name: /^Pagar Água/ }).first().click()
@@ -262,4 +263,23 @@ test('sincronizar: outro aparelho recebe tudo com a mesma chave e senha', async 
   await outro.goto('/'); const ob = outro.getByRole('dialog', { name: 'Boas-vindas' }); await ob.getByLabel('Seu nome').fill('Duda'); await ob.getByRole('button', { name: 'Continuar' }).click(); await ob.getByRole('button', { name: 'Começar ✨' }).click(); await expect(ob).toBeHidden()
   await ligar(outro); await ir(outro, 'Início'); await expect(hero(outro)).toHaveText(/1\.000,00/)
   await outro.close()
+})
+
+test('importar extrato: confere, entra uma vez só e aparece em Gastos', async ({ page }) => {
+  await entrar(page); const csv = { name: 'extrato.csv', mimeType: 'text/csv', buffer: Buffer.from(`Data;Descrição;Valor\n${hojeBr()};Padaria Sol;-12,50\n${hojeBr()};Pagamento de fatura;-300,00`) }
+  for (const botao of ['Pôr 1 lançamento', 'Nada novo']) {
+    await ir(page, 'Gastos'); await page.getByRole('button', { name: 'Importar extrato' }).click()
+    await page.getByLabel('Arquivo do extrato').setInputFiles(csv); const b = page.getByRole('button', { name: botao }); await expect(b).toBeVisible()
+    if (botao === 'Nada novo') await expect(b).toBeDisabled(); else { await b.click(); await expect(page.getByRole('dialog')).toHaveCount(0); await expect(page.locator('.main').getByText('Padaria Sol')).toBeVisible() }
+  }
+})
+test('planejar: "e se" muda o fim, dívida paga abate e hábito com dias certos', async ({ page }) => {
+  await entrar(page, true); await ir(page, 'Planejar')
+  await page.getByLabel('Comprar algo de').fill('10000'); await expect(page.getByText(/Ficam R\$\s100,00 a menos/)).toBeVisible()
+  await page.getByRole('button', { name: 'Dívidas' }).click(); await page.getByRole('button', { name: '+ Dívida' }).click()
+  await page.getByLabel(/Para quem/).fill('Geladeira'); await page.getByLabel('Quanto devo ao todo').fill('50000'); await page.getByRole('button', { name: 'Salvar' }).click()
+  await page.getByRole('button', { name: 'Pagar' }).click(); await page.getByLabel('Valor', { exact: true }).fill('20000'); await page.getByRole('button', { name: 'Paguei' }).click()
+  await expect(page.getByText(/200,00 de R\$\s500,00/)).toBeVisible()
+  await ir(page, 'Rotina'); await page.getByRole('button', { name: 'Opções' }).first().click(); await page.getByLabel('Nome', { exact: true }).fill('Alongar'); await page.getByLabel(/Quantidade por dia/).fill('2'); await page.getByRole('button', { name: 'Salvar' }).click()
+  const h = page.locator('.wb-h', { hasText: 'Alongar' }).last(); await h.locator('.wb-check').click(); await expect(h).toContainText('1 de 2'); await h.locator('.wb-check').click(); await expect(h).toHaveClass(/done/)
 })

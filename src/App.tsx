@@ -29,13 +29,14 @@ import { juntar, marcarValores } from './lib/semente'
 import { confirmar } from './components/Dialogo'
 import type { Data } from './lib/types'
 import { atualizarWidget, esconderNosRecentes, ouvirPedidos, type Pedido } from './lib/aparelho'
+import { decodificar } from './lib/extrato'
 import { lerComprovante, lerLink } from './lib/comprovante'
 import { adivinharCategoria } from './lib/frase'
 import { season } from './lib/epoca'
 import { play, setSoundOn, setTemaSom } from './lib/sound'
 import Inicio from './views/Inicio'
 
-const carregar = { Calendario: () => import('./views/Calendario'), Gastos: () => import('./views/Gastos'), Compras: () => import('./views/Compras'), Gibi: () => import('./views/Gibi'), Contas: () => import('./views/Contas'), Orcamento: () => import('./views/Orcamento'), Envelopes: () => import('./views/Envelopes'), Carteira: () => import('./views/Carteira'), Insights: () => import('./views/Insights'), Rotina: () => import('./views/Rotina'), Ajustes: () => import('./views/Ajustes') }
+const carregar = { Calendario: () => import('./views/Calendario'), Gastos: () => import('./views/Gastos'), Compras: () => import('./views/Compras'), Gibi: () => import('./views/Gibi'), Planejar: () => import('./views/Planejar'), Contas: () => import('./views/Contas'), Orcamento: () => import('./views/Orcamento'), Envelopes: () => import('./views/Envelopes'), Carteira: () => import('./views/Carteira'), Insights: () => import('./views/Insights'), Rotina: () => import('./views/Rotina'), Ajustes: () => import('./views/Ajustes') }
 /** as 4 primeiras são as abas do celular; as outras ficam em "Mais" */
 const NAV = [
   { id: 'inicio', l: 'Início', i: 'home', k: '1', C: Inicio },
@@ -47,6 +48,7 @@ const NAV = [
   { id: 'orcamento', l: 'Orçamento', i: 'alvo', k: '7', C: lazy(carregar.Orcamento) },
   { id: 'envelopes', l: 'Envelopes', i: 'envelope', k: '8', C: lazy(carregar.Envelopes) },
   { id: 'carteira', l: 'Investimentos', i: 'subir', k: '9', C: lazy(carregar.Carteira) },
+  { id: 'planejar', l: 'Planejar', i: 'bussola', k: '', C: lazy(carregar.Planejar) },
   { id: 'insights', l: 'Insights', i: 'chart', k: '0', C: lazy(carregar.Insights) },
   { id: 'rotina', l: 'Rotina', i: 'heart', k: '', C: lazy(carregar.Rotina) },
   { id: 'ajustes', l: 'Ajustes', i: 'gear', k: '', C: lazy(carregar.Ajustes) },
@@ -57,6 +59,7 @@ const MAIS = [
   { id: 'orcamento', d: 'Limite por categoria', bg: 'linear-gradient(135deg, #ffb3c7, #f06a8a)' },
   { id: 'envelopes', d: 'Metas e divisão', bg: 'linear-gradient(135deg, #ffe08a, #f5a623)' },
   { id: 'carteira', d: 'Quanto rendeu', bg: 'linear-gradient(135deg, #9ee6d9, #3fb6a8)' },
+  { id: 'planejar', d: 'Futuro e simulações', bg: 'linear-gradient(135deg, #a5d8ff, #5a9be0)' },
   { id: 'gibi', d: 'Converse e vista ele', bg: 'linear-gradient(135deg, #c9a7ff, #8a5cf6)' },
   { id: 'insights', d: 'Seus gastos de longe', bg: 'linear-gradient(135deg, #8fb8ff, #4f7fe8)' },
   { id: 'rotina', d: 'Hábitos e casa 🔥', bg: 'linear-gradient(135deg, #b5e8a5, #5aa84f)' },
@@ -123,12 +126,14 @@ function Casca() {
     if (!pronto || !pedido) return
     setPedido(null); const { atalho: a, texto, titulo } = pedido
     if (a === 'gasto' || a === 'entrada') abrir({ k: 'lancar', tipo: a }); else if (a === 'item') { setView('compras'); abrir({ k: 'item', lista: 'mercado' }) } else if (a === 'gibi') setView('gibi')
+    else if (texto && (/<STMTTRN>/i.test(texto) || /csv/i.test(pedido.tipo ?? ''))) abrir({ k: 'importar', texto })
     else if (texto) {
       const c = lerComprovante(texto), link = lerLink(texto, titulo)
       if (link && !(c && /pix|comprovante/i.test(texto))) { setView('compras'); abrir({ k: 'item', lista: 'desejos', pre: link }) }
       else if (c) abrir({ k: 'lancar', detalhes: true, pre: { ...c, categoriaId: adivinharCategoria(vivo.current, c.descricao, c.tipo === 'entrada' ? 'entrada' : 'gasto', c.descricao) } })
       else toast('Não achei um valor nem um link nesse texto')
-    } else if (pedido.nome || pedido.erro) toast(pedido.erro ?? 'Ainda não sei ler esse tipo de arquivo')
+    } else if (pedido.base64 && /\.(ofx|csv|txt)$|ofx|csv|text/i.test(`${pedido.nome} ${pedido.tipo}`)) abrir({ k: 'importar', texto: decodificar(Uint8Array.from(atob(pedido.base64), x => x.charCodeAt(0)).buffer) })
+    else if (pedido.nome || pedido.erro) toast(pedido.erro ?? 'Ainda não sei ler esse tipo de arquivo')
   }, [pronto, pedido, abrir, toast])
   useEffect(() => { if (!s.onboarded) return; const t = setTimeout(() => atualizarWidget(data), 1500); return () => clearTimeout(t) }, [data, s.onboarded])
   useEffect(() => esconderNosRecentes(!!(s.esconder ?? s.pinHash)), [s.esconder, s.pinHash])

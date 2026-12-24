@@ -2,7 +2,7 @@
 import { COLECOES, type Data, type Settings } from './types'
 import { semExemplos } from './padrao'
 
-type Item = { id: string; editadoEm?: string; dias?: string[]; feitos?: string[] }
+type Item = { id: string; editadoEm?: string; dias?: string[]; feitos?: string[]; qtd?: Record<string, number>; custos?: Record<string, number> }
 /** ajustes que são só de cada aparelho: não viajam */
 const DAQUI: (keyof Settings)[] = ['pinHash', 'digital', 'esconder', 'travaEm', 'letra', 'discreto', 'larguraMenu', 'densidade', 'avisos', 'tourVisto', 'novidadesVista']
 export function semOsDaqui(d: Data): Data { const settings = { ...d.settings }; for (const k of DAQUI) delete settings[k]; return { ...d, settings } }
@@ -11,6 +11,7 @@ export interface Base { settings: Settings; dias: Record<string, string[]> }
 export const baseDe = (d: Data): Base => ({ settings: semOsDaqui(d).settings, dias: Object.fromEntries([...d.habitos.map(h => [h.id, h.dias]), ...d.cuidados.map(c => [c.id, c.feitos])]) })
 /** soma os dias marcados nos dois; some o que já existia e um deles desmarcou */
 const juntarDias = (a: string[] = [], b: string[] = [], antes: string[] = []) => [...new Set([...a, ...b])].filter(x => !antes.includes(x) || a.includes(x) && b.includes(x)).sort()
+const maior = (a: Record<string, number>, b: Record<string, number>) => { const r = { ...a }; for (const [k, v] of Object.entries(b)) r[k] = Math.max(r[k] ?? 0, v); return r }
 const tamanho = (d: Data) => d.lancamentos.length + d.compromissos.length + d.envelopes.length + d.itens.length
 
 /**
@@ -30,7 +31,7 @@ export function juntarAparelhos(aqui: Data, la: Data, base?: Base, agora = new D
     for (const x of a[c] as Item[]) {
       const y = m.get(x.id); if (!y) { m.set(x.id, x); continue }
       const ex = x.editadoEm ?? '', ey = y.editadoEm ?? '', v = ex === ey ? (mandaAqui ? x : y) : ey > ex ? y : x
-      m.set(x.id, x.dias ? { ...v, dias: juntarDias(x.dias, y.dias, base?.dias[x.id]) } : x.feitos ? { ...v, feitos: juntarDias(x.feitos, y.feitos, base?.dias[x.id]) } : v)
+      m.set(x.id, x.dias ? { ...v, dias: juntarDias(x.dias, y.dias, base?.dias[x.id]), ...(x.qtd && y.qtd ? { qtd: maior(x.qtd, y.qtd) } : {}) } : x.feitos ? { ...v, feitos: juntarDias(x.feitos, y.feitos, base?.dias[x.id]), ...(x.custos && y.custos ? { custos: { ...(v === x ? y : x).custos, ...v.custos } } : {}) } : v)
     }
     ;(n as unknown as Record<string, Item[]>)[c] = [...m.values()].filter(vivo)
   }

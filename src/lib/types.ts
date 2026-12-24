@@ -43,6 +43,10 @@ export interface Lancamento extends Base {
   /** compra parcelada: esta é a i-ésima de n; as irmãs têm o mesmo grupo */
   parcela?: { i: number; n: number; grupo: string }
   obs?: string
+  /** código do lançamento no banco (extrato importado), para não entrar duas vezes */
+  fit?: string
+  /** pagamento ou recebimento desta dívida */
+  dividaId?: string
   criadoEm: string
 }
 
@@ -69,6 +73,12 @@ export interface Compromisso extends Base {
   auto?: boolean
   contaId?: string; categoriaId?: string
   assinatura?: boolean
+  /** assinatura em teste grátis até este dia */
+  teste?: string
+  /** última vez que a pessoa disse que ainda usa */
+  usoEm?: string
+  /** código do boleto, chave Pix ou link, para copiar na hora de pagar */
+  chave?: string
   /** é a fatura deste cartão: pagar vira transferência, sem contar o gasto duas vezes */
   cartaoId?: string
   /** dinheiro que está sendo separado para esta conta */
@@ -80,6 +90,9 @@ export interface Envelope extends Base { nome: string; icone: string; cor: strin
 export interface MovEnvelope extends Base { envelopeId: string; valor: number; data: string; /** nasceu junto com este lançamento */ lancId?: string; /** de onde veio ou por quê */ obs?: string }
 /** Como um recebimento será dividido entre os envelopes. id = `${compromissoId}:${ref}` */
 export interface Divisao extends Base { itens: { envelopeId: string; valor: number }[] }
+
+/** Dinheiro que eu devo a alguém, ou que alguém me deve. O que já foi pago vem dos lançamentos com `dividaId`. */
+export interface Divida extends Base { nome: string; quem: 'eu' | 'outro'; total: number; /** juros ao mês, em % */ juros?: number; parcela?: number; inicio: string }
 
 export type Lista = 'urgentes' | 'mercado' | 'desejos'
 export interface ItemCompra extends Base {
@@ -102,9 +115,17 @@ export interface Investimento extends Base {
 }
 
 /** Hábito do dia a dia, com os dias em que foi feito. */
-export interface Habito extends Base { nome: string; icone: string; dias: string[]; arquivado?: boolean }
+export interface Habito extends Base {
+  nome: string; icone: string; /** dias em que foi cumprido */ dias: string[]; arquivado?: boolean
+  /** só nestes dias da semana (0 = domingo), ou tantas vezes por semana; sem nenhum dos dois é todo dia */
+  semana?: number[]; vezes?: number
+  /** quantidade por dia (8 copos) e quanto já foi em cada dia */
+  meta?: number; unidade?: string; qtd?: Record<string, number>
+  /** lembrete em horário próprio */
+  hora?: string
+}
 /** Cuidado da casa que se repete a cada tantos dias (trocar filtro, limpar geladeira…). */
-export interface Cuidado extends Base { nome: string; icone: string; cada: number; /** primeira vez, enquanto nunca foi feito */ inicio: string; feitos: string[] }
+export interface Cuidado extends Base { nome: string; icone: string; cada: number; /** primeira vez, enquanto nunca foi feito */ inicio: string; feitos: string[]; /** quanto custou em cada dia, em centavos */ custos?: Record<string, number>; obs?: string }
 
 export interface Settings {
   theme: string; userName: string; weekStart: 0 | 1
@@ -122,6 +143,10 @@ export interface Settings {
   /** tamanho da letra: 1 = normal */
   letra?: number
   contaPadrao?: string
+  /** envelope da reserva e categorias que são necessidade (regra 50/30/20) */
+  reservaId?: string; precisos?: string[]
+  /** gastos repetidos que a pessoa disse que não são assinatura */
+  naoAssina?: string[]
   /** corredores do mercado na ordem da pessoa, com os que ela criou */
   secoes?: { nome: string; icone: string }[]
   inicioFechados?: string[]
@@ -142,10 +167,10 @@ export interface Data {
   contas: Conta[]; categorias: Categoria[]; lancamentos: Lancamento[]; compromissos: Compromisso[]
   envelopes: Envelope[]; movs: MovEnvelope[]; divisoes: Divisao[]
   itens: ItemCompra[]; compras: Compra[]; investimentos: Investimento[]
-  habitos: Habito[]; cuidados: Cuidado[]
+  habitos: Habito[]; cuidados: Cuidado[]; dividas: Divida[]
   settings: Settings
   /** ids apagados (para juntar aparelhos no futuro sem ressuscitar nada) */
   apagados: { id: string; at: string }[]
 }
-export type Colecao = 'contas' | 'categorias' | 'lancamentos' | 'compromissos' | 'envelopes' | 'movs' | 'divisoes' | 'itens' | 'compras' | 'investimentos' | 'habitos' | 'cuidados'
-export const COLECOES: Colecao[] = ['contas', 'categorias', 'lancamentos', 'compromissos', 'envelopes', 'movs', 'divisoes', 'itens', 'compras', 'investimentos', 'habitos', 'cuidados']
+export type Colecao = 'contas' | 'categorias' | 'lancamentos' | 'compromissos' | 'envelopes' | 'movs' | 'divisoes' | 'itens' | 'compras' | 'investimentos' | 'habitos' | 'cuidados' | 'dividas'
+export const COLECOES: Colecao[] = ['contas', 'categorias', 'lancamentos', 'compromissos', 'envelopes', 'movs', 'divisoes', 'itens', 'compras', 'investimentos', 'habitos', 'cuidados', 'dividas']

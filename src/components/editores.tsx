@@ -1,6 +1,6 @@
 /* Todas as janelas de criar e editar. Qualquer tela abre com: const { abrir } = useEditores(); abrir({ k: 'lancar' }) */
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
-import type { Categoria, Compromisso, Conta, Data, Envelope, Investimento, ItemCompra, Lancamento, Lista, MovEnvelope, Repete, TipoConta, TipoInvest } from '../lib/types'
+import type { Categoria, Compromisso, Conta, Cuidado, Data, Divida, Envelope, Habito, Investimento, ItemCompra, Lancamento, Lista, MovEnvelope, Repete, TipoConta, TipoInvest } from '../lib/types'
 import { contaPadrao, useStore, useBrl } from '../lib/store'
 import { remover } from '../lib/remover'
 import { quitar } from '../lib/quitar'
@@ -14,6 +14,10 @@ import { Btn, Modal, Seg } from './ui'
 import { Campo, CampoValor, EscolheCategoria, EscolheConta, EscolheCor, CORES, emArvore } from './campos'
 import { Area } from './charts'
 import { Barra, LinhaLanc } from './linhas'
+import { DiaPagamento } from './DiaPagamento'
+import { EdCuidado, EdHabito } from './EdRotina'
+import { Importar } from './Importar'
+import { devido } from '../lib/planejar'
 import { gibiDo } from './Gibi'
 import { confirmar } from './Dialogo'
 import { TIPOS_CONTA, TIPOS_INVEST } from '../lib/nomes'
@@ -26,6 +30,12 @@ export type Janela =
   | { k: 'fatura'; conta: Conta }
   | { k: 'envelope'; e?: Envelope }
   | { k: 'mover'; e: Envelope; tira?: boolean }
+  | { k: 'importar'; texto?: string }
+  | { k: 'diaPagamento' }
+  | { k: 'habito'; h?: Habito; nome?: string }
+  | { k: 'cuidado'; c?: Cuidado; nome?: string }
+  | { k: 'divida'; x?: Divida; quem?: Divida['quem'] }
+  | { k: 'pagarDivida'; x: Divida }
   | { k: 'extrato'; e: Envelope }
   | { k: 'colar'; lista: Lista }
   | { k: 'secoes' }
@@ -54,6 +64,12 @@ export function EditoresProvider({ children }: { children: ReactNode }) {
     {j?.k === 'fatura' && <Fatura key={n} {...p} conta={j.conta} />}
     {j?.k === 'envelope' && <EdEnvelope key={n} {...p} e={j.e} />}
     {j?.k === 'mover' && <Mover key={n} {...p} e={j.e} tira={j.tira} />}
+    {j?.k === 'importar' && <Importar key={n} {...p} texto={j.texto} />}
+    {j?.k === 'diaPagamento' && <DiaPagamento key={n} {...p} />}
+    {j?.k === 'habito' && <EdHabito key={n} {...p} h={j.h} nome={j.nome} />}
+    {j?.k === 'cuidado' && <EdCuidado key={n} {...p} c={j.c} nome={j.nome} />}
+    {j?.k === 'divida' && <EdDivida key={n} {...p} x={j.x} quem={j.quem} />}
+    {j?.k === 'pagarDivida' && <PagarDivida key={n} {...p} x={j.x} />}
     {j?.k === 'extrato' && <Extrato key={n} {...p} e={j.e} />}
     {j?.k === 'colar' && <ColarLista key={n} {...p} lista={j.lista} />}
     {j?.k === 'secoes' && <Secoes key={n} {...p} />}
@@ -167,6 +183,8 @@ function EdCompromisso({ aberto, fechar, j }: P & { j: Extract<Janela, { k: 'com
     {!(pagar && f.cartaoId) && <Campo rotulo="Categoria">{id => <EscolheCategoria id={id} d={data} tipo={pagar ? 'gasto' : 'entrada'} valor={f.categoriaId} onChange={categoriaId => m({ categoriaId })} />}</Campo>}
     {f.repete !== 'unica' && <label className="marca"><input type="checkbox" checked={!!f.varia} onChange={e => m({ varia: e.target.checked || undefined })} /> O valor muda todo mês (uso a média dos últimos 3)</label>}
     {pagar && f.repete !== 'unica' && <label className="marca"><input type="checkbox" checked={!!f.assinatura} onChange={e => m({ assinatura: e.target.checked })} /> É uma assinatura (entra na soma por mês e por ano)</label>}
+    {pagar && f.assinatura && <Campo rotulo="Teste grátis até (opcional)" dica="Aviso você 2 dias antes, para dar tempo de cancelar.">{id => <input id={id} type="date" className="input" value={f.teste ?? ''} onChange={e => m({ teste: e.target.value || undefined })} />}</Campo>}
+    {pagar && <Campo rotulo="Pix, código do boleto ou link (opcional)">{id => <input id={id} className="input" value={f.chave ?? ''} onChange={e => m({ chave: e.target.value.trim() || undefined })} placeholder="Fica pronto para copiar na hora de pagar" />}</Campo>}
     {c && f.repete !== 'unica' && <label className="marca"><input type="checkbox" checked={!!f.pausado} onChange={e => m({ pausado: e.target.checked || undefined })} /> Pausada por enquanto (não aparece nem é descontada)</label>}
     <details className="mais-op" open={!!(f.cartaoId || f.envelopeId || f.fim || f.ajuste)}><summary>Mais opções</summary>
       {!f.diaUtil && <Campo rotulo="Se cair em fim de semana ou feriado">{id => <select id={id} className="select" value={f.ajuste ?? ''} onChange={e => m({ ajuste: (e.target.value || undefined) as Compromisso['ajuste'] })}><option value="">Fica no mesmo dia</option><option value="depois">Vai para o próximo dia útil</option><option value="antes">Vem para o dia útil anterior</option></select>}</Campo>}
@@ -187,14 +205,17 @@ function Historico({ c, brl, ver }: { c: Compromisso; brl: (v: number) => string
 }
 
 function Pagar({ aberto, fechar, v }: P & { v: Vencimento }) {
-  const { data, pagar } = useStore(), brl = useBrl(), c = v.c, paga = c.direcao === 'pagar'
+  const { data, pagar, toast } = useStore(), brl = useBrl(), c = v.c, paga = c.direcao === 'pagar'
   const [valor, setValor] = useState(v.valor), [dia, setDia] = useState(today()), [conta, setConta] = useState(c.contaId ?? contaPadrao(data)), [escolha, setResto] = useState<'parte' | 'fim'>()
   const guardado = c.envelopeId ? Math.max(0, noEnvelope(data, c.envelopeId)) : 0, env = data.envelopes.find(e => e.id === c.envelopeId), dif = valor - v.valor,
     // diferença pequena costuma ser desconto; grande (ou fatura) é pagamento de uma parte
     resto = escolha ?? (!c.varia && (c.auto || valor < v.valor * .8) ? 'parte' : 'fim'), compras = c.auto ? comprasDaFatura(data, c.cartaoId!, v.chave) : []
+  const ant = c.auto ? [] : pagamentosDe(data, c.id).filter(l => !l.parcial).slice(-3), media = ant.length > 1 ? ant.reduce((s, l) => s + l.valor, 0) / ant.length : 0, acima = paga && media && valor > media * 1.25 ? Math.round((valor / media - 1) * 100) : 0
   const div = paga ? [] : divisaoDe(data, v)?.itens.filter(i => i.valor) ?? []
   return <Modal open={aberto} onClose={fechar} title={`${paga ? 'Pagar' : 'Receber'} ${c.nome}`} footer={<Pe ok={dif < 0 && resto === 'parte' ? 'Anotar esta parte' : paga ? 'Marcar como paga' : 'Já recebi'} pode={valor > 0} onOk={() => { const parcial = dif < 0 && resto === 'parte'; pagar(v, valor, conta, dia, { parcial, extra: parcial || c.varia || c.auto ? undefined : dif || undefined }); play('chime'); gibiDo(paga ? 'gastar' : 'guardar'); fechar() }} />}>
     <CampoValor grande autoFocus valor={valor} onChange={setValor} rotulo="Valor" />
+    {c.chave && <button type="button" className="btn soft" onClick={() => navigator.clipboard.writeText(c.chave!).then(() => toast('Copiado: agora é só colar no app do banco'), () => toast(c.chave!))}>📋 Copiar {/^https?:/i.test(c.chave) ? 'link' : c.chave.replace(/\D/g, '').length >= 44 ? 'código do boleto' : 'chave Pix'}</button>}
+    {acima > 0 && <p className="muted" style={{ margin: 0 }}>⚠️ Está {acima}% acima da média dos últimos pagamentos.</p>}
     {v.partes > 0 && <p className="muted" style={{ margin: 0 }}>Já {paga ? 'pagou' : 'recebeu'} {brl(v.partes)} de {brl(v.total)}.</p>}
     {dif > 0 && !c.varia && <p className="muted" style={{ margin: 0 }}>{brl(dif)} a mais que o combinado: anoto como {paga ? 'juros ou multa' : 'extra'}.</p>}
     {dif < 0 && valor > 0 && !c.varia && <Seg value={resto} onChange={setResto} options={[{ v: 'fim', l: paga ? `Desconto de ${brl(-dif)}` : 'Veio menos' }, { v: 'parte', l: `Falta ${brl(-dif)}` }]} />}
@@ -335,6 +356,22 @@ function Secoes({ aberto, fechar }: P) {
     <p className="muted" style={{ margin: 0 }}>Deixe na ordem em que você anda pelo mercado.</p>
     <div>{xs.map((s, k) => <div key={s.nome} className="list-row"><span style={{ flex: 1 }}>{s.icone} {s.nome}</span>{!SECOES.some(x => x.nome === s.nome) && <button className="btn sm ghost" onClick={() => por(xs.filter(x => x !== s))}>Tirar</button>}<button className="btn sm ghost icon" aria-label={`Subir ${s.nome}`} disabled={!k} onClick={() => anda(k, -1)}>↑</button><button className="btn sm ghost icon" aria-label={`Descer ${s.nome}`} disabled={k === xs.length - 1} onClick={() => anda(k, 1)}>↓</button></div>)}</div>
     <form className="row" onSubmit={e => { e.preventDefault(); const nome = novo.trim(); if (nome && !xs.some(x => norm(x.nome) === norm(nome))) { por([...xs, { nome, icone: '🛒' }]); setNovo('') } }}><input className="input" style={{ flex: 1 }} aria-label="Nova seção" placeholder="Nova seção, ex.: Congelados" value={novo} onChange={e => setNovo(e.target.value)} /><Btn type="submit" disabled={!novo.trim()}>Criar</Btn></form>
+  </Modal>
+}
+function EdDivida({ aberto, fechar, x, quem = 'eu' }: P & { x?: Divida; quem?: Divida['quem'] }) {
+  const { salvar, apagar, toast } = useStore(), [f, setF] = useState<Partial<Divida>>({ nome: '', quem, total: 0, inicio: today(), ...x }), [j, setJ] = useState(x?.juros ? String(x.juros).replace('.', ',') : ''), m = (y: Partial<Divida>) => setF(v => ({ ...v, ...y })), eu = f.quem === 'eu'
+  return <Modal open={aberto} onClose={fechar} title={x ? 'Editar' : eu ? 'Nova dívida' : 'Alguém me deve'} footer={<Pe pode={!!f.nome?.trim() && !!f.total} onOk={() => { salvar('dividas', { ...f, nome: f.nome!.trim(), juros: Number(j.replace(',', '.')) || undefined, parcela: f.parcela || undefined }); toast('Salvo ✓'); fechar() }} apagar={x && (() => { apagar('dividas', x.id, `"${x.nome}" apagada (os pagamentos continuam em Gastos)`); fechar() })} />}>
+    <Campo rotulo={eu ? 'Para quem, ou do quê?' : 'Quem me deve?'}>{id => <input id={id} className="input" autoFocus={!x} value={f.nome} onChange={e => m({ nome: e.target.value })} placeholder={eu ? 'ex.: Empréstimo do banco' : 'ex.: Um amigo'} />}</Campo>
+    <div className="duas"><Campo rotulo={eu ? 'Quanto devo ao todo' : 'Quanto me deve'}>{id => <CampoValor id={id} valor={f.total ?? 0} onChange={total => m({ total })} />}</Campo><Campo rotulo="Parcela por mês (opcional)">{id => <CampoValor id={id} valor={f.parcela ?? 0} onChange={parcela => m({ parcela })} />}</Campo></div>
+    {eu && <Campo rotulo="Juros ao mês, em % (opcional)" dica="Serve para montar a ordem de quitação.">{id => <input id={id} className="input" inputMode="decimal" value={j} onChange={e => setJ(e.target.value.replace(/[^\d.,]/g, ''))} placeholder="ex.: 2,5" />}</Campo>}
+    <p className="muted" style={{ margin: 0 }}>Isto não mexe no saldo. O que você {eu ? 'pagar' : 'receber'} aqui vira lançamento e abate do total.</p>
+  </Modal>
+}
+function PagarDivida({ aberto, fechar, x }: P & { x: Divida }) {
+  const { data, mudar } = useStore(), brl = useBrl(), resta = devido(data, x), eu = x.quem === 'eu', [valor, setValor] = useState(Math.min(resta, x.parcela ?? resta)), [conta, setConta] = useState(contaPadrao(data)), [dia, setDia] = useState(today())
+  return <Modal open={aberto} onClose={fechar} title={x.nome} footer={<Pe ok={eu ? 'Paguei' : 'Recebi'} pode={valor > 0} onOk={() => { mudar(d => ({ ...d, lancamentos: [...d.lancamentos, { id: uid(), tipo: eu ? 'gasto' as const : 'entrada' as const, valor, data: dia, descricao: x.nome, contaId: conta, dividaId: x.id, criadoEm: new Date().toISOString() }] }), valor >= resta ? `${x.nome}: quitada! 🎉` : `Faltam ${brl(resta - valor)}`); play('chime'); if (valor >= resta) gibiDo('cheer'); fechar() }} />}>
+    <CampoValor grande autoFocus valor={valor} onChange={setValor} rotulo="Valor" /><p className="muted" style={{ margin: 0 }}>Faltam {brl(resta)} de {brl(x.total)}.</p>
+    <div className="duas"><Campo rotulo={eu ? 'Saiu de' : 'Entrou em'}>{id => <EscolheConta id={id} d={data} valor={conta} onChange={setConta} />}</Campo><Campo rotulo="Data">{id => <input id={id} type="date" className="input" value={dia} onChange={e => setDia(e.target.value || today())} />}</Campo></div>
   </Modal>
 }
 /** tudo que entrou e saiu de um envelope */

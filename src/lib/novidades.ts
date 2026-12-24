@@ -1,5 +1,16 @@
 /** O que mudou em cada versão, da mais nova para a mais antiga. */
 export const NOVIDADES: { id: string; itens: [string, string][] }[] = [
+  { id: '2026-12-24d', itens: [
+    ['🧭', 'Tela Planejar: saldo dos próximos 90 dias, “e se…”, fechamento do mês, reserva e regra 50/30/20'],
+    ['💸', 'Dívidas: o que você deve, o que te devem e a ordem para quitar gastando menos com juros'],
+    ['🧮', 'Simuladores: guardar por mês, financiamento e CDB ou LCI já com o imposto'],
+    ['📥', 'Importar extrato ou fatura (OFX ou CSV) sem repetir o que já está anotado'],
+    ['💰', 'Caiu o dinheiro? O Gibi organiza contas, cartão, envelopes e o que sobra'],
+    ['📋', 'Pix ou código do boleto pronto para copiar, aviso de teste grátis e gastos que voltam todo mês'],
+    ['🌿', 'Hábitos em dias certos, com quantidade, calendário do mês e lembrete próprio'],
+    ['🔄', 'Celular e PC juntos, e cópia numa pasta, sempre com a sua senha (em Ajustes)'],
+    ['✉️', 'Envelopes com histórico e previsão da meta, e mercado com seções e preços por loja'],
+  ] },
   { id: '2026-12-24c', itens: [
     ['💳', 'Fatura que se soma sozinha: diga o dia em que o cartão fecha e vence'],
     ['🧩', 'Compra parcelada: escolha em quantas vezes e as parcelas vão para os meses certos'],

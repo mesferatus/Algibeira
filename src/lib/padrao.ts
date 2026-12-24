@@ -22,7 +22,7 @@ export function vazio(saldo = 0): Data {
   return {
     version: 1, updatedAt: new Date().toISOString(),
     contas: [{ id: 'principal', nome: 'Conta principal', tipo: 'corrente', icone: '🏦', cor: '#7fb4ff', saldoInicial: saldo }],
-    categorias: categoriasPadrao(), lancamentos: [], compromissos: [], envelopes: [], movs: [], divisoes: [], itens: [], compras: [], investimentos: [], habitos: [], cuidados: [],
+    categorias: categoriasPadrao(), lancamentos: [], compromissos: [], envelopes: [], movs: [], divisoes: [], itens: [], compras: [], investimentos: [], habitos: [], cuidados: [], dividas: [],
     settings: { theme: 'cafe', userName: '', weekStart: 1 }, apagados: [],
   }
 }

@@ -1,7 +1,7 @@
 /* As linhas do recibo do dia. */
 import type { Data } from './types'
 import { emAberto, gastoAte, livreAgora, mais, mesDe, orcamento, saldoTotal, agenda } from './contas'
-import { daCasa } from './rotina'
+import { daCasa, habitosDeHoje } from './rotina'
 import { gibiLevel } from './niveis'
 import { WD, fmt, iso, parse } from './date'
 
@@ -15,7 +15,7 @@ export function linhasDoRecibo(d: Data, brl: (v: number) => string, agora = new 
   const hoje = iso(agora), mes = mesDe(hoje), l = (t: string): Linha => ({ k: 'l', t }), sub = (t: string): Linha => ({ k: 'sub', t }), h = (t: string): Linha => ({ k: 'h', t }), sep: Linha = { k: 'sep', t: '' }
   const dia = d.lancamentos.filter(x => x.data === hoje), gastos = dia.filter(x => x.tipo === 'gasto'), entradas = dia.filter(x => x.tipo === 'entrada'), soma = (xs: { valor: number }[]) => xs.reduce((s, x) => s + x.valor, 0)
   const vencidas = emAberto(d, 0, hoje).filter(v => v.ref < hoje), hojeV = agenda(d, hoje, hoje).filter(v => !v.pago), prox = emAberto(d, 7, hoje).filter(v => v.ref > hoje), o = orcamento(d, mes), livre = livreAgora(d, hoje)
-  const lista = d.itens.filter(i => i.lista !== 'desejos' && !i.feito), casa = daCasa(d, hoje).filter(c => c.faltam <= 0), hab = d.habitos.filter(x => !x.arquivado), lv = gibiLevel(d.settings.gibiXp)
+  const lista = d.itens.filter(i => i.lista !== 'desejos' && !i.feito), casa = daCasa(d, hoje).filter(c => c.faltam <= 0), hab = habitosDeHoje(d, hoje), lv = gibiLevel(d.settings.gibiXp)
   const n = Math.floor((parse(hoje).getTime() - new Date(agora.getFullYear(), 0, 0).getTime()) / 864e5), ola = agora.getHours() < 12 ? 'Bom dia' : agora.getHours() < 18 ? 'Boa tarde' : 'Boa noite', nome = d.settings.userName.split(' ')[0]
   return [
     { k: 'big', t: '✿ ALGIBEIRA ✿' }, { k: 'small', t: `recibo nº ${String(n).padStart(3, '0')} · ${agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` },

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { daCasa, recorde, sequencia } from '../lib/rotina'
+import { daCasa, recorde, sequencia, sequenciaDe, tocar, valeEm } from '../lib/rotina'
 import { planejarAvisos } from '../lib/avisos'
 import { mesAMes, periodo, previsao } from '../lib/analise'
 import { linhasDoRecibo } from '../lib/recibo'
 import { conquistas } from '../lib/conquistas'
 import { exemplos, lerBackup, vazio } from '../lib/padrao'
-import type { Data } from '../lib/types'
+import type { Data, Habito } from '../lib/types'
 
 const HOJE = '2027-03-17'
 const d = (): Data => ({ ...vazio(100000), compromissos: [{ id: 'luz', nome: 'Luz', direcao: 'pagar', valor: 12000, inicio: '2027-03-20', repete: 'mensal' }], cuidados: [{ id: 'c', nome: 'Filtro', icone: '🚰', cada: 30, inicio: HOJE, feitos: ['2027-02-10'] }] }) as Data
@@ -31,4 +31,11 @@ describe('recibo, conquistas e dados antigos', () => {
   it('recibo respeita valores escondidos', () => { const t = linhasDoRecibo(d(), () => 'R$ ••••', new Date(2027, 2, 17, 9)).map(l => l.t).join('\n'); expect(t).toContain('Luz'); expect(t).not.toMatch(/\d,\d\d/) })
   it('exemplos não dão conquista', () => expect(conquistas(exemplos(HOJE), HOJE).filter(c => c.ganhou)).toEqual([]))
   it('arquivo da versão anterior abre sem perder nada', () => { const velho = exemplos(HOJE), n = lerBackup(JSON.stringify({ ...velho, habitos: undefined, cuidados: undefined })); expect(n.habitos).toEqual([]); expect(n.cuidados).toEqual([]); expect(n.lancamentos).toEqual(velho.lancamentos) })
+})
+describe('hábitos com dias, vezes e quantidade', () => {
+  const h = (x: Partial<Habito>): Habito => ({ id: 'h', nome: 'x', icone: '', dias: [], ...x }) // 17/03/2027 é quarta
+  it('folga não quebra a sequência', () => { expect(sequenciaDe(h({ semana: [1, 3, 5], dias: ['2027-03-12', '2027-03-15'] }), HOJE)).toEqual({ n: 2, semanas: false }); expect(sequenciaDe(h({ semana: [1, 3, 5], dias: ['2027-03-12'] }), HOJE).n).toBe(0); expect(valeEm(h({ semana: [1] }), HOJE)).toBe(false) })
+  it('tantas vezes por semana conta semanas', () => { const x = h({ vezes: 2, dias: ['2027-03-02', '2027-03-04', '2027-03-08', '2027-03-14', '2027-03-15'] }); expect(sequenciaDe(x, HOJE)).toEqual({ n: 2, semanas: true }); expect(valeEm(x, HOJE)).toBe(true); expect(valeEm({ ...x, dias: [...x.dias, '2027-03-16'] }, HOJE)).toBe(false) })
+  it('quantidade soma até a meta e recomeça', () => { let x = h({ meta: 2 }); x = tocar(x, HOJE); expect([x.qtd?.[HOJE], x.dias.length]).toEqual([1, 0]); x = tocar(x, HOJE); expect(x.dias).toEqual([HOJE]); x = tocar(x, HOJE); expect([x.qtd?.[HOJE], x.dias.length]).toEqual([undefined, 0]) })
+  it('lembrete no horário do hábito, só nos dias dele', () => { const x = d(); x.settings.avisos = { hora: '09:00', antes: 1 }; x.habitos = [h({ semana: [4], hora: '07:30' })]; const a = planejarAvisos(x, new Date(2027, 2, 17, 8, 0)).filter(y => y.chave.startsWith('habito')); expect(a.map(y => [y.quando.getDate(), y.quando.getHours(), y.quando.getMinutes()])).toEqual([[18, 7, 30]]) })
 })

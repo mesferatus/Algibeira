@@ -9,7 +9,7 @@ import { MONTHS, WD, daysBetween, fmt, parse, today } from './date'
 import { acharConta, acharData, acharValor, acharVezes, adivinharCategoria, lerLancamento, limpar, numeros, plano, separar, type Lido } from './frase'
 import { lerItem, norm, secaoDe, ultimaCompra } from './mercado'
 import { previsao } from './analise'
-import { daCasa } from './rotina'
+import { cumprir, daCasa, habitosDeHoje } from './rotina'
 import { quitar } from './quitar'
 import { parcelar } from './parcelas'
 import { remover } from './remover'
@@ -69,7 +69,7 @@ export function aplicar(d: Data, acoes: Acao[], hoje = today()): Data {
       case 'conta': return { ...x, compromissos: [...x.compromissos, { ...a.c, id: uid() }] }
       case 'envelope': return { ...x, movs: [...x.movs, { id: uid(), envelopeId: a.id, valor: a.valor < 0 ? -Math.min(-a.valor, Math.max(0, noEnvelope(x, a.id))) : a.valor, data: hoje }] }
       case 'limite': return { ...x, categorias: x.categorias.map(c => c.id === a.id ? { ...c, orcamento: a.valor } : c) }
-      case 'habito': return { ...x, habitos: x.habitos.map(h => h.id === a.id && !h.dias.includes(hoje) ? { ...h, dias: [...h.dias, hoje] } : h) }
+      case 'habito': return { ...x, habitos: x.habitos.map(h => h.id === a.id ? cumprir(h, hoje) : h) }
       case 'cuidado': return { ...x, cuidados: x.cuidados.map(c => c.id === a.id && !c.feitos.includes(hoje) ? { ...c, feitos: [...c.feitos, hoje] } : c) }
     }
   }, d)
@@ -274,7 +274,7 @@ function responder(d: Data, n: string, brl: (v: number) => string, hoje: string)
   if (tem(/\b(entrou|recebi|ganhei|renda)\b/)) { const p = quandoFoi(n, hoje), t = d.lancamentos.filter(l => l.tipo === 'entrada' && l.data >= p.de && l.data <= p.ate).reduce((s, l) => s + l.valor, 0); return { texto: `Entrou **${brl(t)}** ${p.nome}.` } }
   if (tem(/\b(mercado|lista|comprar|compras|desejos?)\b/)) {
     const l: Lista = tem(/\bdesejos?\b/) ? 'desejos' : 'mercado', xs = d.itens.filter(i => (l === 'desejos' ? i.lista === l : i.lista !== 'desejos') && !i.feito); return { texto: xs.length ? `Falta comprar:\n${linhas(xs.slice(0, 15).map(i => `${i.nome}${i.lista === 'urgentes' ? ' ⏰' : ''}`))}` : 'A lista está vazia ✨' } }
-  if (tem(/\b(casa|limpeza|rotina|habitos?|cuidados?)\b/)) { const c = daCasa(d, hoje).filter(x => x.faltam <= 7), h = d.habitos.filter(x => !x.arquivado && !x.dias.includes(hoje)); return { texto: c.length || h.length ? linhas([...c.map(x => `${x.c.icone} ${x.c.nome}: ${x.faltam < 0 ? `atrasado há ${-x.faltam} ${x.faltam === -1 ? 'dia' : 'dias'}` : x.faltam === 0 ? 'é hoje' : `em ${x.faltam} ${x.faltam === 1 ? 'dia' : 'dias'}`}`), ...h.map(x => `${x.icone} ${x.nome}: falta hoje`)]) : 'Casa e hábitos em dia ✨' } }
+  if (tem(/\b(casa|limpeza|rotina|habitos?|cuidados?)\b/)) { const c = daCasa(d, hoje).filter(x => x.faltam <= 7), h = habitosDeHoje(d, hoje).filter(x => !x.dias.includes(hoje)); return { texto: c.length || h.length ? linhas([...c.map(x => `${x.c.icone} ${x.c.nome}: ${x.faltam < 0 ? `atrasado há ${-x.faltam} ${x.faltam === -1 ? 'dia' : 'dias'}` : x.faltam === 0 ? 'é hoje' : `em ${x.faltam} ${x.faltam === 1 ? 'dia' : 'dias'}`}`), ...h.map(x => `${x.icone} ${x.nome}: falta hoje`)]) : 'Casa e hábitos em dia ✨' } }
   if (tem(/\b(saldo|quanto (eu )?tenho|quanto tem|dinheiro|livre|sobra|sobrou|resumo|como (eu )?(estou|to|ta|esta))\b/)) {
     const c = acharConta(d, n); if (c) { const x = d.contas.find(y => y.id === c.id)!, v = saldoConta(d, c.id, hoje); return { texto: x.tipo === 'cartao' ? `${x.icone} ${x.nome}: ${v < 0 ? `${brl(-v)} a pagar` : 'nada a pagar'}.` : `${x.icone} ${x.nome}: **${brl(v)}**.` } }
     const l = livreAgora(d, hoje); return { texto: `Você tem **${brl(saldoTotal(d, hoje))}**. Tirando contas e envelopes, ficam ${l.livre >= 0 ? `**${brl(l.livre)}** livres` : `**${brl(-l.livre)}** faltando`} até ${fmt(l.ate)}. Gastou ${brl(gastoAte(d, mes, hoje))} em ${nomeMes(mes)}.` }
