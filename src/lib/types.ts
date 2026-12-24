@@ -76,8 +76,8 @@ export interface Compromisso extends Base {
 }
 
 /** Dinheiro separado para um fim. Continua dentro das contas, só deixa de ser "livre". */
-export interface Envelope extends Base { nome: string; icone: string; cor: string; meta?: number; prazo?: string; ordem?: number }
-export interface MovEnvelope extends Base { envelopeId: string; valor: number; data: string; /** nasceu junto com este lançamento */ lancId?: string }
+export interface Envelope extends Base { nome: string; icone: string; cor: string; meta?: number; prazo?: string; ordem?: number; arquivado?: boolean }
+export interface MovEnvelope extends Base { envelopeId: string; valor: number; data: string; /** nasceu junto com este lançamento */ lancId?: string; /** de onde veio ou por quê */ obs?: string }
 /** Como um recebimento será dividido entre os envelopes. id = `${compromissoId}:${ref}` */
 export interface Divisao extends Base { itens: { envelopeId: string; valor: number }[] }
 
@@ -122,6 +122,8 @@ export interface Settings {
   /** tamanho da letra: 1 = normal */
   letra?: number
   contaPadrao?: string
+  /** corredores do mercado na ordem da pessoa, com os que ela criou */
+  secoes?: { nome: string; icone: string }[]
   inicioFechados?: string[]
   /** cartões do Início: ordem, quais somem e o tamanho */
   inicioOrdem?: string[]; inicioOcultos?: string[]; inicioTamanho?: Record<string, 'p' | 'm' | 'g'>

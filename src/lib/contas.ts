@@ -2,7 +2,7 @@
  * Todas as contas do app: saldos, gastos do mês, vencimentos, orçamento, envelopes, carteira.
  * Só funções puras (recebem os dados e a data de hoje), para dar para testar cada uma.
  */
-import type { Categoria, Compromisso, Conta, Data, Investimento, Lancamento, Repete } from './types'
+import type { Categoria, Compromisso, Conta, Data, Envelope, Investimento, Lancamento, Repete } from './types'
 import { addDays, daysBetween, iso, pad, parse, today } from './date'
 import { diaUtil, util } from './feriados'
 
@@ -48,6 +48,11 @@ export function comPonto(i: Investimento, data: string, aplicado: number, atual:
   return { ...i, hist: [...i.hist.filter(h => h.data !== data), { data, aplicado, atual }].sort((a, b) => a.data.localeCompare(b.data)) }
 }
 /** aporte (+) ou resgate (−): mexe no aplicado e no valor atual a partir da data */
+/** quanto rendeu no mês, tirando o que foi aplicado ou resgatado; null sem valor anotado antes do mês */
+export function rendeuNoMes(i: Investimento, mes = mesDe(today())) {
+  const a = i.hist.filter(h => h.data < `${mes}-01`).at(-1), b = i.hist.filter(h => mesDe(h.data) <= mes).at(-1)
+  return a && b && mesDe(b.data) === mes ? b.atual - a.atual - (b.aplicado - a.aplicado) : null
+}
 export function comAporte(i: Investimento, data: string, valor: number): Investimento {
   const antes = pontoEm(i, data), comHoje = i.hist.some(h => h.data === data) ? i.hist : [...i.hist, { ...antes, data }]
   return { ...i, hist: comHoje.map(h => h.data >= data ? { ...h, aplicado: Math.max(0, h.aplicado + valor), atual: Math.max(0, h.atual + valor) } : h).sort((a, b) => a.data.localeCompare(b.data)) }
@@ -212,6 +217,16 @@ export function porMes(guardado: number, meta?: number, prazo?: string, hoje = t
   if (!meta || !prazo || guardado >= meta || prazo <= hoje) return null
   const [a, b] = [hoje, prazo].map(x => x.split('-').map(Number))
   return Math.ceil((meta - guardado) / Math.max(1, (b[0] - a[0]) * 12 + b[1] - a[1]))
+}
+/** os que estão em uso, na ordem escolhida */
+export const envelopesVivos = (d: Data) => d.envelopes.filter(e => !e.arquivado).map((e, i) => ({ e, o: e.ordem ?? i })).sort((a, b) => a.o - b.o).map(x => x.e)
+/** no ritmo dos últimos 3 meses, em que mês a meta é batida ("AAAA-MM"); null se não está crescendo */
+export function quandoBate(d: Data, e: Envelope, hoje = today()) {
+  const tem = noEnvelope(d, e.id); if (!e.meta || tem >= e.meta) return null
+  const de = mais(hoje, -90), ms = d.movs.filter(m => m.envelopeId === e.id && m.data > de && m.data <= hoje), inicio = ms.map(m => m.data).sort()[0]
+  if (!inicio) return null
+  const porDia = soma(ms, m => m.valor) / Math.max(30, daysBetween(inicio, hoje)); if (porDia <= 0) return null
+  const dias = Math.ceil((e.meta - tem) / porDia); return dias > 3650 ? null : mesDe(mais(hoje, dias))
 }
 /** quanto falta separar para uma conta que tem envelope */
 export const falta = (d: Data, c: Compromisso, valor = c.valor) => c.envelopeId ? Math.max(0, valor - noEnvelope(d, c.envelopeId)) : 0

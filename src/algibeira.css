@@ -147,3 +147,9 @@ button.it { appearance: none; border-top: 0; border-right: 0; border-bottom: 0; 
 @media (max-width: 640px) { .filtros-m { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .filtros-m > :first-child { grid-column: 1 / -1; } .filtros-m .field { min-width: 0; margin: 0; } .filtros-m .input { padding-inline: 10px; } }
 
 .passos { margin: 0; padding-left: 20px; display: grid; gap: 6px; } .passos a { color: var(--accent); }
+
+/* extrato do envelope, preço no carrinho, nomes inteiros */
+.ext-l { width: 100%; display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 10px 0; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--text); text-align: left; cursor: pointer; min-height: 48px; } .ext-l > span { display: grid; gap: 2px; min-width: 0; }
+.env .row { align-items: center; } .env .ordem { margin-left: auto; display: flex; opacity: .7; }
+.preco-l .valor-in { width: 112px; height: 40px; padding: 0 10px; } .linha-t.inteiro > b { white-space: normal; overflow-wrap: anywhere; }
+textarea.input { height: auto; padding: 12px 14px; resize: vertical; line-height: 1.5; }

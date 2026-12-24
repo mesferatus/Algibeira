@@ -1,6 +1,6 @@
 /* Lembretes no aparelho: contas, casa e compras com prazo. O plano é puro; quem agenda é o Android (com o app fechado) ou a aba aberta. */
 import type { Data } from './types'
-import { agenda, mais } from './contas'
+import { agenda, mais, mesDe, pontoEm, somaMes } from './contas'
 import { brl } from './dinheiro'
 import { daCasa } from './rotina'
 import { fmt, iso, parse, today } from './date'
@@ -22,9 +22,17 @@ export function planejarAvisos(d: Data, agora = new Date(), dias = 45): Aviso[] 
   }
   for (const { c, quando } of daCasa(d, hoje)) por(quando < hoje ? hoje : quando, `casa:${c.id}:${quando}`, `${c.icone} ${c.nome}`, 'Está na hora de cuidar disso')
   for (const i of d.itens) if (i.prazo && !i.feito && i.lista !== 'desejos') por(i.prazo, `item:${i.id}`, `Comprar ${i.nome}`, 'O prazo é hoje')
-  return out.sort((x, y) => x.quando.getTime() - y.quando.getTime()).slice(0, 60)
+  for (const i of d.itens) if (i.lista === 'desejos') por(mais(i.criadoEm.slice(0, 10), 30), `desejo:${i.id}`, `Ainda quer ${i.nome}?`, 'Já se passaram 30 dias desde que você anotou')
+  for (const i of d.investimentos) if (i.vencimento && pontoEm(i).atual > 0) { por(mais(i.vencimento, -7), `venc7:${i.id}`, `${i.nome} vence em 7 dias`, 'Pense no que fazer com esse dinheiro'); por(i.vencimento, `venc:${i.id}`, `${i.nome} vence hoje`, 'Confira se o dinheiro caiu na conta') }
+  if (d.investimentos.length) por(`${somaMes(mesDe(hoje), 1)}-01`, 'carteira', 'Hora de atualizar a carteira', 'Abra Investimentos e ponha quanto cada um vale hoje')
+  return juntarDoDia(out).sort((x, y) => x.quando.getTime() - y.quando.getTime()).slice(0, 60)
 }
 
+/** no mesmo horário chega um aviso só, com a lista dentro */
+function juntarDoDia(xs: Aviso[]): Aviso[] {
+  const g = new Map<number, Aviso[]>(); for (const x of xs) g.set(x.quando.getTime(), [...(g.get(x.quando.getTime()) ?? []), x])
+  return [...g.values()].map(v => v.length < 3 ? v : [{ id: numero(v.map(x => x.chave).join()), chave: v.map(x => x.chave).join('|'), quando: v[0].quando, titulo: `${v.length} lembretes para hoje`, texto: v.map(x => x.titulo).join(' · ') }]).flat()
+}
 /** pede a permissão do sistema; devolve se foi concedida */
 export async function permitirAvisos(): Promise<boolean> {
   if (nativo) { const { LocalNotifications: L } = await import('@capacitor/local-notifications'); return (await L.requestPermissions()).display === 'granted' }

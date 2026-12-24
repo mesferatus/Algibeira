@@ -22,6 +22,23 @@ export function secaoDe(nome: string) {
   for (const s of SECOES) for (const p of s.palavras) if (p.length > melhor.t && new RegExp(`\\b${p}(s|es)?\\b`).test(n)) melhor = { s: s.nome, t: p.length }
   return melhor.s
 }
+/** os corredores na ordem da pessoa, mais os que faltarem */
+export function secoesDe(minhas?: { nome: string; icone: string }[]) { const xs = minhas ?? []; return [...xs, ...SECOES.filter(s => !xs.some(x => x.nome === s.nome))] }
+/** a pessoa já pôs este produto numa seção? vale essa; senão, a do nome */
+export const secaoPara = (compras: Compra[], nome: string) => compras.filter(c => c.secao && norm(c.nome) === norm(nome)).at(-1)?.secao ?? secaoDe(nome)
+/** lista colada do WhatsApp ou do bloco de notas: um item por linha, vírgula ou ponto e vírgula */
+export function separarLista(txt: string): string[] {
+  const linhas = txt.split(/\r?\n|;/).flatMap(l => /,(?!\d)/.test(l) ? l.split(/,(?!\d)/) : [l])
+  return linhas.map(l => l.replace(/^\s*\[?\d{1,2}:\d{2}.*?\]?\s*[^:]{1,30}:\s/, '').replace(/^\s*[-*]?\s*\[[ xX]?\]/, '').replace(/^[^\p{L}\d]+/u, '').replace(/^\d+[.)]\s+/, '').trim()).filter(l => l.length > 1 && !/:$/.test(l)).slice(0, 100)
+}
+/** preços pagos por um produto, do mais novo ao mais antigo, e onde sai mais barato */
+export function precosDe(compras: Compra[], nome: string) {
+  const xs = compras.filter(c => c.preco && norm(c.nome) === norm(nome)).sort((a, b) => b.data.localeCompare(a.data)), lojas = new Map<string, Compra>()
+  for (const x of xs) if (x.loja && !lojas.has(norm(x.loja))) lojas.set(norm(x.loja), x)
+  return { xs, lojas: [...lojas.values()].sort((a, b) => a.preco! - b.preco!) }
+}
+/** nomes já comprados ou na lista, os mais frequentes primeiro */
+export function conhecidos(compras: Compra[]) { const m = new Map<string, { n: number; nome: string }>(); for (const c of compras) { const k = norm(c.nome), x = m.get(k); m.set(k, { n: (x?.n ?? 0) + 1, nome: c.nome }) } return [...m.values()].sort((a, b) => b.n - a.n).map(x => x.nome) }
 /** "2 kg batata", "3 un sabonete", "café" → quantidade, unidade e nome */
 export function lerItem(txt: string): { nome: string; qtd?: number; un?: string } {
   const m = txt.trim().match(/^(\d+(?:[.,]\d+)?)\s*(kg|g|l|ml|un|cx|pct|dz)?\b\.?\s*(?:de\s+)?(.+)$/i)
