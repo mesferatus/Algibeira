@@ -31,7 +31,7 @@ test('conta a pagar: cadastra, paga e sai da lista', async ({ page }) => {
   await ir(page, 'Contas')
   await page.getByRole('button', { name: '+ Conta' }).click()
   await janela(page).getByLabel('Nome').fill('Água')
-  await janela(page).getByLabel('Valor').fill('8000')
+  await janela(page).getByLabel('Valor', { exact: true }).fill('8000')
   await janela(page).getByRole('button', { name: 'Salvar' }).click()
   await page.getByRole('button', { name: /^Pagar Água/ }).first().click()
   await janela(page).getByRole('button', { name: 'Marcar como paga' }).click()
