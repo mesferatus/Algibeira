@@ -1,3 +1,4 @@
+import { comIcones } from '../lib/comIcones'
 import { useEffect, useRef, useState } from 'react'
 import type { Evento, Ficha, Passo } from '../lib/types'
 import { contaPadrao, useBrl, useStore } from '../lib/store'
@@ -95,7 +96,7 @@ function Eventos({ f, ja }: { f: Ficha; ja: (fn: (v: Ficha) => Ficha) => void })
     play('pop'); setValor(0); setLi(''); setVolta(''); setKm('')
   }
   return <div className="bloco"><div className="nums-f">{moto && <span><small>Rodou até</small><b>{kmDe(f) ? `${kmDe(f).toLocaleString('pt-BR')} km` : 'sem km'}</b></span>}{moto && <span><small>Consumo</small><b>{c ? `${c.toFixed(1).replace('.', ',')} km/l` : 'com 2 tanques'}</b></span>}<span><small>Custo por mês</small><b>{cm ? brl(cm) : 'sem gastos'}</b></span></div>
-    {(r.data || r.km) && <small className={r.faltaKm !== undefined && r.faltaKm <= 0 || r.data && r.data <= hoje ? 'erro' : 'muted'}>🔧 Próxima revisão: {[r.data && ano(r.data), r.km && `${r.km.toLocaleString('pt-BR')} km`].filter(Boolean).join(' ou ')}</small>}
+    {(r.data || r.km) && <small className={r.faltaKm !== undefined && r.faltaKm <= 0 || r.data && r.data <= hoje ? 'erro' : 'muted'}>{comIcones('🔧 ')}Próxima revisão: {[r.data && ano(r.data), r.km && `${r.km.toLocaleString('pt-BR')} km`].filter(Boolean).join(' ou ')}</small>}
     <div className="contas-rap" role="group" aria-label="O que foi">{TIPOS.map(x => <button key={x} type="button" className={`chip ${x === t ? 'on' : ''}`} aria-pressed={x === t} onClick={() => setT(x)}>{x}</button>)}</div>
     {t === 'Outro' && <input className="input" aria-label="O que foi" placeholder="O que foi?" value={o} onChange={e => setO(e.target.value)} />}
     <div className="duas"><Campo rotulo="Dia">{id => <input id={id} type="date" className="input" max={hoje} value={dia} onChange={e => setDia(e.target.value || hoje)} />}</Campo><Campo rotulo="Valor">{id => <CampoValor id={id} valor={valor} onChange={setValor} />}</Campo></div>

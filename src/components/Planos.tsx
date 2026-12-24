@@ -1,10 +1,12 @@
+import { comIcones } from '../lib/comIcones'
+/* Futuro, fechamento do mês, dívidas e simuladores: aparecem em Insights e em Dinheiro. */
 import { useMemo, useState, type ReactNode } from 'react'
 import { useBrl, useStore } from '../lib/store'
-import { useEditores } from '../components/editores'
-import { Btn, Card, Empty, Page, Seg, plural } from '../components/ui'
-import { Campo, CampoValor } from '../components/campos'
-import { Barra } from '../components/linhas'
-import { LinhaSaldo } from '../components/charts'
+import { useEditores } from './editores'
+import { Btn, Card, Empty, Seg, plural } from './ui'
+import { Campo, CampoValor } from './campos'
+import { Barra } from './linhas'
+import { LinhaSaldo } from './charts'
 import { envelopesVivos, mais, mesDe, somaMes } from '../lib/contas'
 import { aportePara, devido, doAno, ehPreciso, empata, fechamento, futuro, gastoDoDia, impostoRF, linhaDoSaldo, liquido, mediaMensal, pagoDa, parcelaPrice, pior, quitarDividas, regra, reserva, saude, taxaMes, valePorDia } from '../lib/planejar'
 import { useLembrado } from '../lib/lembrar'
@@ -15,13 +17,7 @@ const nomeMes = (m: string) => MONTHS[Number(m.slice(5)) - 1], num = (s: string)
 function Numero({ rotulo, valor, onChange, dica }: { rotulo: string; valor: string; onChange: (v: string) => void; dica?: string }) { return <Campo rotulo={rotulo} dica={dica}>{id => <input id={id} className="input" inputMode="decimal" value={valor} onChange={e => onChange(e.target.value.replace(/[^\d.,]/g, ''))} />}</Campo> }
 const Conta = ({ l, v, forte }: { l: ReactNode; v: ReactNode; forte?: boolean }) => <div className={`pl-l ${forte ? 'livre' : ''}`}><span>{l}</span><span className="num">{forte ? <b>{v}</b> : v}</span></div>
 
-export default function Planejar() {
-  const [aba, setAba] = useLembrado<'futuro' | 'mes' | 'dividas' | 'simular'>('plan.aba', 'futuro')
-  return <Page><div className="head"><div><h1>Planejar</h1><p>O que vem pela frente e como o dinheiro está</p></div><Seg value={aba} onChange={setAba} options={[{ v: 'futuro', l: 'Futuro' }, { v: 'mes', l: 'Mês' }, { v: 'dividas', l: 'Dívidas' }, { v: 'simular', l: 'Simular' }]} /></div>
-    <div className="estreita">{aba === 'futuro' ? <Futuro /> : aba === 'mes' ? <Mes /> : aba === 'dividas' ? <Dividas /> : <Simular />}</div></Page>
-}
-
-function Futuro() {
+export function Futuro() {
   const { data } = useStore(), { abrir } = useEditores(), brl = useBrl(), hoje = today(), [diaADia, setDia] = useLembrado<'s' | 'n'>('plan.dia', 's'), [ver, setVer] = useState(false)
   const [mes, setMes] = useState(0), [sinal, setSinal] = useState<'+' | '-'>('-'), [uma, setUma] = useState(0), [quando, setQuando] = useState(mais(hoje, 7)), [sem, setSem] = useState('')
   const base = useMemo(() => linhaDoSaldo(data, 90, { diaADia: diaADia === 's' }), [data, diaADia]), mudou = !!(mes || uma || sem)
@@ -48,7 +44,7 @@ function Futuro() {
     </Card></>
 }
 
-function Mes() {
+export function Mes() {
   const { data, setSettings } = useStore(), { abrir } = useEditores(), brl = useBrl(), hoje = today(), atual = mesDe(hoje), [mes, setMes] = useState(() => Number(hoje.slice(8)) <= 10 ? somaMes(atual, -1) : atual), [edita, setEdita] = useState(false)
   const f = useMemo(() => fechamento(data, mes), [data, mes]), r = useMemo(() => regra(data, mes), [data, mes]), res = useMemo(() => reserva(data), [data]), nota = useMemo(() => saude(data), [data])
   const vales = useMemo(() => valePorDia(data), [data])
@@ -58,25 +54,25 @@ function Mes() {
       {!f.n && !f.entrou ? <Empty icon="recibo" text="Nada anotado neste mês" /> : <>
         <div className="prev-v" style={{ color: f.sobrou < 0 ? 'var(--bad)' : 'var(--ok)' }}>{mes === atual ? f.sobrou < 0 ? 'Faltam ' : 'Sobram ' : f.sobrou < 0 ? 'Faltaram ' : 'Sobraram '}{brl(Math.abs(f.sobrou))}{mes === atual && <small className="muted"> até agora</small>}</div>
         <Conta l="Entrou" v={brl(f.entrou)} /><Conta l={<>Saiu {dif !== null && <small className="muted">{dif === 0 ? 'igual ao mês anterior' : `${Math.abs(dif)}% ${dif > 0 ? 'a mais' : 'a menos'} que no mês anterior`}</small>}</>} v={brl(f.saiu)} />{f.guardou !== 0 && <Conta l="Foi para envelopes" v={brl(f.guardou)} />}
-        <ul className="fech">{f.caiu && <li>👏 {f.caiu.nome} caiu {brl(-f.caiu.dif)}</li>}{f.subiu && <li>👀 {f.subiu.nome} subiu {brl(f.subiu.dif)}</li>}{f.maior && <li>🧾 Maior gasto: {f.maior.descricao}, {brl(f.maior.valor)}</li>}{f.abertas.length > 0 && mes !== atual && <li>⚠️ {plural(f.abertas.length, 'conta ficou', 'contas ficaram')} sem marcar como paga: {f.abertas.slice(0, 3).map(v => v.c.nome).join(', ')}</li>}</ul>
-        {f.estourou.map(x => <div key={x.id} className="so-este" style={{ alignItems: 'center' }}><span style={{ flex: 1 }}>{x.icone} {x.nome} passou {brl(x.passou)} do limite de {brl(x.limite)}</span><Btn variant="sm soft" onClick={() => abrir({ k: 'categoria', c: data.categorias.find(c => c.id === x.id), mes: somaMes(mes, 1) })}>Ajustar limite</Btn></div>)}
+        <ul className="fech">{f.caiu && <li>{comIcones('👏 ')}{f.caiu.nome} caiu {brl(-f.caiu.dif)}</li>}{f.subiu && <li>{comIcones('👀 ')}{f.subiu.nome} subiu {brl(f.subiu.dif)}</li>}{f.maior && <li>{comIcones('🧾 ')}Maior gasto: {f.maior.descricao}, {brl(f.maior.valor)}</li>}{f.abertas.length > 0 && mes !== atual && <li>{comIcones('⚠️ ')}{plural(f.abertas.length, 'conta ficou', 'contas ficaram')} sem marcar como paga: {f.abertas.slice(0, 3).map(v => v.c.nome).join(', ')}</li>}</ul>
+        {f.estourou.map(x => <div key={x.id} className="so-este" style={{ alignItems: 'center' }}><span style={{ flex: 1 }}>{comIcones(x.icone)} {x.nome} passou {brl(x.passou)} do limite de {brl(x.limite)}</span><Btn variant="sm soft" onClick={() => abrir({ k: 'categoria', c: data.categorias.find(c => c.id === x.id), mes: somaMes(mes, 1) })}>Ajustar limite</Btn></div>)}
         {!f.estourou.length && data.categorias.some(c => c.orcamento) && <p className="muted" style={{ margin: 0 }}>Nenhum limite estourado 🎉</p>}</>}
     </Card>
-    <button type="button" className="chip" style={{ justifySelf: 'start' }} onClick={() => abrir({ k: 'diaPagamento' })}>💰 Caiu o dinheiro? Organizar com o Gibi</button>
+    <button type="button" className="chip" style={{ justifySelf: 'start' }} onClick={() => abrir({ k: 'diaPagamento' })}>{comIcones('💰 ')}Caiu o dinheiro? Organizar com o Gibi</button>
     <Card title="Saúde do dinheiro" sub={<b>{nota.nota} de 100</b>}>{nota.itens.map(i => <div key={i.nome} className="orc-l"><div className="row" style={{ justifyContent: 'space-between' }}><span>{i.nome}</span><span className="num muted">{Math.round(i.tem * i.vale)}/{i.vale}</span></div><Barra pct={i.tem * 100} cor="var(--accent)" /><small className="muted">{i.dica}</small></div>)}</Card>
-    {vales.length > 0 && <Card title="Vale" sub="até a próxima recarga">{vales.map(v => <Conta key={v.c.id} l={<>{v.c.icone} {v.c.nome} <small className="muted">{brl(v.saldo)} até {fmt(v.ate)}{v.certo ? '' : ' (cadastre a recarga em Contas, A receber)'}</small></>} v={`${brl(v.porDia)} por dia`} />)}</Card>}
+    {vales.length > 0 && <Card title="Vale" sub="até a próxima recarga">{vales.map(v => <Conta key={v.c.id} l={<>{comIcones(v.c.icone)} {v.c.nome} <small className="muted">{brl(v.saldo)} até {fmt(v.ate)}{v.certo ? '' : ' (cadastre a recarga em Contas, A receber)'}</small></>} v={`${brl(v.porDia)} por dia`} />)}</Card>}
     <Card title="Reserva de emergência">
       {res.meses !== null ? <><div className="prev-v">{res.meses.toFixed(1).replace('.', ',')} {res.meses >= 2 ? 'meses' : 'mês'}</div><Barra pct={res.meses / 6 * 100} cor="var(--ok)" /><p className="muted" style={{ margin: '8px 0 0' }}>É quanto “{res.e!.nome}” cobre, gastando {brl(res.gasto)} por mês como você tem gastado. Seis meses dariam {brl(res.gasto * 6)}.</p></> : <p className="muted" style={{ margin: 0 }}>{res.e ? 'Com um mês inteiro de gastos anotado eu calculo quantos meses ela cobre.' : 'Escolha ou crie o envelope da sua reserva.'}</p>}
-      {envelopesVivos(data).length > 0 ? <Campo rotulo="Envelope da reserva">{id => <select id={id} className="select" value={res.e?.id ?? ''} onChange={e => setSettings({ reservaId: e.target.value || undefined })}><option value="">Escolha…</option>{envelopesVivos(data).map(e => <option key={e.id} value={e.id}>{e.icone} {e.nome}</option>)}</select>}</Campo> : <Btn variant="sm soft" onClick={() => abrir({ k: 'envelope' })}>+ Envelope</Btn>}
+      {envelopesVivos(data).length > 0 ? <Campo rotulo="Envelope da reserva">{id => <select id={id} className="select" value={res.e?.id ?? ''} onChange={e => setSettings({ reservaId: e.target.value || undefined })}><option value="">Escolha…</option>{envelopesVivos(data).map(e => <option key={e.id} value={e.id}>{e.nome}</option>)}</select>}</Campo> : <Btn variant="sm soft" onClick={() => abrir({ k: 'envelope' })}>+ Envelope</Btn>}
     </Card>
     <Card title="Regra 50/30/20" sub={nomeMes(mes)}>
       {!r.base ? <p className="muted" style={{ margin: 0 }}>Preciso de alguma entrada neste mês para comparar.</p> : r.linhas.map(l => <div key={l.nome} className="orc-l"><div className="row" style={{ justifyContent: 'space-between' }}><span>{l.nome}</span><span className="num">{brl(l.v)} · {l.pct}% <small className="muted">ideal {l.alvo}%</small></span></div><Barra pct={l.pct} cor={(l.nome.startsWith('Sobrou') ? l.pct >= l.alvo : l.pct <= l.alvo) ? 'var(--ok)' : 'var(--warn)'} /></div>)}
       <button className="btn ghost sm" aria-expanded={edita} onClick={() => setEdita(!edita)}>O que é “preciso” para mim</button>
-      {edita && <div className="row wrap">{raizes.map(c => { const on = ehPreciso(data, c); return <button key={c.id} className={`chip ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => { const ja = raizes.filter(x => ehPreciso(data, x)).map(x => x.id); setSettings({ precisos: on ? ja.filter(x => x !== c.id) : [...ja, c.id] }) }}>{c.icone} {c.nome}</button> })}</div>}
+      {edita && <div className="row wrap">{raizes.map(c => { const on = ehPreciso(data, c); return <button key={c.id} className={`chip ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => { const ja = raizes.filter(x => ehPreciso(data, x)).map(x => x.id); setSettings({ precisos: on ? ja.filter(x => x !== c.id) : [...ja, c.id] }) }}>{comIcones(c.icone)} {c.nome}</button> })}</div>}
     </Card></>
 }
 
-function Dividas() {
+export function Dividas() {
   const { data } = useStore(), { abrir } = useEditores(), brl = useBrl(), [extra, setExtra] = useState(0)
   const eu = data.dividas.filter(x => x.quem === 'eu'), outro = data.dividas.filter(x => x.quem === 'outro'), alvos = eu.map(x => ({ id: x.id, nome: x.nome, saldo: devido(data, x), juros: x.juros ?? 0, parcela: x.parcela ?? 0 })).filter(x => x.saldo > 0), semParcela = alvos.some(a => !a.parcela)
   const j = quitarDividas(alvos, extra, 'juros'), m = quitarDividas(alvos, extra, 'menor'), quando = (n: number) => { const x = somaMes(mesDe(today()), n); return `${nomeMes(x).slice(0, 3).toLowerCase()}/${x.slice(2, 4)}` }
@@ -90,7 +86,7 @@ function Dividas() {
         <p className="muted" style={{ margin: 0 }}>Nessa ordem, o dinheiro a mais vai primeiro para a dívida de juros mais altos{m.meses !== null && m.juros > j.juros ? `. Começar pela menor custaria ${brl(m.juros - j.juros)} a mais` : ''}.</p></>}</Card>}</>
 }
 
-function Simular() {
+export function Simular() {
   const { data } = useStore(), brl = useBrl()
   const [tem, setTem] = useState(0), [pm, setPm] = useState(20000), [taxa, setTaxa] = useLembrado<string>('sim.taxa', ''), [anos, setAnos] = useState('5'), [meta, setMeta] = useState(0), n = Math.min(720, Math.round(num(anos) * 12)), f = futuro(tem, pm, num(taxa), n)
   const [preco, setPreco] = useState(0), [ent, setEnt] = useState(0), [jm, setJm] = useState(''), [np, setNp] = useState('48'), k = Math.min(600, Math.round(num(np))), parc = parcelaPrice(Math.max(0, preco - ent), num(jm), k), renda = data.compromissos.filter(c => c.direcao === 'receber' && c.repete === 'mensal' && !c.pausado).reduce((s, c) => s + c.valor, 0)

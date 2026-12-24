@@ -1,3 +1,4 @@
+import { comIcones } from '../lib/comIcones'
 import { cerebroAtual, perguntarAoCerebro } from '../lib/cerebro'
 import { logErro } from '../lib/diag'
 import { cofreAberto } from '../lib/cofre'
@@ -70,21 +71,21 @@ export function Conversa({ compacto, fechar, expandir }: { compacto?: boolean; f
   const chips = chipsDaHora(data)
   return <div className={`ai-chat card ${compacto ? 'compacto' : ''}`}>
     <div className="ai-topo"><span className="ai-topo-gibi"><GibiBuddy size={50} chegaVoando mood={pensando ? 'think' : humor} level={xp} label="Brincar com o Gibi" onTap={() => gibiDo(BRINCAR[Math.floor(Math.random() * BRINCAR.length)])} /></span><div style={{ flex: 1 }}><b>Gibi</b><small>{pensando ? 'digitando…' : `online · nível ${lv.n}`}</small></div>
-      {lista.length > 0 && <button className="btn ghost icon sm" onClick={() => { por(() => []); play('whoosh'); gibiDo('spin') }} aria-label="Nova conversa" title="Nova conversa">🧹</button>}
+      {lista.length > 0 && <button className="btn ghost icon sm" onClick={() => { por(() => []); play('whoosh'); gibiDo('spin') }} aria-label="Nova conversa" title="Nova conversa">{comIcones('🧹')}</button>}
       {expandir && <button className="btn ghost icon sm" onClick={expandir} aria-label="Abrir a tela do Gibi" title="Abrir a tela do Gibi">⤢</button>}
       {fechar && <button className="btn ghost icon sm" onClick={fechar} aria-label="Fechar conversa" title="Fechar (Esc)">✕</button>}</div>
     <div className="ai-msgs scroll" tabIndex={0} role="log" aria-label="Conversa">
-      {!lista.length && <div className="ai-hello"><motion.div className="ai-hello-ico" initial={{ scale: 0, rotate: -20 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: 'spring', stiffness: 260, damping: 14, delay: .3 }}>💬</motion.div>
+      {!lista.length && <div className="ai-hello"><motion.div className="ai-hello-ico" initial={{ scale: 0, rotate: -20 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: 'spring', stiffness: 260, damping: 14, delay: .3 }}>{comIcones('💬')}</motion.div>
         <b>Oi{data.settings.userName ? `, ${data.settings.userName.split(' ')[0]}` : ''}! Eu sou o Gibi.</b><span className="muted">Toque num atalho ou escreva do seu jeito.</span>
         <div className="ai-presets">{chips.slice(0, compacto ? 4 : 7).map((l, i) => <motion.button key={l} className="chip" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: .05 + i * .04 }} whileTap={{ scale: .95 }} onClick={() => falar(l)}>{l}</motion.button>)}</div></div>}
       <AnimatePresence initial={false}>{lista.map((m, i) => <motion.div key={i} className={`ai-msg ${m.de === 'eu' ? 'user' : 'assistant'}`} initial={{ opacity: 0, y: 8, scale: .98 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={spring}>
         {m.de === 'gibi' && <span className="ai-av"><GibiFace size={28} level={xp} /></span>}
         <div className="ai-col"><div className="ai-bubble">{m.de === 'gibi' ? <Texto t={m.texto} /> : m.texto}</div>
           {!!m.sugestoes?.length && <div className="ai-teach">{m.sugestoes.map(x => <motion.button key={x} className="chip" whileTap={{ scale: .95 }} onClick={() => falar(x)}>{x}</motion.button>)}</div>}
-          {!m.acoes?.length && !!m.resumo?.length && <div className="ai-acts done">{m.resumo.map(x => <span key={x} className="ai-act">{data.settings.discreto ? x.replace(/\d[\d.,]*/g, '••') : x}</span>)}<small className="muted">{m.desfeito ? '↩ Desfeito' : '✓ Feito'}</small></div>}
+          {!m.acoes?.length && !!m.resumo?.length && <div className="ai-acts done">{m.resumo.map(x => <span key={x} className="ai-act">{data.settings.discreto ? x.replace(/\d[\d.,]*/g, '••') : x}</span>)}<small className="muted">{comIcones(m.desfeito ? '↩ Desfeito' : '✓ Feito')}</small></div>}
           {!!m.acoes?.length && <div className={`ai-acts ${m.feito ? 'done' : ''}`}>
-            {m.acoes.map((a, k) => <label key={k} className="ai-act"><input type="checkbox" disabled={!!m.feito} checked={!m.fora?.includes(k)} onChange={e => muda(i, { fora: e.target.checked ? (m.fora ?? []).filter(x => x !== k) : [...(m.fora ?? []), k] })} /><span>{descrever(m.feito ?? data, a, brl)}</span>{!m.feito && a.t === 'lancar' && <button type="button" className="btn ghost icon sm" aria-label="Mudar antes de anotar" title="Mudar antes de anotar" onClick={e => { e.preventDefault(); const { vezes: _v, ...l } = a.l; void _v; abrir({ k: 'lancar', detalhes: true, pre: l, vezes: a.l.vezes }); muda(i, { fora: [...(m.fora ?? []), k] }) }}>✎</button>}</label>)}
-            {m.feito ? <div className="row muted" style={{ fontSize: 12, gap: 8 }}>{m.desfeito ? '↩ Desfeito' : '✓ Feito'}{!m.desfeito && iguais(m.feito) && <button className="btn ghost sm" onClick={() => { if (undo()) { muda(i, { desfeito: true }); toast('↩ Desfeito') } }}>↩ Desfazer</button>}</div>
+            {m.acoes.map((a, k) => <label key={k} className="ai-act"><input type="checkbox" disabled={!!m.feito} checked={!m.fora?.includes(k)} onChange={e => muda(i, { fora: e.target.checked ? (m.fora ?? []).filter(x => x !== k) : [...(m.fora ?? []), k] })} /><span>{comIcones(descrever(m.feito ?? data, a, brl))}</span>{!m.feito && a.t === 'lancar' && <button type="button" className="btn ghost icon sm" aria-label="Mudar antes de anotar" title="Mudar antes de anotar" onClick={e => { e.preventDefault(); const { vezes: _v, ...l } = a.l; void _v; abrir({ k: 'lancar', detalhes: true, pre: l, vezes: a.l.vezes }); muda(i, { fora: [...(m.fora ?? []), k] }) }}>{comIcones('✎')}</button>}</label>)}
+            {m.feito ? <div className="row muted" style={{ fontSize: 12, gap: 8 }}>{comIcones(m.desfeito ? '↩ Desfeito' : '✓ Feito')}{!m.desfeito && iguais(m.feito) && <button className="btn ghost sm" onClick={() => { if (undo()) { muda(i, { desfeito: true }); toast('↩ Desfeito') } }}>{comIcones('↩ ')}Desfazer</button>}</div>
               : <Btn variant="sm primary" disabled={(m.fora?.length ?? 0) >= m.acoes.length} onClick={() => fazer(i)}><Icon n="check" s={14} /> {m.acoes.length === 1 ? 'Sim, pode fazer' : 'Fazer as marcadas'}</Btn>}</div>}
         </div></motion.div>)}</AnimatePresence>
       {pensando && <div className="ai-msg assistant"><span className="ai-av"><GibiFace size={28} mood="think" level={xp} /></span><div className="ai-bubble ai-typing"><i /><i /><i /></div></div>}

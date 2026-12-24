@@ -1,3 +1,4 @@
+import { comIcones } from '../lib/comIcones'
 import { useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useStore } from '../lib/store'
@@ -36,10 +37,10 @@ export function BoasVindas() {
       <h2>Oi! Eu sou o Gibi</h2><p className="muted">Mostro quanto você tem, quanto gastou e o que falta comprar.</p>
       <input className="input" autoFocus aria-label="Seu nome" placeholder="Como posso te chamar?" value={nome} onChange={e => setNome(e.target.value)} onKeyDown={e => e.key === 'Enter' && setPasso(1)} style={{ textAlign: 'center', fontSize: 17, height: 50 }} /></div>,
     <div key="1" className="ob-step"><h2>Como quer começar?</h2>
-      <div className="ob-choice"><button aria-pressed={modo === 'zero'} className={modo === 'zero' ? 'on' : ''} onClick={() => setModo('zero')}><b>✨ Do zero</b><span>Só com o que você criar</span></button>
-        <button aria-pressed={modo === 'exemplos'} className={modo === 'exemplos' ? 'on' : ''} onClick={() => setModo('exemplos')}><b>👀 Com exemplos</b><span>Números inventados para explorar</span></button></div>
+      <div className="ob-choice"><button aria-pressed={modo === 'zero'} className={modo === 'zero' ? 'on' : ''} onClick={() => setModo('zero')}><b>{comIcones('✨ ')}Do zero</b><span>Só com o que você criar</span></button>
+        <button aria-pressed={modo === 'exemplos'} className={modo === 'exemplos' ? 'on' : ''} onClick={() => setModo('exemplos')}><b>{comIcones('👀 ')}Com exemplos</b><span>Números inventados para explorar</span></button></div>
       {modo === 'zero' && <div className="field" style={{ width: '100%' }}><span className="qa-sec">Quanto tem na sua conta hoje? (pode deixar para depois)</span><CampoValor grande rotulo="Saldo de hoje" valor={saldo} onChange={setSaldo} /></div>}
-      <button className="btn sm ghost" onClick={() => arq.current?.click()}>📂 Já tenho um arquivo de dados</button>
+      <button className="btn sm ghost" onClick={() => arq.current?.click()}>{comIcones('📂 ')}Já tenho um arquivo de dados</button>
       <input ref={arq} type="file" accept=".json,application/json" hidden aria-label="Arquivo de dados" onChange={e => void abrirArquivo(e.target.files?.[0])} /></div>,
     <div key="2" className="ob-step"><h2>Quando o dinheiro entra?</h2><p className="muted">Pode pular qualquer parte e preencher depois.</p>
       <div className="duas" style={{ width: '100%' }}><Campo rotulo="Salário">{id => <CampoValor id={id} valor={sal} onChange={setSal} />}</Campo><Campo rotulo="Cai no dia">{id => <input id={id} className="input" inputMode="numeric" value={diaSal} onChange={e => setDiaSal(dia(e.target.value))} />}</Campo></div>

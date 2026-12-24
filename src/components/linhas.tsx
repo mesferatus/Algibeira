@@ -1,3 +1,4 @@
+import { comIcones } from '../lib/comIcones'
 /* Linhas que aparecem em mais de uma tela. */
 import type { Data, Lancamento } from '../lib/types'
 import { useBrl, useStore } from '../lib/store'
@@ -37,7 +38,7 @@ export function LinhaLanc({ l, d, comData }: { l: Lancamento; d: Data; comData?:
     <b className="num" style={{ color: l.tipo === 'entrada' ? 'var(--ok)' : l.tipo === 'transferencia' ? 'var(--muted)' : undefined }}>{l.tipo === 'entrada' ? '+' : l.tipo === 'gasto' ? '−' : ''}{brl(l.valor)}</b></div></div>
   if (!mob) return linha
   // no celular: para a direita edita, para a esquerda apaga (com Desfazer)
-  return <div className="lanc-d noswipe" ref={caixa}><div className="fundo" aria-hidden><span>✏️ Editar</span><span>Apagar 🗑</span></div>
+  return <div className="lanc-d noswipe" ref={caixa}><div className="fundo" aria-hidden><span>{comIcones('✏️ ')}Editar</span><span>Apagar 🗑</span></div>
     <motion.div className="frente" drag="x" dragDirectionLock dragSnapToOrigin dragConstraints={{ left: 0, right: 0 }} dragElastic={.55} onDragStart={() => { arrastou.current = true; caixa.current?.classList.add('mexe') }} onDragTransitionEnd={() => caixa.current?.classList.remove('mexe')} onDragEnd={(_, i) => { setTimeout(() => { arrastou.current = false }, 60); if (i.offset.x > 110) abrir({ k: 'lancar', lanc: l }); else if (i.offset.x < -110) { navigator.vibrate?.(12); mudar(d => remover(d, 'lancamentos', l.id), `"${l.descricao}" apagado`) } }}>{linha}</motion.div></div>
 }
 export function Barra({ pct, cor }: { pct: number; cor: string }) { return <div className="bar" aria-hidden><i style={{ width: `${Math.max(0, Math.min(100, pct))}%`, background: cor, transition: 'width .6s cubic-bezier(.2,.8,.2,1)' }} /></div> }

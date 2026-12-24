@@ -219,6 +219,8 @@ export interface Settings {
   /** corredores do mercado na ordem da pessoa, com os que ela criou */
   secoes?: { nome: string; icone: string }[]
   inicioFechados?: string[]
+  /** cartões que abrem e fecham: os que estão abertos */
+  abertas?: string[]
   /** cartões do Início: ordem, quais somem e o tamanho */
   inicioOrdem?: string[]; inicioOcultos?: string[]; inicioTamanho?: Record<string, 'p' | 'm' | 'g'>
   /** Gibi: experiência (dá nível e acessórios) e roupinha escolhida */

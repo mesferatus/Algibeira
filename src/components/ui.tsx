@@ -1,6 +1,7 @@
 import { AnimatePresence, animate, motion, type HTMLMotionProps } from 'framer-motion'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { comIcones, semEmoji } from '../lib/comIcones'
 import { playConcluir } from '../lib/sound'
 
 export const spring = { type: 'spring', stiffness: 420, damping: 32, mass: .7 } as const
@@ -9,6 +10,7 @@ const P: Record<string, string> = {
   olho: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 100-6 3 3 0 000 6z',
   olhoFechado: 'M3 3l18 18M10.6 5.1A10 10 0 0112 5c6.500 0 10 7 10 7a17 17 0 01-3 3.700M6.600 6.600A17 17 0 002 12s3.500 7 10 7a9.500 9.500 0 005.400-1.600M9.900 9.900a3 3 0 004.200 4.200',
   recibo: 'M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6',
+  carteira: 'M4 6h13a2 2 0 012 2v1M4 6a2 2 0 010-3h12M3 4.500V18a2 2 0 002 2h14a1 1 0 001-1V10a1 1 0 00-1-1H5M16 14.500h.01',
   sacola: 'M5 8h14l1 13H4zM8.500 8V7a3.500 3.500 0 017 0v1',
   bussola: 'M12 21a9 9 0 100-18 9 9 0 000 18zM15.500 8.500l-2 5-5 2 2-5z',
   alvo: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 16a4 4 0 100-8 4 4 0 000 8z',
@@ -43,7 +45,7 @@ export function Seg<T extends string>({ value, options, onChange }: { value: T; 
   const id = useId()
   return <div className="seg">{options.map(o => (
     <button key={o.v} className={o.v === value ? 'on' : ''} onClick={() => onChange(o.v)}>
-      {o.v === value && <motion.div layoutId={id} className="pill" transition={spring} />}<span>{o.l}</span>
+      {o.v === value && <motion.div layoutId={id} className="pill" transition={spring} />}<span>{comIcones(o.l)}</span>
     </button>))}</div>
 }
 
@@ -52,8 +54,8 @@ export function Modal({ open, onClose, title, children, footer, lado }: { open: 
   // portal: a página tem transform/filtro na animação, e isso prenderia a janela dentro dela (no celular aparecia lá embaixo)
   return createPortal(<AnimatePresence>{open && (
     <motion.div className={`overlay ${lado ? 'lado' : ''}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onMouseDown={onClose}>
-      <motion.div className="modal" role="dialog" aria-modal="true" aria-label={title} initial={lado ? { opacity: 0, x: 60 } : { opacity: 0, y: 16, scale: .97 }} animate={lado ? { opacity: 1, x: 0 } : { opacity: 1, y: 0, scale: 1 }} exit={lado ? { opacity: 0, x: 40 } : { opacity: 0, y: 8, scale: .98 }} transition={spring} onMouseDown={e => e.stopPropagation()}>
-        <div className="modal-h">{title}<button className="btn ghost icon" aria-label="Fechar" onClick={onClose}><Icon n="x" /></button></div>
+      <motion.div className="modal" role="dialog" aria-modal="true" aria-label={semEmoji(title)} initial={lado ? { opacity: 0, x: 60 } : { opacity: 0, y: 16, scale: .97 }} animate={lado ? { opacity: 1, x: 0 } : { opacity: 1, y: 0, scale: 1 }} exit={lado ? { opacity: 0, x: 40 } : { opacity: 0, y: 8, scale: .98 }} transition={spring} onMouseDown={e => e.stopPropagation()}>
+        <div className="modal-h"><span>{comIcones(title)}</span><button className="btn ghost icon" aria-label="Fechar" onClick={onClose}><Icon n="x" /></button></div>
         <div className="modal-b">{children}</div>
         {footer && <div className="modal-f">{footer}</div>}
       </motion.div>
@@ -62,12 +64,14 @@ export function Modal({ open, onClose, title, children, footer, lado }: { open: 
 
 export const Card = ({ title, sub, children, delay = 0, className = '', style }: { title?: ReactNode; sub?: ReactNode; children: ReactNode; delay?: number; className?: string; style?: React.CSSProperties }) =>
   <motion.div className={`card ${className}`} style={style} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ ...spring, delay }}>
-    {title && <div className="card-h">{title}{sub && <small>{sub}</small>}</div>}
+    {title && <div className="card-h">{typeof title === 'string' ? <span>{comIcones(title)}</span> : title}{sub && <small>{comIcones(sub)}</small>}</div>}
     <div className="card-b">{children}</div>
   </motion.div>
 
-export const Page = ({ children }: { children: ReactNode }) =>
-  <motion.div className="page" initial={{ opacity: 0, y: 10, filter: 'blur(4px)' }} animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }} exit={{ opacity: 0, y: -6, filter: 'blur(4px)' }} transition={{ duration: .28, ease: [.2, .8, .2, 1] }}>{children}</motion.div>
+export const Page = ({ children }: { children: ReactNode }) => useIsMobile()
+  // celular: sem deslizar nem borrar (a troca de tela já faz a entrada; as duas juntas balançavam a página)
+  ? <div className="page">{children}</div>
+  : <motion.div className="page" initial={{ opacity: 0, y: 10, filter: 'blur(4px)' }} animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }} exit={{ opacity: 0, y: -6, filter: 'blur(4px)' }} transition={{ duration: .28, ease: [.2, .8, .2, 1] }}>{children}</motion.div>
 
 /** Estado vazio: ícone em círculo, frase curta e (opcional) uma ação. */
 export function Empty({ icon, text, action, onAction }: { icon: string; text: string; action?: string; onAction?: () => void }) {

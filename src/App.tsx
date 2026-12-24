@@ -1,3 +1,4 @@
+import { comIcones } from './lib/comIcones'
 import { cofreAberto } from './lib/cofre'
 import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
@@ -29,6 +30,9 @@ import { temaDaRoupa } from './lib/temasRoupa'
 import { daCasa } from './lib/rotina'
 import { logErro } from './lib/diag'
 import { today } from './lib/date'
+import { PARTE, barraDe, irPara, telaDe, type AbaContas, type AbaDinheiro } from './lib/nav'
+import { useLembrado } from './lib/lembrar'
+import { novoAqui } from './lib/criar'
 import { ouvirVoltar } from './lib/nativo'
 import { abriuBem, aplicar, atualizarSozinho } from './lib/atualizar'
 import { juntar, marcarValores } from './lib/semente'
@@ -43,52 +47,40 @@ import { season } from './lib/epoca'
 import { play, setSoundOn, setTemaSom } from './lib/sound'
 import Inicio from './views/Inicio'
 
-const carregar = { Calendario: () => import('./views/Calendario'), Gastos: () => import('./views/Gastos'), Compras: () => import('./views/Compras'), Gibi: () => import('./views/Gibi'), Planejar: () => import('./views/Planejar'), Contas: () => import('./views/Contas'), Orcamento: () => import('./views/Orcamento'), Envelopes: () => import('./views/Envelopes'), Carteira: () => import('./views/Carteira'), Insights: () => import('./views/Insights'), Rotina: () => import('./views/Rotina'), Vida: () => import('./views/Vida'), Ajustes: () => import('./views/Ajustes') }
+const carregar = { Calendario: () => import('./views/Calendario'), Dinheiro: () => import('./views/Dinheiro'), Compras: () => import('./views/Compras'), Gibi: () => import('./views/Gibi'), Insights: () => import('./views/Insights'), Rotina: () => import('./views/Rotina'), Ajustes: () => import('./views/Ajustes') }
 /** as 4 primeiras são as abas do celular; as outras ficam em "Mais" */
 const NAV = [
   { id: 'inicio', l: 'Início', i: 'home', k: '1', C: Inicio },
   { id: 'calendario', l: 'Calendário', i: 'cal', k: '2', C: lazy(carregar.Calendario) },
-  { id: 'gastos', l: 'Gastos', i: 'recibo', k: '3', C: lazy(carregar.Gastos) },
+  { id: 'dinheiro', l: 'Dinheiro', i: 'carteira', k: '3', C: lazy(carregar.Dinheiro) },
   { id: 'compras', l: 'Compras', i: 'sacola', k: '4', C: lazy(carregar.Compras) },
   { id: 'gibi', l: 'Gibi', i: 'spark', k: '5', C: lazy(carregar.Gibi) },
-  { id: 'contas', l: 'Contas', i: 'board', k: '6', C: lazy(carregar.Contas) },
-  { id: 'orcamento', l: 'Orçamento', i: 'alvo', k: '7', C: lazy(carregar.Orcamento) },
-  { id: 'envelopes', l: 'Envelopes', i: 'envelope', k: '8', C: lazy(carregar.Envelopes) },
-  { id: 'carteira', l: 'Investimentos', i: 'subir', k: '9', C: lazy(carregar.Carteira) },
-  { id: 'planejar', l: 'Planejar', i: 'bussola', k: '', C: lazy(carregar.Planejar) },
-  { id: 'insights', l: 'Insights', i: 'chart', k: '0', C: lazy(carregar.Insights) },
-  { id: 'rotina', l: 'Rotina', i: 'heart', k: '', C: lazy(carregar.Rotina) },
-  { id: 'vida', l: 'Vida', i: 'note', k: '', C: lazy(carregar.Vida) },
-  { id: 'ajustes', l: 'Ajustes', i: 'gear', k: '', C: lazy(carregar.Ajustes) },
+  { id: 'rotina', l: 'Rotina', i: 'heart', k: '6', C: lazy(carregar.Rotina) },
+  { id: 'insights', l: 'Insights', i: 'chart', k: '7', C: lazy(carregar.Insights) },
+  { id: 'ajustes', l: 'Ajustes', i: 'gear', k: '8', C: lazy(carregar.Ajustes) },
 ]
 const ABAS = 4
 const MAIS = [
   { id: 'inicio', d: 'Quanto eu tenho', bg: 'linear-gradient(135deg, #ffd6a5, #e08e45)' },
   { id: 'calendario', d: 'O mês inteiro', bg: 'linear-gradient(135deg, #a5d8ff, #4f8fe0)' },
-  { id: 'gastos', d: 'O que saiu e entrou', bg: 'linear-gradient(135deg, #ffb3a5, #e0604f)' },
+  { id: 'dinheiro', d: 'Gastos, contas e limites', bg: 'linear-gradient(135deg, #ffe08a, #f5a623)' },
   { id: 'compras', d: 'Mercado e desejos', bg: 'linear-gradient(135deg, #a5e8c8, #3fa87a)' },
-  { id: 'contas', d: 'O que vence e entra', bg: 'linear-gradient(135deg, #ffc27a, #f0884a)' },
-  { id: 'orcamento', d: 'Limite por categoria', bg: 'linear-gradient(135deg, #ffb3c7, #f06a8a)' },
-  { id: 'envelopes', d: 'Metas e divisão', bg: 'linear-gradient(135deg, #ffe08a, #f5a623)' },
-  { id: 'carteira', d: 'Quanto rendeu', bg: 'linear-gradient(135deg, #9ee6d9, #3fb6a8)' },
-  { id: 'planejar', d: 'Futuro e simulações', bg: 'linear-gradient(135deg, #a5d8ff, #5a9be0)' },
   { id: 'gibi', d: 'Converse e vista ele', bg: 'linear-gradient(135deg, #c9a7ff, #8a5cf6)' },
+  { id: 'rotina', d: 'Hábitos, casa e saúde', bg: 'linear-gradient(135deg, #ffb3c7, #f06a8a)' },
   { id: 'insights', d: 'Seus gastos de longe', bg: 'linear-gradient(135deg, #8fb8ff, #4f7fe8)' },
-  { id: 'rotina', d: 'Hábitos e casa 🔥', bg: 'linear-gradient(135deg, #b5e8a5, #5aa84f)' },
-  { id: 'vida', d: 'Saúde, papéis, viagens', bg: 'linear-gradient(135deg, #a5e3e8, #3f9fb0)' },
   { id: 'ajustes', d: 'Tema, contas, backup', bg: 'linear-gradient(135deg, #b9b2ad, #7d726c)' },
 ]
-const ATALHOS: [string, string][] = [['Ctrl K', 'Buscar e comandos'], ['N', 'Criar (entende a tela em que você está)'], ['Ctrl Alt J', 'Conversar com o Gibi'], ['H', 'Esconder ou mostrar valores'], ['R', 'Recibo do dia'], ['Alt 1…0', 'Ir direto para uma tela'], ['[  ]', 'Tela anterior / próxima'], ['Ctrl B', 'Recolher ou abrir o menu'], ['Ctrl Z / Ctrl Y', 'Desfazer / refazer'], ['Esc', 'Fechar a janela'], ['?', 'Esta lista']]
+const ATALHOS: [string, string][] = [['Ctrl K', 'Buscar e comandos'], ['N', 'Criar (entende a tela em que você está)'], ['Ctrl Alt J', 'Conversar com o Gibi'], ['H', 'Esconder ou mostrar valores'], ['R', 'Recibo do dia'], ['Alt 1…8', 'Ir direto para uma tela'], ['[  ]', 'Tela anterior / próxima'], ['Ctrl B', 'Recolher ou abrir o menu'], ['Ctrl Z / Ctrl Y', 'Desfazer / refazer'], ['Esc', 'Fechar a janela'], ['?', 'Esta lista']]
 const SLIDE = { in: (d: number) => ({ opacity: 0, x: d * 28 }), on: { opacity: 1, x: 0 }, out: (d: number) => ({ opacity: 0, x: d * -20, transition: { duration: .12 } }) }
 const ola = () => { const h = new Date().getHours(); return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite' }
 const guarda = (k: string, v?: string) => { try { if (v !== undefined) localStorage.setItem(k, v); return localStorage.getItem(k) } catch { return null } }
 
 function Casca() {
   const { data, mudar, deOutro, setSettings, toast, undo, redo } = useStore(), { abrir } = useEditores(), brl = useBrl(), s = data.settings
-  const [view, setView] = useState(() => { const v = guarda('algibeira:view'); return NAV.some(n => n.id === v) ? v! : 'inicio' })
+  const [view, setView] = useState(() => { const v = telaDe(guarda('algibeira:view') ?? ''); return NAV.some(n => n.id === v) ? v : 'inicio' }), [parteDin] = useLembrado<AbaDinheiro>(PARTE.dinheiro, 'gastos'), [parteContas] = useLembrado<AbaContas>(PARTE.contas, 'pagar')
   const mob = useIsMobile(), [papo, setPapo] = useState(false), [leque, setLeque] = useState(false), [recibo, setRecibo] = useState(false), [teclas, setTeclas] = useState(false), [festa, setFesta] = useState<{ n: number; icone?: string } | null>(null)
   // no celular a pessoa escolhe o que fica na barra de baixo; o resto vai para o menu
-  const telas = useMemo(() => { const a = mob && s.abas?.length === ABAS ? s.abas.map(id => NAV.find(n => n.id === id)).filter(x => !!x) : []; return a.length === ABAS ? [...a, ...NAV.filter(n => !a.includes(n))] : NAV }, [mob, s.abas]), naBarra = telas.slice(0, ABAS).map(n => n.id)
+  const telas = useMemo(() => { if (!mob) return NAV; const a = barraDe(s.abas).map(id => NAV.find(n => n.id === id)!); return [...a, ...NAV.filter(n => !a.includes(n))] }, [mob, s.abas]), naBarra = telas.slice(0, ABAS).map(n => n.id)
   const [mais, setMais] = useState(false), [busca, setBusca] = useState(false), [travado, setTravado] = useState(() => !!s.pinHash && !cofreAberto())
   const [compacto, setCompacto] = useState(() => guarda('algibeira:compact') === '1')
   const [splash, setSplash] = useState(() => { try { return !sessionStorage.getItem('algibeira:splash') && !matchMedia('(prefers-reduced-motion: reduce)').matches } catch { return false } })
@@ -116,7 +108,7 @@ function Casca() {
   // trava de novo depois do tempo escolhido em segundo plano
   useEffect(() => { let saiu = 0; const v = () => { if (document.hidden) saiu = Date.now(); else if (vivo.current.settings.pinHash && saiu && Date.now() - saiu >= (vivo.current.settings.travaEm ?? 2) * 60_000) setTravado(true) }; document.addEventListener('visibilitychange', v); return () => document.removeEventListener('visibilitychange', v) }, [])
   useEffect(() => {
-    const ir = (e: Event) => { const v = (e as CustomEvent<string>).detail; if (telas.some(n => n.id === v)) setView(v) }
+    const ir = (e: Event) => { const v = telaDe((e as CustomEvent<string>).detail); if (NAV.some(n => n.id === v)) setView(v) }
     const imprimir = () => setRecibo(true)
     const nova = () => toast('Nova versão do Algibeira ✨', { label: 'Atualizar', run: () => location.reload() })
     const parar = atualizarSozinho(x => x.r === 'pronta' ? toast('Nova versão do Algibeira pronta ✨', { label: 'Atualizar', run: () => void aplicar() })
@@ -186,7 +178,7 @@ function Casca() {
     const v = extra.c ? agenda(d, addDias(today(), -100), addDias(today(), 100)).find(x => x.c.id === extra.c && x.chave === extra.ref) : undefined
     if (v?.pago) { toast(`${v.c.nome} já está ${v.c.direcao === 'pagar' ? 'paga' : 'recebido'} ✓`); return }
     if (v && acao === 'pago' && !v.c.varia) { mudar(x => quitar(x, v, v.valor, v.c.contaId ?? contaPadrao(d), today()), `${v.c.nome}: ${v.c.direcao === 'pagar' ? 'pago' : 'recebido'}, ${brl(v.valor)}`); return }
-    if (v) { setView('contas'); abrir({ k: 'pagar', v }) } else if (extra.ir && NAV.some(n => n.id === extra.ir)) setView(extra.ir)
+    if (v) { setView(telaDe('contas')); abrir({ k: 'pagar', v }) } else if (extra.ir) irPara(extra.ir)
   }, [pronto, toque, abrir, toast, mudar, brl])
   useEffect(() => { if (!pronto || !s.avisos) return; const v = () => avisarNaAba(vivo.current, a => { play('ding'); toast(`🔔 ${a.titulo}`) }); const t = setTimeout(v, 4000), i = setInterval(v, 60_000); return () => { clearTimeout(t); clearInterval(i) } }, [pronto, s.avisos, toast])
   // comemorações: envelope cheio, conquista nova, tudo de hoje pago. Só quando muda com o app aberto.
@@ -215,9 +207,10 @@ function Casca() {
   }, [])
 
   // um só botão de criar, que entende a tela
-  const criar = () => { if (view === 'compras') window.dispatchEvent(new Event('algibeira:novo-item')); else if (view === 'contas') abrir({ k: 'compromisso' }); else if (view === 'envelopes') abrir({ k: 'envelope' }); else if (view === 'carteira') abrir({ k: 'invest' }); else if (view === 'calendario' && !mob) abrir({ k: 'compromisso' }); else abrir({ k: 'lancar' }) }
+  const novo = novoAqui(view === 'calendario' && mob ? 'inicio' : view, parteDin, parteContas), criar = () => { if (view === 'compras') window.dispatchEvent(new Event('algibeira:novo-item')); else abrir(novo.abre) }
+  const rotuloCriar = `${/^(conta|dívida|entrada|assinatura|meta|categoria)/i.test(novo.rotulo) ? 'Nova' : 'Novo'} ${novo.rotulo.toLowerCase()}`
   const criarRef = useRef(criar); criarRef.current = criar
-  const ROTULO: Record<string, string> = { compras: 'Novo item', contas: 'Nova conta', ...(mob ? {} : { calendario: 'Nova conta' }), envelopes: 'Novo envelope', carteira: 'Novo investimento' }, rotuloCriar = ROTULO[view] ?? 'Novo lançamento'
+  view === 'compras' ? 'Novo item' : `Criar: ${novo.rotulo.toLowerCase()}`
   useEffect(() => {
     if (!pronto) return
     const h = (e: KeyboardEvent) => {
@@ -227,7 +220,7 @@ function Casca() {
       if (ctrl && (k === 'z' || k === 'y')) { e.preventDefault(); const r = k === 'y' || e.shiftKey; toast((r ? redo() : undo()) ? (r ? 'Refeito ↷' : 'Desfeito ↶') : r ? 'Nada para refazer' : 'Nada para desfazer') }
       else if (ctrl && e.altKey && k === 'j') { e.preventDefault(); setPapo(p => !p) }
       else if (ctrl && k === 'b') { e.preventDefault(); setCompacto(c => !c) }
-      else if (e.altKey && !ctrl && /^\d$/.test(e.key)) { e.preventDefault(); setView(telas.find(n => n.k === e.key)!.id) }
+      else if (e.altKey && !ctrl && NAV.some(n => n.k === e.key)) { e.preventDefault(); setView(telas.find(n => n.k === e.key)!.id) }
       else if (e.key === '[' || e.key === ']') setView(v => telas[(telas.findIndex(n => n.id === v) + (e.key === ']' ? 1 : -1) + telas.length) % telas.length].id)
       else if (e.key === '?') setTeclas(true)
       else if (!ctrl && !e.altKey && k === 'r') setRecibo(true)
@@ -306,13 +299,13 @@ function Casca() {
         <motion.button whileTap={{ scale: .94 }} className={`nav ${view === n.id ? 'on' : ''} ${i < ABAS ? '' : 'more'}`} aria-current={view === n.id ? 'page' : undefined} onClick={() => setView(n.id)} aria-label={n.l}>
           {view === n.id && <motion.div layoutId="navpill" className="nav-pill" transition={spring} />}
           <span className="ico"><Icon n={n.i} s={18} /></span><span className="lbl">{n.l}</span>
-          {n.id === 'contas' && atrasadas > 0 ? <span className="chip" style={{ color: 'var(--bad)' }}>{atrasadas}</span> : n.k ? <kbd>Alt {n.k}</kbd> : null}
+          {n.id === 'dinheiro' && atrasadas > 0 ? <span className="chip" style={{ color: 'var(--bad)' }}>{atrasadas}</span> : n.k ? <kbd>Alt {n.k}</kbd> : null}
         </motion.button></Fragment>)}
       <button className="nav side-recolher" onClick={() => setCompacto(c => !c)} title={compacto ? 'Abrir o menu (Ctrl B)' : 'Recolher o menu (Ctrl B)'} aria-label={compacto ? 'Abrir o menu' : 'Recolher menu'}><span className="ico">{compacto ? '»' : '«'}</span><span className="lbl">Recolher menu</span></button>
       <div className="side-foot"><span className="dot" style={{ background: "var(--ok)" }} />Salvo neste aparelho</div>
     </nav>
     <main className="main" onTouchStart={inicioToque} onTouchEnd={fimToque}><AnimatePresence mode="wait" custom={dir}><motion.div key={view} custom={dir} variants={SLIDE} initial="in" animate="on" exit="out" transition={mob ? { type: 'tween', ease: [.22, 1, .36, 1], duration: .26 } : { type: 'spring', stiffness: 420, damping: 36 }} style={mob ? { willChange: 'transform, opacity' } : undefined}><Suspense fallback={<div className="tela-carregando" aria-busy="true" />}><Tela /></Suspense></motion.div></AnimatePresence></main>
-    <Busca aberta={busca} fechar={() => setBusca(false)} ir={setView} nav={telas} />
+    <Busca aberta={busca} fechar={() => setBusca(false)} ir={irPara} nav={telas} />
     <Leque aberto={leque} fechar={() => setLeque(false)} />
     <Sincronia />
     <Recibo aberto={recibo} fechar={() => setRecibo(false)} />
@@ -326,6 +319,6 @@ function Casca() {
 
 function Avisos() {
   const xs = useToasts(), mob = useIsMobile()
-  return <div className="toasts" role="status"><AnimatePresence>{xs.slice(mob ? -1 : -3).map(t => <motion.div key={t.id} className="toast" layout initial={{ opacity: 0, y: 20, scale: .9 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, scale: .95 }} transition={spring}>{t.msg}{t.action && <button className="toast-act" onClick={t.action.run}>{t.action.label}</button>}</motion.div>)}</AnimatePresence></div>
+  return <div className="toasts" role="status"><AnimatePresence>{xs.slice(mob ? -1 : -3).map(t => <motion.div key={t.id} className="toast" layout initial={{ opacity: 0, y: 20, scale: .9 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, scale: .95 }} transition={spring}><span>{comIcones(t.msg)}</span>{t.action && <button className="toast-act" onClick={t.action.run}>{t.action.label}</button>}</motion.div>)}</AnimatePresence></div>
 }
 export default function App() { return <StoreProvider><EditoresProvider><Casca /></EditoresProvider></StoreProvider> }
