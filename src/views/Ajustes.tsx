@@ -35,7 +35,8 @@ import { norm } from '../lib/mercado'
 import { barraDe, irPara } from '../lib/nav'
 import type { Data } from '../lib/types'
 import { juntarAparelhos } from '../lib/juntarAparelhos'
-import { VERSAO, aplicar, procurar } from '../lib/atualizar'
+import { VERSAO } from '../lib/atualizar'
+import { Atualizacao } from '../components/Atualizacao'
 
 type SecP = { aberta: string | null; abre: (v: string | null) => void; painel: HTMLElement | null }
 function Sec({ id, icon, title, sub, aberta, abre, painel, children }: SecP & { id: string; icon: ReactNode; title: string; sub?: string; children: ReactNode }) {
@@ -47,24 +48,18 @@ function Sec({ id, icon, title, sub, aberta, abre, painel, children }: SecP & { 
 }
 
 /** o que a busca dos ajustes acha: seção, nome e outras palavras */
-const ACHAR: [string, string, string][] = [['cerebro', 'Configurar o Gibi', 'ia inteligencia modelo cerebro voz memoria jeito'], ['nuvem', 'Sincronizar celular e PC', 'nuvem github computador outro aparelho'], ['dados', 'Cópia numa pasta', 'backup automático senha'], ['voce', 'Seu nome', 'apelido'], ['freio', 'Pergunta antes de compra grande', 'impulso esperar limite'], ['freio', 'Horas de trabalho', 'salario quanto custa'], ['tema', 'Meu tema', 'cor propria criar'], ['lembretes', 'Perguntar à noite', 'relogio notificacao responder'], ['voce', 'Semana começa', 'domingo segunda'], ['voce', 'Sons', 'barulho volume'], ['voce', 'Animações', 'movimento'], ['voce', 'Dicas do Gibi', 'tour tutorial ajuda'], ['tema', 'Tema', 'cor visual aparência escuro claro'], ['tema', 'Tema de dia e de noite', 'automático horário'], ['tema', 'Fundo animado', 'neve estrelas'], ['tema', 'Tamanho e cantos', 'compacto denso retos redondos'], ['lembretes', 'Lembretes', 'aviso notificação vencer'], ['contas', 'Contas e cartões', 'banco carteira saldo'], ['contas', 'Conta padrão', 'escolhida'], ['categorias', 'Categorias', 'ícone cor'], ['privacidade', 'PIN', 'senha trancar'], ['privacidade', 'Esconder valores', 'discreto'], ['dados', 'Backup', 'exportar baixar cópia salvar'], ['dados', 'Abrir arquivo', 'importar restaurar'], ['dados', 'Começar do zero', 'apagar tudo'], ['diag', 'Diagnóstico', 'erro problema']]
+const ACHAR: [string, string, string][] = [['cerebro', 'Configurar o Gibi', 'ia inteligencia modelo cerebro voz memoria jeito'], ['nuvem', 'Sincronizar celular e PC', 'nuvem github computador outro aparelho'], ['dados', 'Cópia numa pasta', 'backup automático senha'], ['voce', 'Seu nome', 'apelido'], ['freio', 'Pergunta antes de compra grande', 'impulso esperar limite'], ['freio', 'Horas de trabalho', 'salario quanto custa'], ['tema', 'Meu tema', 'cor propria criar'], ['lembretes', 'Perguntar à noite', 'relogio notificacao responder'], ['voce', 'Semana começa', 'domingo segunda'], ['voce', 'Sons', 'barulho volume'], ['voce', 'Animações', 'movimento'], ['voce', 'Dicas do Gibi', 'tour tutorial ajuda'], ['tema', 'Tema', 'cor visual aparência escuro claro'], ['tema', 'Tema de dia e de noite', 'automático horário'], ['tema', 'Fundo animado', 'neve estrelas'], ['tema', 'Tamanho e cantos', 'compacto denso retos redondos'], ['lembretes', 'Lembretes', 'aviso notificação vencer'], ['contas', 'Contas e cartões', 'banco carteira saldo'], ['contas', 'Conta padrão', 'escolhida'], ['categorias', 'Categorias', 'ícone cor'], ['privacidade', 'PIN', 'senha trancar'], ['privacidade', 'Esconder valores', 'discreto'], ['dados', 'Backup', 'exportar baixar cópia salvar'], ['dados', 'Abrir arquivo', 'importar restaurar'], ['dados', 'Começar do zero', 'apagar tudo'], ['diag', 'Diagnóstico', 'erro problema'], ...(nativo || pc ? [['atualizacao', 'Atualização', 'versao nova atualizar sozinho procurar'] as [string, string, string]] : [])]
 const opcoesTema = () => PASTAS.map(p => <optgroup key={p.id} label={p.nome}>{p.temas.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</optgroup>)
 
 const ABAS_POSSIVEIS = [['inicio', 'Início'], ['calendario', 'Calendário'], ['dinheiro', 'Dinheiro'], ['compras', 'Compras'], ['gibi', 'Gibi'], ['rotina', 'Rotina'], ['insights', 'Insights']] as const
 export default function Ajustes() {
   const { data, setSettings, trocarTudo, mudar, toast, agora } = useStore(), { abrir } = useEditores(), brl = useBrl(), s = data.settings, mob = useIsMobile()
   const [aberta, abre] = useState<string | null>(() => pegarRecado<string>('ajustes.abrir') ?? (mob ? null : 'voce')), [painel, setPainel] = useState<HTMLElement | null>(null), [cats, setCats] = useState<'gasto' | 'entrada'>('gasto')
-  const [buscando, setBuscando] = useState(false), buscar = async () => {
-    setBuscando(true); const x = await procurar(); setBuscando(false)
-    if (x.r === 'pronta') toast(`Versão ${x.v} pronta ✨`, { label: 'Atualizar', run: () => void aplicar() })
-    else if (x.r === 'apk') toast('Esta versão nova precisa ser instalada', { label: 'Baixar', run: () => window.open(x.url, '_blank') })
-    else toast(x.r === 'atual' ? 'Você já está na versão mais nova ✓' : 'Não consegui procurar agora. Confira a internet.')
-  }
   const [bks, setBks] = useState<Backup[]>([]), [erros, setErros] = useState(lerErros), arq = useRef<HTMLInputElement>(null)
   useEffect(() => { void listBackups().then(setBks) }, [])
   const [leDigital, setLeDigital] = useState(false); useEffect(() => { void temDigital().then(setLeDigital) }, [])
   const [comSenha, setComSenha] = useState(false)
-  const [bq, setBq] = useState(''), achados = bq.trim().length > 1 ? ACHAR.filter(a => norm(`${a[1]} ${a[2]}`).includes(norm(bq))).slice(0, 7) : [], achar = (a: [string, string, string]) => { setBq(''); if (a[0] === 'cerebro') { lembrarDe('gibi.aba', 'config'); irPara('gibi') } else abre(a[0]) }
+  const [bq, setBq] = useState(''), achados = bq.trim().length > 1 ? ACHAR.filter(a => norm(`${a[1]} ${a[2]}`).includes(norm(bq))).slice(0, 7) : [], achar = (a: [string, string, string]) => { setBq(''); if (a[0] === 'cerebro') { lembrarDe('gibi.aba', 'config'); irPara('gibi') } else if (a[0] === 'atualizacao') document.getElementById('atualizacao')?.scrollIntoView({ block: 'center' }); else abre(a[0]) }
   const avisos = async (on: boolean) => {
     if (!on) { setSettings({ avisos: undefined }); return }
     const ok = await permitirAvisos(); setSettings({ avisos: { hora: '09:00', antes: 1 } })
@@ -112,8 +107,9 @@ export default function Ajustes() {
   const decifrarTudo = async () => { const a = await perguntar('Digite a senha para tirar a cifra', { senha: true }); if (!a) return; if (!await conferirSenha(a)) { await avisar('Senha errada'); return } try { await desligarCofre(async () => { const r = await saveData(agora(), localStorage, true); return r.idb || r.local }); setCifrado(false); toast('Cifra desligada') } catch (e) { logErro('decifrar', e); await avisar('Não consegui tirar a cifra. Seus dados continuam cifrados e inteiros.') } }
   const tirarPin = async () => { const a = await perguntar('Digite o PIN atual para tirar', { senha: true, inputMode: 'numeric' }); if (a === null) return; if (await hashPin(a) === s.pinHash) { setSettings({ pinHash: undefined, digital: undefined }); toast('PIN desligado') } else await avisar('PIN errado') }
   return <Page>
-    <div className="head"><div><h1>Ajustes</h1><p>{mob ? 'Toque numa seção para abrir' : 'Escolha uma aba à esquerda'}</p></div><div className="sp" />
+    <div className="head aj-head"><div><h1>Ajustes</h1><p>{mob ? 'Toque numa seção para abrir' : 'Escolha uma aba à esquerda'}</p></div><div className="sp" />
       <div className="aj-busca"><input className="input" placeholder="Buscar nos ajustes" aria-label="Buscar nos ajustes" value={bq} onChange={e => setBq(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') setBq(''); if (e.key === 'Enter' && achados[0]) achar(achados[0]) }} />{bq.trim().length > 1 && <div className="pmenu aj-busca-l">{achados.length ? achados.map(a => <button key={a[1]} onClick={() => achar(a)}>{a[1]}</button>) : <span className="muted" style={{ padding: 8, fontSize: 13 }}>Nada com esse nome</span>}</div>}</div></div>
+    <Atualizacao />
     <div className={mob ? '' : 'aj'}><div className="settings-list">
       <div className="sec-group">
         <Sec id="voce" {...p} icon="👤" title="Você" sub={`${s.userName || 'Sem nome'} · sons ${s.sounds === false ? 'desligados' : 'ligados'}`}><div className="grid ajuste-grid">
@@ -166,8 +162,8 @@ export default function Ajustes() {
           {nativo && <div className="pilha">{s.pinHash && leDigital && <label className="marca"><input type="checkbox" checked={!!s.digital} onChange={async e => { if (!e.target.checked) setSettings({ digital: undefined }); else if (await pedirDigital()) { setSettings({ digital: true }); toast('Digital ligada ✓') } }} />Entrar com a digital (o PIN continua valendo)</label>}
             <label className="marca"><input type="checkbox" checked={!!(s.esconder ?? s.pinHash)} onChange={e => setSettings({ esconder: e.target.checked })} />Esconder o conteúdo na lista de apps recentes</label></div>}
           <div className="field"><span className="rot">Valores na tela</span><Seg value={s.discreto ? 'off' : 'on'} onChange={v => setSettings({ discreto: v === 'off' })} options={[{ v: 'on', l: 'Mostrar' }, { v: 'off', l: 'Esconder' }]} /></div></Sec>
-        <Sec id="dados" {...p} icon="💾" title="Backup e dados" sub={bks[0] ? `última cópia ${new Date(bks[0].at).toLocaleDateString('pt-BR')}` : 'cópia automática todo dia'}>
-          <p className="muted">Uma cópia por dia fica aqui no aparelho (as 7 últimas). Ela some se o app for apagado, então guarde também um arquivo fora daqui.</p>
+        <Sec id="dados" {...p} icon="💾" title="Backup e dados" sub={s.nuvemLigada ? 'cópia fora do aparelho ligada' : s.ultimoBackup ? `arquivo salvo em ${s.ultimoBackup.split('-').reverse().join('/')}` : 'só neste aparelho'}>
+          <p className="muted">{bks[0] ? `A última cópia automática daqui é de ${new Date(bks[0].at).toLocaleDateString('pt-BR')}. ` : ''}Uma cópia por dia fica aqui no aparelho (as 7 últimas). Ela some se o app for apagado, então guarde também um arquivo fora daqui.</p>
           <div className="row wrap"><Btn variant="soft" onClick={() => void baixar()}>{comIcones('⬇ ')}Baixar backup</Btn><Btn onClick={() => { modoJuntar.current = false; arq.current?.click() }}>{comIcones('📂 ')}Abrir arquivo</Btn><Btn variant="ghost" onClick={() => { modoJuntar.current = true; arq.current?.click() }}>{comIcones('🔗 ')}Juntar com um arquivo</Btn><input ref={arq} type="file" accept=".json,.algibeira,.txt,application/json,application/octet-stream,text/plain" hidden aria-label="Arquivo de backup" onChange={e => void doArquivo(e.target.files?.[0])} /></div>
           <label className="marca"><input type="checkbox" checked={comSenha} onChange={e => setComSenha(e.target.checked)} />Pôr senha no arquivo baixado</label>
           <AjustePasta />
@@ -175,7 +171,7 @@ export default function Ajustes() {
           <div className="row"><Btn variant="ghost" style={{ color: 'var(--bad)' }} onClick={async () => { if (await confirmar('Apagar contas, lançamentos, listas, envelopes e investimentos? Eu guardo uma cópia antes, em Backup.', { ok: 'Apagar tudo', perigo: true })) { try { await makeBackup(data, true) } catch { await avisar('Não consegui guardar a cópia, então não apaguei nada. Baixe um backup primeiro.'); return } const v = vazio(); trocarTudo({ ...v, settings: { ...s, contaPadrao: undefined, exemplosVistos: true } }); setBks(await listBackups()); toast('Tudo limpo ✓') } }}>Começar do zero</Btn></div></Sec>
         {pc && <Sec id="pc" {...p} icon="🖥️" title="Programa do Windows" sub="widgets, atalho e abertura"><AjustesDoPC /></Sec>}
         <Sec id="nuvem" {...p} icon="🔁" title="Celular e PC" sub={nuvem.ligada ? nuvem.erro ? 'com problema' : 'sincronizando' : 'desligado'}><AjusteNuvem usar={usar} /></Sec>
-        <Sec id="diag" {...p} icon="🩺" title="Versão e diagnóstico" sub={(VERSAO ? `versão ${VERSAO} · ` : '') + (erros.length ? `${erros.length} erros anotados` : 'nenhum erro anotado')}>{(nativo || pc) && <><p className="muted">O app procura versão nova sozinho e troca quando você sai dele. Para isso ele só baixa arquivos; nada seu é enviado.</p><Btn variant="sm soft" disabled={buscando} onClick={() => void buscar()}>{buscando ? 'Procurando…' : '⟳ Procurar agora'}</Btn></>}{erros.length ? <div className="mono" style={{ maxHeight: 220, overflow: 'auto', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{relatorio()}</div> : <p className="muted">Nenhum erro anotado ✨</p>}
+        <Sec id="diag" {...p} icon="🩺" title="Versão e diagnóstico" sub={(VERSAO ? `versão ${VERSAO} · ` : '') + (erros.length ? `${erros.length} erros anotados` : 'nenhum erro anotado')}>{erros.length ? <div className="mono" style={{ maxHeight: 220, overflow: 'auto', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{relatorio()}</div> : <p className="muted">Nenhum erro anotado ✨</p>}
           {erros.length > 0 && <div className="row"><Btn variant="sm" onClick={() => navigator.clipboard.writeText(relatorio()).then(() => toast('Copiado'), () => toast('Não deu para copiar'))}>Copiar</Btn><Btn variant="sm ghost" onClick={() => { limparErros(); setErros([]) }}>Limpar</Btn></div>}</Sec>
       </div>
     </div>{!mob && <div className="aj-pane" ref={setPainel} />}</div>

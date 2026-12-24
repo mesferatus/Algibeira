@@ -354,3 +354,9 @@ html.eh-widget, html.eh-widget body, html.eh-widget #root { background: transpar
 }
 /* celular: o desenho do tema fica bem de leve, para não disputar com o texto */
 @media (max-width: 899px) { .main { background-image: linear-gradient(color-mix(in srgb, var(--bg) 62%, transparent) 0 0), var(--doodle, none); } }
+/* ajustes: busca com largura inteira e longe do título; atualização à vista */
+@media (max-width: 899px) { .aj-head { gap: 18px; margin-bottom: 14px; } .aj-head .aj-busca { flex: 1 1 100%; margin: 0; } .aj-head .aj-busca .input { width: 100%; } .aj-head .aj-busca-l { left: 0; width: auto; } }
+.atz { flex: none; display: grid; gap: 12px; padding: 16px 18px; margin-bottom: 14px; } .atz-l { display: flex; align-items: center; gap: 14px; } .atz-t { min-width: 0; display: grid; gap: 2px; }
+.atz b { font-size: 15px; font-weight: 600; } .atz small { display: block; color: var(--muted); font-size: 13px; } .atz .btn { justify-content: center; }
+@media (min-width: 900px) { .atz { grid-template-columns: 1fr 1fr auto; align-items: center; } }
+@media (max-width: 899px) { .sec-h .sec-t b { white-space: nowrap; } .sec-h .sec-t small { min-width: 0; } }

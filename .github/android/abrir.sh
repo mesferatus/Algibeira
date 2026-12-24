@@ -54,6 +54,7 @@ timeout 60 adb shell am start -W -n $P/.MainActivity --es atalho gasto; conferir
 sleep 10; servir boa; abrir; T=90 conferir pronta $((N + 1))
 adb shell input keyevent KEYCODE_HOME; sleep 30; adb shell am start -W -n $P/.MainActivity; sleep 8; conferir versao $((N + 1)); conferir mantidos
 abrir; conferir mantidos
+conferir procurar $((N + 1))
 kill $S
 grep -E "FATAL EXCEPTION" -A8 saida/log.txt && echo "(queda do app acima)"
 exit $R

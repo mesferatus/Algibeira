@@ -1,5 +1,9 @@
 /** O que mudou em cada versão, da mais nova para a mais antiga. */
 export const NOVIDADES: { id: string; itens: [string, string][] }[] = [
+  { id: '2026-12-24m', itens: [
+    ['🔄', 'Atualização no topo dos Ajustes: versão, atualizar sozinho e o botão de procurar'],
+    ['💾', 'Em Backup, o app mostra quando seus dados estão guardados só neste aparelho'],
+  ] },
   { id: '2026-12-24l', itens: [
     ['📱', 'No celular as telas não sobram mais no fim, e a barra de baixo fica parada'],
     ['🔎', 'Dinheiro mais limpo: a busca, os filtros e o extrato ficam atrás da lupa'],

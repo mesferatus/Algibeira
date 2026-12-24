@@ -12,7 +12,7 @@ const env = import.meta.env as Record<string, string | undefined>
 export const VERSAO = Number(env.VITE_VERSAO ?? 0)
 const CHAVE = env.VITE_ATUALIZA_CHAVE ?? 'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEKkTBmNEtfUr0WRnmsIH/Rv1FpFPlIBTnDa2geUCdjrB0enDKmuVmAmgARTOXFSqUB0vNoN7UYKhB2gaVfDflYQ=='
 const FONTES = env.VITE_ATUALIZA_URL ? [env.VITE_ATUALIZA_URL] : ['https://raw.githubusercontent.com/mesferatus/Algibeira/publicado/']
-const PRONTA = 'algibeira:versao-pronta'
+const PRONTA = 'algibeira:versao-pronta', SEM_AUTO = 'algibeira:atualiza-manual', PROCUREI = 'algibeira:procurei'
 
 export interface Pacote { v: number; nativo: number; arquivos: { n: string; h: string }[] }
 const Versao = registerPlugin<{ usar(o: { v: string }): Promise<void>; pronto(): Promise<{ ruim?: string }> }>('Versao')
@@ -37,6 +37,13 @@ async function baixar(url: string, path: string, directory: 'DATA' | 'CACHE') {
   return (await Filesystem.readFile({ path, directory: d })).data as string
 }
 
+/** atualizar sozinho vem ligado; a escolha é deste aparelho */
+export const sozinha = () => { try { return localStorage.getItem(SEM_AUTO) !== '1' } catch { return true } }
+export const ligarAutomatica = (on: boolean) => { try { if (on) localStorage.removeItem(SEM_AUTO); else localStorage.setItem(SEM_AUTO, '1') } catch { /* sem acesso */ } }
+export const ultimaProcura = () => { try { return Number(localStorage.getItem(PROCUREI)) || undefined } catch { return undefined } }
+/** versão já baixada e conferida, esperando a troca */
+export const versaoPronta = () => { const v = Number(guarda()); return nativo && v > VERSAO ? v : undefined }
+
 /** a tela abriu: avisa o lado nativo que esta versão está boa */
 let ruim: string | undefined, pcPronta = false
 export const abriuBem = async () => { document.documentElement.dataset.versao = String(VERSAO); pc?.pronto(VERSAO); if (nativo) ruim = (await Versao.pronto()).ruim }
@@ -49,12 +56,16 @@ export async function aplicar(): Promise<boolean> {
   try { await Versao.usar({ v }); return true } catch (e) { logErro('usar versão nova', e); return false }
 }
 
-let ocupado = false
+type Achado = { r: 'pronta' | 'apk' | 'atual' | 'erro'; v?: number; url?: string }
+let emCurso: Promise<Achado> | undefined
 /** procura versão nova. 'pronta': baixada e conferida; 'apk': precisa instalar; 'atual': nada novo; 'erro': sem internet ou fonte fora do ar */
-export async function procurar(): Promise<{ r: 'pronta' | 'apk' | 'atual' | 'erro'; v?: number; url?: string }> {
-  if (pc) { const x = await pc.procurar(); pcPronta = x.r === 'pronta'; return x }
-  if (!nativo || ocupado) return { r: 'atual' }
-  ocupado = true
+export function procurar(): Promise<Achado> {
+  // quem toca no botão durante a busca automática espera a mesma resposta
+  return emCurso ??= buscar().then(x => { if (x.r !== 'erro') try { localStorage.setItem(PROCUREI, String(Date.now())) } catch { /* sem acesso */ } return x }).finally(() => { emCurso = undefined })
+}
+async function buscar(): Promise<Achado> {
+  if (pc) { try { const x = await pc.procurar(); pcPronta = x.r === 'pronta'; return x } catch (e) { logErro('buscar versão nova', e); return { r: 'erro' } } }
+  if (!nativo) return { r: 'atual' }
   try {
     const achados = await Promise.all(FONTES.map(async f => { try { const p = await lerAnuncio(new TextDecoder().decode(bytes(await baixar(`${f}versao.json?t=${Date.now()}`, `versao-${FONTES.indexOf(f)}.json`, 'CACHE')))); return p && { p, f } } catch { return null } }))
     const novo = achados.filter(a => a !== null).sort((a, b) => b.p.v - a.p.v)[0]
@@ -71,7 +82,7 @@ export async function procurar(): Promise<{ r: 'pronta' | 'apk' | 'atual' | 'err
       if (hex(await crypto.subtle.digest('SHA-256', bytes(await baixar(`${f}arquivos/${a.h}`, `${pasta}/${a.n}`, 'DATA')))) !== a.h) throw new Error(`arquivo ${a.n} veio diferente`)
     }))
     guarda(String(p.v)); return { r: 'pronta', v: p.v }
-  } catch (e) { logErro('buscar versão nova', e); return { r: 'erro' } } finally { ocupado = false }
+  } catch (e) { logErro('buscar versão nova', e); return { r: 'erro' } }
 }
 /** apaga versões baixadas que não estão em uso */
 async function limpar(fica: string) {
@@ -83,12 +94,12 @@ async function limpar(fica: string) {
 export function atualizarSozinho(aviso: (r: { r: 'pronta' | 'apk'; v?: number; url?: string }) => void) {
   if (!nativo && !pc) return () => { /* no navegador quem cuida é o service worker */ }
   let ultima = 0, avisada = 0, fora: number | undefined
-  const ver = async () => { if (Date.now() - ultima < 1_800_000) return; ultima = Date.now(); const x = await procurar(); if (x.r === 'erro') ultima = Date.now() - 1_500_000; if ((x.r === 'pronta' || x.r === 'apk') && x.v !== avisada) { avisada = x.v!; aviso({ ...x, r: x.r }) } }
+  const ver = async () => { if (!sozinha() || Date.now() - ultima < 1_800_000) return; ultima = Date.now(); const x = await procurar(); if (x.r === 'erro') ultima = Date.now() - 1_500_000; if ((x.r === 'pronta' || x.r === 'apk') && x.v !== avisada) { avisada = x.v!; aviso({ ...x, r: x.r }) } }
   const muda = () => {
     clearTimeout(fora)
     if (!document.hidden) void ver()
     // com janela aberta (algo pela metade) espera; a troca acontece na próxima abertura
-    else fora = window.setTimeout(() => { if (document.hidden && !document.querySelector('.overlay, .tour2, .leque-bg')) void aplicar() }, 15_000)
+    else fora = window.setTimeout(() => { if (sozinha() && document.hidden && !document.querySelector('.overlay, .tour2, .leque-bg')) void aplicar() }, 15_000)
   }
   const t = setTimeout(() => void ver(), 5000), i = setInterval(() => { if (!document.hidden) void ver() }, 300_000); document.addEventListener('visibilitychange', muda)
   return () => { clearTimeout(t); clearInterval(i); clearTimeout(fora); document.removeEventListener('visibilitychange', muda) }

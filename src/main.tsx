@@ -13,7 +13,7 @@ import { nativo } from './lib/nativo'
 import { pc } from './lib/pc'
 import { cofreAberto, ouvirCofre, trancado } from './lib/cofre'
 import { Cofre } from './components/Cofre'
-import { aplicar } from './lib/atualizar'
+import { aplicar, sozinha } from './lib/atualizar'
 
 capturarErros()
 const widget = pc && new URLSearchParams(location.search).get('widget'), WidgetPC = lazy(() => import('./components/WidgetPC')); if (widget) document.documentElement.classList.add('eh-widget')
@@ -25,7 +25,7 @@ function Tela({ fechado }: { fechado: boolean }) {
   return <>{preso ? <Cofre abrir={() => setPreso(false)} /> : <App />}<DialogoHost /></>
 }
 ouvirCofre(() => location.reload())
-void aplicar().then(async trocou => { if (!trocou) { const fechado = await trancado(); createRoot(document.getElementById('root')!).render(<StrictMode><ErrorBoundary><Tela fechado={fechado} /></ErrorBoundary></StrictMode>) } })
+void (sozinha() ? aplicar() : Promise.resolve(false)).then(async trocou => { if (!trocou) { const fechado = await trancado(); createRoot(document.getElementById('root')!).render(<StrictMode><ErrorBoundary><Tela fechado={fechado} /></ErrorBoundary></StrictMode>) } })
 
 // (no APK os arquivos já vêm dentro do app)
 // modo offline + atualização: quando a versão nova assume, o app avisa com um botão para recarregar

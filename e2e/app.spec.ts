@@ -421,3 +421,19 @@ test('cotação: código e quantidade trazem o valor do dia, e só o código sai
   await expect(page.locator('.hero')).toContainText(/400,00/)
   expect(idas).toEqual(['https://brapi.dev/api/v2/stocks/quote?symbols=PETR4'])
 })
+test('ajustes: a atualização fica à vista, responde ali mesmo e pode ser desligada', async ({ page, isMobile }) => {
+  // no navegador o app não se troca sozinho; aqui o lado de fora (Android ou Windows) é de mentira
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>; w.resposta = { r: 'atual' }
+    w.algibeiraPC = { procurar: async () => { w.buscas = Number(w.buscas ?? 0) + 1; return w.resposta }, aplicar: async () => { w.trocou = true; return true }, pronto() { /* nada */ }, ajustes: async () => ({ widgets: [], comWindows: false, bandeja: false }), abrir() { /* nada */ }, cor() { /* nada */ }, aoPedir: () => () => { /* nada */ } }
+  })
+  await entrar(page); await ir(page, 'Ajustes'); const c = page.getByRole('region', { name: /Atualização/ }), responde = (r: unknown) => page.evaluate(x => { (window as unknown as Record<string, unknown>).resposta = x }, r)
+  await expect(c).toBeInViewport({ ratio: 1 }); await expect(c.getByLabel(/Atualizar sozinho/)).toBeChecked()
+  await c.getByRole('button', { name: 'Procurar atualização' }).click(); await expect(c.getByRole('status')).toContainText('versão mais nova')
+  await responde({ r: 'erro' }); await c.getByRole('button', { name: 'Procurar atualização' }).click(); await expect(c.getByRole('status')).toContainText('Confira a internet')
+  await responde({ r: 'pronta', v: 99 }); await c.getByRole('button', { name: 'Procurar atualização' }).click(); await expect(c.getByRole('status')).toContainText('Versão 99 pronta')
+  await c.getByRole('button', { name: 'Atualizar agora' }).click(); expect(await page.evaluate(() => (window as unknown as Record<string, unknown>).trocou)).toBe(true)
+  await c.getByLabel(/Atualizar sozinho/).uncheck(); await page.reload(); await ir(page, 'Ajustes'); await expect(c.getByLabel(/Atualizar sozinho/)).not.toBeChecked()
+  await page.waitForTimeout(5500); expect(await page.evaluate(() => (window as unknown as Record<string, unknown>).buscas)).toBeUndefined()
+  if (isMobile) { const t = (await page.getByRole('heading', { level: 1 }).boundingBox())!, b = (await page.getByLabel('Buscar nos ajustes').boundingBox())!; expect(b.y - t.y - t.height).toBeGreaterThan(12); expect(b.width).toBeGreaterThan(page.viewportSize()!.width - 40) }
+})
