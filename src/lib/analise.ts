@@ -1,18 +1,21 @@
 /* Números para a tela Insights: período contra período, por mês, por dia da semana e previsão do mês. */
 import type { Data, Lancamento } from './types'
 import { daysBetween, parse, today } from './date'
-import { agenda, diaNoMes, entrouNoMes, gastoAte, mais, mesDe, raiz, somaMes, ultimoDia } from './contas'
+import { agenda, diaNoMes, entrouNoMes, gastoAte, liquidos, mais, mesDe, raiz, somaMes, ultimoDia } from './contas'
 
 const soma = <T>(xs: T[], f: (x: T) => number) => xs.reduce((s, x) => s + f(x), 0)
+const VAZIAS = /\b(ltda|me|sa|s a|eireli|com br|com|br|viage[mn]s?|trip|pag|pgto|pagto|pagamento|compra|cartao|debito|credito|pix|enviado|sao paulo|loja|filial)\b/g
+/** "UBER *TRIP 123", "Uber viagem" e "uber" viram o mesmo lugar */
+export function chaveLugar(nome: string) { const n = nome.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z ]+/g, ' '), k = n.replace(VAZIAS, ' ').replace(/\s+/g, ' ').trim(); return k.length > 1 ? k : nome.toLowerCase().trim() }
 export function periodo(d: Data, dias: number, ate = today()) {
-  const de = mais(ate, 1 - dias), ls = d.lancamentos.filter(l => l.data >= de && l.data <= ate), gastos = ls.filter(l => l.tipo === 'gasto'), entradas = ls.filter(l => l.tipo === 'entrada')
+  const de = mais(ate, 1 - dias), ls = liquidos(d).filter(l => l.data >= de && l.data <= ate), gastos = ls.filter(l => l.tipo === 'gasto'), entradas = ls.filter(l => l.tipo === 'entrada')
   const saiu = soma(gastos, l => l.valor), entrou = soma(entradas, l => l.valor)
   // dias de uso: quem começou há 5 dias não divide o gasto por 30
   const primeiro = d.lancamentos.reduce((m, l) => l.data < m ? l.data : m, ate), usados = Math.max(1, Math.min(dias, daysBetween(primeiro, ate) + 1))
   const cat = new Map<string, number>(), lugar = new Map<string, { nome: string; n: number; total: number }>(), semana = Array.from({ length: 7 }, () => 0)
   for (const l of gastos) {
     const k = raiz(d.categorias, l.categoriaId)?.id ?? ''; cat.set(k, (cat.get(k) ?? 0) + l.valor)
-    const nk = l.descricao.toLowerCase().trim(), v = lugar.get(nk) ?? { nome: l.descricao, n: 0, total: 0 }; v.n++; v.total += l.valor; lugar.set(nk, v)
+    const nk = chaveLugar(l.descricao), v = lugar.get(nk) ?? { nome: l.descricao, n: 0, total: 0 }; v.n++; v.total += l.valor; lugar.set(nk, v)
     semana[parse(l.data).getDay()] += l.valor
   }
   return {

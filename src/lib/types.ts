@@ -22,6 +22,8 @@ export interface Categoria extends Base {
   orcamento?: number
   /** limite diferente num mês específico: { "2026-12": 90000 } */
   limites?: Record<string, number>
+  /** a sobra ou o estouro passa para o mês seguinte, a partir deste mês */
+  acumula?: string
 }
 
 export interface Lancamento extends Base {
@@ -45,6 +47,10 @@ export interface Lancamento extends Base {
   obs?: string
   /** código do lançamento no banco (extrato importado), para não entrar duas vezes */
   fit?: string
+  /** etiquetas livres, sem o # */
+  tags?: string[]
+  /** esta entrada devolve (parte de) um gasto: abate da categoria dele e não conta como renda */
+  reembolsoDe?: string
   /** pagamento ou recebimento desta dívida */
   dividaId?: string
   criadoEm: string
@@ -77,6 +83,10 @@ export interface Compromisso extends Base {
   teste?: string
   /** última vez que a pessoa disse que ainda usa */
   usoEm?: string
+  /** quem da casa paga */
+  quem?: string
+  /** lembrete próprio desta conta */
+  lembrar?: { antes: number; hora?: string }
   /** código do boleto, chave Pix ou link, para copiar na hora de pagar */
   chave?: string
   /** é a fatura deste cartão: pagar vira transferência, sem contar o gasto duas vezes */
@@ -127,6 +137,10 @@ export interface Habito extends Base {
 /** Cuidado da casa que se repete a cada tantos dias (trocar filtro, limpar geladeira…). */
 export interface Cuidado extends Base { nome: string; icone: string; cada: number; /** primeira vez, enquanto nunca foi feito */ inicio: string; feitos: string[]; /** quanto custou em cada dia, em centavos */ custos?: Record<string, number>; obs?: string }
 
+export interface Favorito { id: string; descricao: string; valor: number; categoriaId?: string; contaId?: string }
+/** o que foi apagado de uma vez só, para trazer de volta em até 30 dias */
+export interface Apagado { at: string; itens: { c: Colecao; x: { id: string } }[] }
+
 export interface Settings {
   theme: string; userName: string; weekStart: 0 | 1
   onboarded?: boolean; exemplosVistos?: boolean
@@ -143,6 +157,19 @@ export interface Settings {
   /** tamanho da letra: 1 = normal */
   letra?: number
   contaPadrao?: string
+  /** gastos de um toque */
+  favoritos?: Favorito[]
+  /** arredonda cada gasto e guarda a diferença num envelope */
+  troco?: { envelopeId: string; para: number }
+  /** última cotação digitada, por moeda */
+  cambio?: Record<string, number>
+  /** chave Pix da pessoa, para cobrar quem rachou um gasto */
+  minhaChave?: string
+  /** resumos da semana e do mês nos lembretes (ligado, a não ser que seja false) */
+  resumos?: boolean
+  ultimoBackup?: string; /** sincronização ou cópia na pasta ligada neste aparelho */ nuvemLigada?: boolean
+  /** telas da barra de baixo do celular */
+  abas?: string[]
   /** envelope da reserva e categorias que são necessidade (regra 50/30/20) */
   reservaId?: string; precisos?: string[]
   /** gastos repetidos que a pessoa disse que não são assinatura */
@@ -168,6 +195,8 @@ export interface Data {
   envelopes: Envelope[]; movs: MovEnvelope[]; divisoes: Divisao[]
   itens: ItemCompra[]; compras: Compra[]; investimentos: Investimento[]
   habitos: Habito[]; cuidados: Cuidado[]; dividas: Divida[]
+  /** só deste aparelho */
+  lixeira?: Apagado[]
   settings: Settings
   /** ids apagados (para juntar aparelhos no futuro sem ressuscitar nada) */
   apagados: { id: string; at: string }[]

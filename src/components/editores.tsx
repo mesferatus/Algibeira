@@ -1,12 +1,12 @@
 /* Todas as janelas de criar e editar. Qualquer tela abre com: const { abrir } = useEditores(); abrir({ k: 'lancar' }) */
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
-import type { Categoria, Compromisso, Conta, Cuidado, Data, Divida, Envelope, Habito, Investimento, ItemCompra, Lancamento, Lista, MovEnvelope, Repete, TipoConta, TipoInvest } from '../lib/types'
+import type { Categoria, Compromisso, Conta, Cuidado, Data, Divida, Envelope, Favorito, Habito, Investimento, ItemCompra, Lancamento, Lista, MovEnvelope, Repete, TipoConta, TipoInvest } from '../lib/types'
 import { contaPadrao, useStore, useBrl } from '../lib/store'
 import { remover } from '../lib/remover'
 import { quitar } from '../lib/quitar'
 import { irmas, parcelar, seguintes } from '../lib/parcelas'
 import { uid } from '../lib/padrao'
-import { REPETE, agenda, cicloDe, comAporte, comPonto, comprasDaFatura, divisaoDe, envelopesVivos, falta, mais, mesmoVenc, noEnvelope, pagamentosDe, pontoEm, rendeuNoMes, saldoConta, temFatura, usadoNoCartao, vencimentos, type Vencimento } from '../lib/contas'
+import { REPETE, agenda, cicloDe, comAporte, comPonto, comprasDaFatura, divisaoDe, envelopesVivos, falta, mais, mais as somaDias, mesDe, mesmoVenc, noEnvelope, orcamento, pagamentosDe, pontoEm, raiz, rendeuNoMes, saldoConta, temFatura, usadoNoCartao, vencimentos, type Vencimento } from '../lib/contas'
 import { SECOES, lerItem, norm, precosDe, secaoPara, secoesDe, separarLista, totalLista, ultimaCompra } from '../lib/mercado'
 import { MONTHS, fmt, today } from '../lib/date'
 import { play } from '../lib/sound'
@@ -16,6 +16,7 @@ import { Area } from './charts'
 import { Barra, LinhaLanc } from './linhas'
 import { DiaPagamento } from './DiaPagamento'
 import { EdCuidado, EdHabito } from './EdRotina'
+import { Lixeira, OutraMoeda, Rachar, SepararGasto } from './GastoExtras'
 import { Importar } from './Importar'
 import { devido } from '../lib/planejar'
 import { gibiDo } from './Gibi'
@@ -31,6 +32,9 @@ export type Janela =
   | { k: 'envelope'; e?: Envelope }
   | { k: 'mover'; e: Envelope; tira?: boolean }
   | { k: 'importar'; texto?: string }
+  | { k: 'separar'; l: Lancamento }
+  | { k: 'rachar'; l: Lancamento }
+  | { k: 'lixeira' }
   | { k: 'diaPagamento' }
   | { k: 'habito'; h?: Habito; nome?: string }
   | { k: 'cuidado'; c?: Cuidado; nome?: string }
@@ -65,6 +69,9 @@ export function EditoresProvider({ children }: { children: ReactNode }) {
     {j?.k === 'envelope' && <EdEnvelope key={n} {...p} e={j.e} />}
     {j?.k === 'mover' && <Mover key={n} {...p} e={j.e} tira={j.tira} />}
     {j?.k === 'importar' && <Importar key={n} {...p} texto={j.texto} />}
+    {j?.k === 'separar' && <SepararGasto key={n} {...p} l={j.l} />}
+    {j?.k === 'rachar' && <Rachar key={n} {...p} l={j.l} />}
+    {j?.k === 'lixeira' && <Lixeira key={n} {...p} />}
     {j?.k === 'diaPagamento' && <DiaPagamento key={n} {...p} />}
     {j?.k === 'habito' && <EdHabito key={n} {...p} h={j.h} nome={j.nome} />}
     {j?.k === 'cuidado' && <EdCuidado key={n} {...p} c={j.c} nome={j.nome} />}
@@ -83,6 +90,8 @@ export function EditoresProvider({ children }: { children: ReactNode }) {
     {j?.k === 'categoria' && <EdCategoria key={n} {...p} c={j.c} tipo={j.tipo} mes={j.mes} />}
   </Ctx.Provider>
 }
+/** "viagem, #presente" → etiquetas sem o # e sem repetir */
+const lerTags = (s: string) => { const t = [...new Set(s.split(/[,#]/).map(x => x.trim().toLowerCase()).filter(Boolean))]; return t.length ? t : undefined }
 type P = { aberto: boolean; fechar: () => void }
 const Pe = ({ apagar, ok = 'Salvar', pode = true, onOk }: { apagar?: () => void; ok?: string; pode?: boolean; onOk: () => void }) => <>
   {apagar && <Btn variant="ghost" style={{ color: 'var(--bad)', marginRight: 'auto' }} onClick={apagar}>Apagar</Btn>}
@@ -90,11 +99,12 @@ const Pe = ({ apagar, ok = 'Salvar', pode = true, onOk }: { apagar?: () => void;
 
 /** Lançar em 2 toques: valor → categoria, e já salvou. Os detalhes são opcionais. */
 function Lancar({ aberto, fechar, j }: P & { j: Extract<Janela, { k: 'lancar' }> }) {
-  const { data, mudar, toast } = useStore(), { abrir } = useEditores(), brl = useBrl(), l = j.lanc, base = { ...j.pre, ...l }
+  const { data, mudar, toast, setSettings } = useStore(), { abrir } = useEditores(), brl = useBrl(), l = j.lanc, base = { ...j.pre, ...l }
   const [tipo, setTipo] = useState<Lancamento['tipo']>(base.tipo ?? j.tipo ?? 'gasto')
   const [valor, setValor] = useState(base.valor ?? 0), [desc, setDesc] = useState(base.descricao ?? ''), [dia, setDia] = useState(base.data ?? today())
   const [conta, setConta] = useState(base.contaId ?? contaPadrao(data)), [para, setPara] = useState(base.paraContaId ?? '')
   const [cat, setCat] = useState<string | undefined>(base.categoriaId), [obs, setObs] = useState(base.obs ?? ''), [env, setEnv] = useState(() => l ? data.movs.find(m => m.lancId === l.id && m.valor < 0)?.envelopeId ?? '' : ''), [vezes, setVezes] = useState(j.vezes ?? 1), [todas, setTodas] = useState(true)
+  const [tags, setTags] = useState((base.tags ?? []).join(', ')), [volta, setVolta] = useState(base.reembolsoDe ?? ''), [fav, setFav] = useState(false), [moeda, setMoeda] = useState(false)
   const [mais, setMais] = useState(!!l || !!j.item || !!j.detalhes)
   const rapido = !mais && tipo !== 'transferencia', vivas = data.contas.filter(c => !c.arquivada), noCartao = vivas.some(c => c.id === conta && c.tipo === 'cartao')
   // as que você mais usa vêm primeiro
@@ -106,21 +116,29 @@ function Lancar({ aberto, fechar, j }: P & { j: Extract<Janela, { k: 'lancar' }>
   const n = tipo === 'gasto' && noCartao && !l ? vezes : 1, junto = l?.parcela && l.parcela.i < l.parcela.n && todas ? seguintes(data, l).map(x => x.id) : []
   // sai do que já estava guardado, sem mexer no dinheiro livre
   const doEnvelope = (d: Data, x: Lancamento): MovEnvelope[] => { const usa = env && x.tipo === 'gasto' ? Math.min(x.valor, Math.max(0, noEnvelope({ ...d, movs: d.movs.filter(m => m.lancId !== x.id) }, env))) : 0; return usa ? [{ id: uid(), envelopeId: env, valor: -usa, data: x.data, lancId: x.id }] : [] }
+  // troco: o que falta para o próximo valor redondo vai para um envelope
+  const troco = (x: Lancamento): MovEnvelope[] => { const t = data.settings.troco, dif = t && x.tipo === 'gasto' && !preso && !x.parcela && data.envelopes.some(e => e.id === t.envelopeId) ? (t.para - x.valor % t.para) % t.para : 0; return dif ? [{ id: uid(), envelopeId: t!.envelopeId, valor: dif, data: x.data, lancId: x.id, obs: 'Troco arredondado' }] : [] }
+  /** a categoria cruzou 80% ou o limite com este gasto? */
+  const avisoLimite = (antes: Data, depois: Data, id?: string) => { const v = (d: Data) => { const o = orcamento(d, mesDe(dia)), r = raiz(d.categorias, id)?.id; return [...o.subs, ...o.itens].filter(i => i.cat.id === id || i.cat.id === r) }, a = v(antes), x = v(depois).find(i => i.nivel !== 'ok' && a.find(y => y.cat.id === i.cat.id)?.nivel !== i.nivel); if (x) toast(x.nivel === 'passou' ? `${x.cat.icone} ${x.cat.nome} passou ${brl(-x.resta)} do limite` : `${x.cat.icone} ${x.cat.nome} já usou ${Math.round(x.pct)}% do limite`) }
+  const usarFav = (x: Favorito) => { const c = data.contas.some(y => y.id === x.contaId && !y.arquivada) ? x.contaId! : conta, novo: Lancamento = { id: uid(), criadoEm: new Date().toISOString(), tipo: 'gasto', valor: x.valor, data: dia, descricao: x.descricao, categoriaId: x.categoriaId, contaId: c }; const n = mudar(d => ({ ...d, lancamentos: [...d.lancamentos, novo], movs: [...d.movs, ...troco(novo)] }), `${x.descricao}, ${brl(x.valor)} ✓`); avisoLimite(data, n, x.categoriaId); gibiDo('gastar'); play('coin'); fechar() }
   const gravar = async (categoriaId = cat) => {
     if (!pode) { toast(valor ? 'Escolha para qual conta vai' : 'Digite o valor primeiro'); return }
     const nome = data.categorias.find(c => c.id === categoriaId)?.nome
     const novo: Lancamento = { id: uid(), criadoEm: new Date().toISOString(), ...l, tipo, valor, data: dia, contaId: conta, descricao: desc.trim() || nome || (tipo === 'entrada' ? 'Entrada' : tipo === 'gasto' ? 'Gasto' : 'Transferência'),
-      categoriaId: tipo === 'transferencia' ? undefined : categoriaId, paraContaId: tipo === 'transferencia' ? para : undefined, obs: obs.trim() || undefined }
-    if (l) mudar(d => ({ ...d, lancamentos: d.lancamentos.map(x => x.id === l.id ? novo : junto.includes(x.id) ? { ...x, descricao: novo.descricao, categoriaId: novo.categoriaId, contaId: novo.contaId, obs: novo.obs } : x), movs: preso ? d.movs : [...d.movs.filter(m => m.lancId !== l.id), ...doEnvelope(d, novo)] }), 'Salvo ✓')
+      categoriaId: tipo === 'transferencia' ? undefined : categoriaId, paraContaId: tipo === 'transferencia' ? para : undefined, obs: obs.trim() || undefined, tags: lerTags(tags), reembolsoDe: tipo === 'entrada' && volta || undefined }
+    if (fav) setSettings({ favoritos: [...(data.settings.favoritos ?? []).filter(x => x.descricao !== novo.descricao), { id: uid(), descricao: novo.descricao, valor, categoriaId, contaId: conta }].slice(-12) })
+    if (l) mudar(d => ({ ...d, lancamentos: d.lancamentos.map(x => x.id === l.id ? novo : junto.includes(x.id) ? { ...x, descricao: novo.descricao, categoriaId: novo.categoriaId, contaId: novo.contaId, obs: novo.obs } : x), movs: preso ? d.movs : [...d.movs.filter(m => m.lancId !== l.id), ...doEnvelope(d, novo), ...(d.movs.some(m => m.lancId === l.id && m.valor > 0) ? troco(novo) : [])] }), 'Salvo ✓')
     else {
       const igual = data.lancamentos.find(x => x.tipo === tipo && x.valor === valor && x.data === dia && x.categoriaId === novo.categoriaId && x.descricao === novo.descricao && !x.compromissoId)
       if (igual && !await confirmar(`Você já anotou ${brl(valor)} em "${igual.descricao}" neste dia. Anotar de novo?`, { ok: 'Anotar de novo' })) return
-      mudar(d => ({ ...d, lancamentos: [...d.lancamentos, ...parcelar(novo, n)], movs: [...d.movs, ...doEnvelope(d, novo)], ...(j.item ? { itens: d.itens.filter(x => x.id !== j.item!.id), compras: [...d.compras, { id: uid(), nome: j.item.nome, data: dia, preco: Math.round(valor / (j.item.qtd ?? 1)), lista: j.item.lista, un: j.item.un }] } : {}) }), n > 1 ? `Anotado em ${n} vezes ✓` : tipo === 'gasto' ? 'Gasto anotado ✓' : tipo === 'entrada' ? 'Entrada anotada ✓' : 'Transferência anotada ✓')
+      const depois = mudar(d => ({ ...d, lancamentos: [...d.lancamentos, ...parcelar(novo, n)], movs: [...d.movs, ...doEnvelope(d, novo), ...(n > 1 ? [] : troco(novo))], ...(j.item ? { itens: d.itens.filter(x => x.id !== j.item!.id), compras: [...d.compras, { id: uid(), nome: j.item.nome, data: dia, preco: Math.round(valor / (j.item.qtd ?? 1)), lista: j.item.lista, un: j.item.un }] } : {}) }), n > 1 ? `Anotado em ${n} vezes ✓` : tipo === 'gasto' ? 'Gasto anotado ✓' : tipo === 'entrada' ? 'Entrada anotada ✓' : 'Transferência anotada ✓')
+      if (tipo === 'gasto') avisoLimite(data, depois, categoriaId)
     }
     if (!l && tipo !== 'transferencia') gibiDo(tipo === 'gasto' ? 'gastar' : 'guardar')
     fechar()
   }
   const tirar = () => { const ids = new Set([l!.id, ...junto]); mudar(d => [...ids].reduce((x, id) => remover(x, 'lancamentos', id), d), ids.size > 1 ? `${ids.size} parcelas de "${l!.descricao}" apagadas` : `"${l!.descricao}" apagado`); fechar() }
+  const devolviveis = tipo === 'entrada' ? data.lancamentos.filter(x => x.tipo === 'gasto' && (x.id === volta || x.data >= somaDias(dia, -120))).sort((a, b) => b.data.localeCompare(a.data)).slice(0, 80) : [], conhecidas = [...new Set([...data.lancamentos].reverse().flatMap(x => x.tags ?? []))]
   // pagamento de conta, compra da carteira: tipo e destino ficam presos, senão a conta perde o par
   const preso = !!(l?.compromissoId || l?.investimentoId)
   const Vezes = tipo === 'gasto' && noCartao && !l && <Campo rotulo="Em quantas vezes?" dica={vezes > 1 && valor ? `${vezes} de ${brl(Math.floor(valor / vezes))}, uma por mês. Digite acima o total da compra.` : undefined}>{id => <select id={id} className="select" value={vezes} onChange={e => setVezes(Number(e.target.value))}><option value={1}>À vista</option>{Array.from({ length: 23 }, (_, i) => <option key={i} value={i + 2}>{i + 2}x</option>)}</select>}</Campo>
@@ -129,6 +147,7 @@ function Lancar({ aberto, fechar, j }: P & { j: Extract<Janela, { k: 'lancar' }>
     {!preso && !j.item && <Seg value={tipo} onChange={v => { setTipo(v); setCat(undefined) }} options={[{ v: 'gasto', l: 'Gasto' }, { v: 'entrada', l: 'Entrada' }, { v: 'transferencia', l: 'Transferência' }]} />}
     {l?.investimentoId ? <p className="muted">Movimento da carteira. Para mudar o valor, apague este e lance de novo: o investimento se ajusta junto.</p>
       : <CampoValor grande autoFocus valor={valor} onChange={setValor} rotulo="Valor" />}
+    {rapido && tipo === 'gasto' && !valor && !!data.settings.favoritos?.length && <div className="contas-rap" role="group" aria-label="Favoritos">{data.settings.favoritos.map(x => <button key={x.id} type="button" className="chip" onClick={() => usarFav(x)}>{data.categorias.find(c => c.id === x.categoriaId)?.icone ?? '⭐'} {x.descricao} {brl(x.valor)}</button>)}</div>}
     {rapido && vivas.length > 1 && <div className="contas-rap" role="group" aria-label={tipo === 'entrada' ? 'Entrou em' : 'Saiu de'}>{vivas.map(c => <button type="button" key={c.id} className={`chip ${c.id === conta ? 'on' : ''}`} aria-pressed={c.id === conta} onClick={() => setConta(c.id)}>{c.icone} {c.nome}</button>)}</div>}
     {rapido && Vezes}
     {tipo !== 'transferencia' && <div><div className="qa-sec">{rapido ? 'Toque na categoria para salvar' : 'Categoria'}</div>
@@ -142,9 +161,14 @@ function Lancar({ aberto, fechar, j }: P & { j: Extract<Janela, { k: 'lancar' }>
       {Vezes}
       {tipo === 'transferencia' && <Campo rotulo="Para" dica="Pagar a fatura do cartão também é transferência: da conta para o cartão.">{id => <EscolheConta id={id} d={data} valor={para} onChange={setPara} vazio="Escolha…" filtro={c => c.id !== conta} />}</Campo>}
       {tipo === 'gasto' && !preso && envelopesVivos(data).length > 0 && <Campo rotulo="Usar dinheiro de um envelope">{id => <select id={id} className="select" value={env} onChange={e => setEnv(e.target.value)}><option value="">Não, sai do dinheiro livre</option>{data.envelopes.filter(e => !e.arquivado || e.id === env).map(e => <option key={e.id} value={e.id}>{e.icone} {e.nome} · {brl(Math.max(0, noEnvelope(data, e.id)))}</option>)}</select>}</Campo>}
+      {tipo === 'entrada' && !preso && <Campo rotulo="É reembolso de um gasto?" dica="Abate da categoria do gasto e não conta como renda.">{id => <select id={id} className="select" value={volta} onChange={e => setVolta(e.target.value)}><option value="">Não</option>{devolviveis.map(x => <option key={x.id} value={x.id}>{x.descricao} · {brl(x.valor)} · {fmt(x.data)}</option>)}</select>}</Campo>}
+      {tipo !== 'transferencia' && <Campo rotulo="Etiquetas">{id => <><input id={id} className="input" value={tags} onChange={e => setTags(e.target.value)} placeholder="ex.: viagem, presente" />{conhecidas.length > 0 && <span className="row wrap" style={{ marginTop: 6 }}>{conhecidas.filter(t => !lerTags(tags)?.includes(t)).slice(0, 6).map(t => <button key={t} type="button" className="chip" onClick={() => setTags([...(lerTags(tags) ?? []), t].join(', '))}>#{t}</button>)}</span>}</>}</Campo>}
       <Campo rotulo="Observação">{id => <input id={id} className="input" value={obs} onChange={e => setObs(e.target.value)} placeholder="Opcional" />}</Campo>
       {l?.parcela && <p className="muted" style={{ margin: 0 }}>Parcela {l.parcela.i} de {l.parcela.n}, compra de {brl(irmas(data, l).reduce((s, x) => s + x.valor, 0))}.</p>}
       {l?.parcela && l.parcela.i < l.parcela.n && <label className="marca"><input type="checkbox" checked={todas} onChange={e => setTodas(e.target.checked)} /> Mudar ou apagar também as próximas parcelas</label>}
+      {!l && tipo === 'gasto' && (moeda ? <OutraMoeda usar={(v, t) => { setValor(v); setObs(o => [o, t].filter(Boolean).join(' · ')); setMoeda(false) }} /> : <button type="button" className="btn ghost sm" onClick={() => setMoeda(true)}>💱 Foi em outra moeda</button>)}
+      {tipo === 'gasto' && !preso && <label className="marca"><input type="checkbox" checked={fav} onChange={e => setFav(e.target.checked)} /> Guardar como favorito, para anotar com um toque</label>}
+      {l && tipo === 'gasto' && !preso && <div className="row wrap"><button type="button" className="chip" onClick={() => abrir({ k: 'separar', l })}>✂️ Separar em categorias</button><button type="button" className="chip" onClick={() => abrir({ k: 'rachar', l })}>🤝 Rachar</button><button type="button" className="chip" onClick={() => abrir({ k: 'lancar', pre: { tipo: 'entrada', valor: l.valor, descricao: `Reembolso: ${l.descricao}`, categoriaId: data.categorias.find(c => c.id === 'reembolso')?.id, contaId: conta, reembolsoDe: l.id }, detalhes: true })}>↩️ Recebi reembolso</button></div>}
       {l && !preso && <button type="button" className="btn ghost sm" onClick={() => abrir({ k: 'lancar', pre: { tipo, valor, descricao: desc, contaId: conta, paraContaId: para || undefined, categoriaId: cat, obs }, detalhes: true })}>⧉ Repetir hoje</button>}
     </>}
   </Modal>
@@ -185,6 +209,9 @@ function EdCompromisso({ aberto, fechar, j }: P & { j: Extract<Janela, { k: 'com
     {pagar && f.repete !== 'unica' && <label className="marca"><input type="checkbox" checked={!!f.assinatura} onChange={e => m({ assinatura: e.target.checked })} /> É uma assinatura (entra na soma por mês e por ano)</label>}
     {pagar && f.assinatura && <Campo rotulo="Teste grátis até (opcional)" dica="Aviso você 2 dias antes, para dar tempo de cancelar.">{id => <input id={id} type="date" className="input" value={f.teste ?? ''} onChange={e => m({ teste: e.target.value || undefined })} />}</Campo>}
     {pagar && <Campo rotulo="Pix, código do boleto ou link (opcional)">{id => <input id={id} className="input" value={f.chave ?? ''} onChange={e => m({ chave: e.target.value.trim() || undefined })} placeholder="Fica pronto para copiar na hora de pagar" />}</Campo>}
+    <div className="duas"><Campo rotulo="Lembrar">{id => <select id={id} className="select" value={f.lembrar ? f.lembrar.antes : ''} onChange={e => m({ lembrar: e.target.value === '' ? undefined : { ...f.lembrar, antes: Number(e.target.value) } })}><option value="">Como nas outras contas</option><option value={0}>Só no dia</option>{[1, 2, 3, 5, 7, 15].map(n => <option key={n} value={n}>{n === 1 ? '1 dia antes' : `${n} dias antes`}</option>)}</select>}</Campo>
+      {f.lembrar ? <Campo rotulo="Às">{id => <input id={id} type="time" className="input" value={f.lembrar!.hora ?? data.settings.avisos?.hora ?? '09:00'} onChange={e => m({ lembrar: { ...f.lembrar!, hora: e.target.value || undefined } })} />}</Campo> : pagar && <Campo rotulo="Quem paga (opcional)">{id => <input id={id} className="input" list="quem-paga" value={f.quem ?? ''} onChange={e => m({ quem: e.target.value || undefined })} placeholder="ex.: eu" />}</Campo>}</div>
+    {f.lembrar && pagar && <Campo rotulo="Quem paga (opcional)">{id => <input id={id} className="input" list="quem-paga" value={f.quem ?? ''} onChange={e => m({ quem: e.target.value || undefined })} placeholder="ex.: eu" />}</Campo>}<datalist id="quem-paga">{[...new Set(data.compromissos.map(x => x.quem).filter(Boolean))].map(q => <option key={q} value={q} />)}</datalist>
     {c && f.repete !== 'unica' && <label className="marca"><input type="checkbox" checked={!!f.pausado} onChange={e => m({ pausado: e.target.checked || undefined })} /> Pausada por enquanto (não aparece nem é descontada)</label>}
     <details className="mais-op" open={!!(f.cartaoId || f.envelopeId || f.fim || f.ajuste)}><summary>Mais opções</summary>
       {!f.diaUtil && <Campo rotulo="Se cair em fim de semana ou feriado">{id => <select id={id} className="select" value={f.ajuste ?? ''} onChange={e => m({ ajuste: (e.target.value || undefined) as Compromisso['ajuste'] })}><option value="">Fica no mesmo dia</option><option value="depois">Vai para o próximo dia útil</option><option value="antes">Vem para o dia útil anterior</option></select>}</Campo>}
@@ -253,12 +280,12 @@ function Lote({ aberto, fechar, vs }: P & { vs: Vencimento[] }) {
 }
 
 function EdEnvelope({ aberto, fechar, e }: P & { e?: Envelope }) {
-  const { data, mudar, apagar, toast } = useStore()
+  const { data, mudar, apagar, toast, setSettings } = useStore(), [troco, setTroco] = useState(e && data.settings.troco?.envelopeId === e.id ? data.settings.troco.para : 0)
   const [f, setF] = useState<Partial<Envelope>>({ nome: '', icone: '🎯', cor: CORES[data.envelopes.length % CORES.length], ...e }), [ja, setJa] = useState(0)
   const m = (x: Partial<Envelope>) => setF(v => ({ ...v, ...x }))
   const ok = () => {
     const id = e?.id ?? uid(), n = { ...f, id, nome: f.nome!.trim(), meta: f.meta || undefined, prazo: f.prazo || undefined } as Envelope
-    mudar(d => ({ ...d, envelopes: e ? d.envelopes.map(x => x.id === id ? n : x) : [...d.envelopes, n], movs: ja ? [...d.movs, { id: uid(), envelopeId: id, valor: ja, data: today() }] : d.movs })); toast('Envelope salvo ✓'); fechar()
+    mudar(d => ({ ...d, envelopes: e ? d.envelopes.map(x => x.id === id ? n : x) : [...d.envelopes, n], movs: ja ? [...d.movs, { id: uid(), envelopeId: id, valor: ja, data: today() }] : d.movs })); if (troco || data.settings.troco?.envelopeId === id) setSettings({ troco: troco ? { envelopeId: id, para: troco } : undefined }); toast('Envelope salvo ✓'); fechar()
   }
   return <Modal open={aberto} onClose={fechar} title={e ? 'Editar envelope' : 'Novo envelope'} footer={<Pe pode={!!f.nome?.trim()} onOk={ok} apagar={e && (async () => { if (await confirmar(`Apagar o envelope "${e.nome}"? O dinheiro continua nas suas contas e volta a ser livre.`, { ok: 'Apagar', perigo: true })) { apagar('envelopes', e.id, 'Envelope apagado'); fechar() } })} />}>
     <div className="nome-ico"><Campo rotulo="Ícone">{id => <input id={id} className="input" value={f.icone} onChange={x => m({ icone: x.target.value })} maxLength={8} />}</Campo>
@@ -267,6 +294,8 @@ function EdEnvelope({ aberto, fechar, e }: P & { e?: Envelope }) {
     <div className="duas"><Campo rotulo="Meta (opcional)">{id => <CampoValor id={id} valor={f.meta ?? 0} onChange={meta => m({ meta })} />}</Campo>
       <Campo rotulo="Até quando (opcional)">{id => <input id={id} type="date" className="input" value={f.prazo ?? ''} onChange={x => m({ prazo: x.target.value })} />}</Campo></div>
     {e && <label className="marca"><input type="checkbox" checked={!!f.arquivado} onChange={x => m({ arquivado: x.target.checked || undefined })} /> Arquivar (some da tela; se tiver dinheiro, ele continua separado)</label>}
+    <label className="marca"><input type="checkbox" checked={!!troco} onChange={x => setTroco(x.target.checked ? 100 : 0)} /> Guardar o troco dos gastos aqui</label>
+    {troco > 0 && <Campo rotulo="Arredondar cada gasto" dica="Um gasto de R$ 7,40 guarda R$ 0,60 no primeiro caso.">{id => <select id={id} className="select" value={troco} onChange={x => setTroco(Number(x.target.value))}><option value={100}>Para o próximo real</option><option value={500}>Para múltiplos de R$ 5</option><option value={1000}>Para múltiplos de R$ 10</option></select>}</Campo>}
     {!e && <Campo rotulo="Já tem quanto guardado?" dica="Esse dinheiro continua na sua conta, só deixa de aparecer como livre.">{id => <CampoValor id={id} valor={ja} onChange={setJa} />}</Campo>}
   </Modal>
 }
@@ -491,12 +520,13 @@ function EdCategoria({ aberto, fechar, c, tipo, mes = today().slice(0, 7) }: P &
   const [f, setF] = useState<Partial<Categoria>>({ nome: '', icone: '🏷️', cor: CORES[data.categorias.length % CORES.length], tipo: tipo ?? 'gasto', ...c }), m = (x: Partial<Categoria>) => setF(v => ({ ...v, ...x }))
   const temFilhas = !!c && data.categorias.some(x => x.pai === c.id), usos = c ? data.lancamentos.filter(l => l.categoriaId === c.id).length : 0
   const tirar = async () => { if (!usos || await confirmar(`${usos} ${usos === 1 ? 'lançamento usa' : 'lançamentos usam'} "${c!.nome}". Eles ficam, só que sem categoria.`, { ok: 'Apagar', perigo: true })) { apagar('categorias', c!.id, 'Categoria apagada'); fechar() } }
-  return <Modal open={aberto} onClose={fechar} title={c ? 'Editar categoria' : 'Nova categoria'} footer={<Pe pode={!!f.nome?.trim()} onOk={() => { salvar('categorias', { ...f, nome: f.nome!.trim(), orcamento: f.pai ? undefined : f.orcamento || undefined, pai: f.pai || undefined }); toast('Categoria salva ✓'); fechar() }} apagar={c && (() => void tirar())} />}>
+  return <Modal open={aberto} onClose={fechar} title={c ? 'Editar categoria' : 'Nova categoria'} footer={<Pe pode={!!f.nome?.trim()} onOk={() => { salvar('categorias', { ...f, nome: f.nome!.trim(), orcamento: f.orcamento || undefined, pai: f.pai || undefined }); toast('Categoria salva ✓'); fechar() }} apagar={c && (() => void tirar())} />}>
     <div className="nome-ico"><Campo rotulo="Ícone">{id => <input id={id} className="input" value={f.icone} onChange={e => m({ icone: e.target.value })} maxLength={8} />}</Campo>
       <Campo rotulo="Nome">{id => <input id={id} className="input" autoFocus={!c} value={f.nome} onChange={e => m({ nome: e.target.value })} />}</Campo></div>
     <EscolheCor valor={f.cor!} onChange={cor => m({ cor })} />
     {!temFilhas && <Campo rotulo="Fica dentro de">{id => <select id={id} className="select" value={f.pai ?? ''} onChange={e => m({ pai: e.target.value })}><option value="">Nenhuma (é principal)</option>{data.categorias.filter(x => x.tipo === f.tipo && !x.pai && x.id !== c?.id).map(x => <option key={x.id} value={x.id}>{x.icone} {x.nome}</option>)}</select>}</Campo>}
-    {f.tipo === 'gasto' && !f.pai && <Campo rotulo="Limite por mês (opcional)" dica="Aviso em 80% e quando passar.">{id => <CampoValor id={id} valor={f.orcamento ?? 0} onChange={orcamento => m({ orcamento })} />}</Campo>}
-    {f.tipo === 'gasto' && !f.pai && c && <Campo rotulo={`Limite só de ${MONTHS[Number(mes.slice(5)) - 1].toLowerCase()} (opcional)`} dica="Para um mês fora do comum, como dezembro.">{id => <CampoValor id={id} valor={f.limites?.[mes] ?? 0} onChange={v => { const l = Object.fromEntries([...Object.entries(f.limites ?? {}).filter(([k]) => k !== mes), ...(v ? [[mes, v] as const] : [])]); m({ limites: Object.keys(l).length ? l : undefined }) }} />}</Campo>}
+    {f.tipo === 'gasto' && <Campo rotulo="Limite por mês (opcional)" dica="Aviso em 80% e quando passar.">{id => <CampoValor id={id} valor={f.orcamento ?? 0} onChange={orcamento => m({ orcamento })} />}</Campo>}
+    {f.tipo === 'gasto' && !!f.orcamento && <label className="marca"><input type="checkbox" checked={!!f.acumula} onChange={e => m({ acumula: e.target.checked ? mesDe(today()) : undefined })} /> Passar para o mês seguinte o que sobrar ou estourar</label>}
+    {f.tipo === 'gasto' && c && <Campo rotulo={`Limite só de ${MONTHS[Number(mes.slice(5)) - 1].toLowerCase()} (opcional)`} dica="Para um mês fora do comum, como dezembro.">{id => <CampoValor id={id} valor={f.limites?.[mes] ?? 0} onChange={v => { const l = Object.fromEntries([...Object.entries(f.limites ?? {}).filter(([k]) => k !== mes), ...(v ? [[mes, v] as const] : [])]); m({ limites: Object.keys(l).length ? l : undefined }) }} />}</Campo>}
   </Modal>
 }

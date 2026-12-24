@@ -6,7 +6,7 @@ import { Campo, CampoValor } from '../components/campos'
 import { Barra } from '../components/linhas'
 import { LinhaSaldo } from '../components/charts'
 import { envelopesVivos, mais, mesDe, somaMes } from '../lib/contas'
-import { aportePara, devido, doAno, ehPreciso, empata, fechamento, futuro, gastoDoDia, impostoRF, linhaDoSaldo, liquido, mediaMensal, pagoDa, parcelaPrice, pior, quitarDividas, regra, reserva, saude, taxaMes } from '../lib/planejar'
+import { aportePara, devido, doAno, ehPreciso, empata, fechamento, futuro, gastoDoDia, impostoRF, linhaDoSaldo, liquido, mediaMensal, pagoDa, parcelaPrice, pior, quitarDividas, regra, reserva, saude, taxaMes, valePorDia } from '../lib/planejar'
 import { useLembrado } from '../lib/lembrar'
 import { MONTHS, fmt, today } from '../lib/date'
 import type { Divida } from '../lib/types'
@@ -51,6 +51,7 @@ function Futuro() {
 function Mes() {
   const { data, setSettings } = useStore(), { abrir } = useEditores(), brl = useBrl(), hoje = today(), atual = mesDe(hoje), [mes, setMes] = useState(() => Number(hoje.slice(8)) <= 10 ? somaMes(atual, -1) : atual), [edita, setEdita] = useState(false)
   const f = useMemo(() => fechamento(data, mes), [data, mes]), r = useMemo(() => regra(data, mes), [data, mes]), res = useMemo(() => reserva(data), [data]), nota = useMemo(() => saude(data), [data])
+  const vales = useMemo(() => valePorDia(data), [data])
   const raizes = data.categorias.filter(c => c.tipo === 'gasto' && !c.pai), dif = f.saiuAntes ? Math.round((f.saiu - f.saiuAntes) / f.saiuAntes * 100) : null
   return <>
     <Card title={`${mes === atual ? 'Como vai' : 'Fechamento de'} ${nomeMes(mes).toLowerCase()}`} sub={<span className="row"><button className="btn sm ghost icon" aria-label="Mês anterior" onClick={() => setMes(somaMes(mes, -1))}>‹</button><button className="btn sm ghost icon" aria-label="Próximo mês" disabled={mes >= atual} onClick={() => setMes(somaMes(mes, 1))}>›</button></span>}>
@@ -63,6 +64,7 @@ function Mes() {
     </Card>
     <button type="button" className="chip" style={{ justifySelf: 'start' }} onClick={() => abrir({ k: 'diaPagamento' })}>💰 Caiu o dinheiro? Organizar com o Gibi</button>
     <Card title="Saúde do dinheiro" sub={<b>{nota.nota} de 100</b>}>{nota.itens.map(i => <div key={i.nome} className="orc-l"><div className="row" style={{ justifyContent: 'space-between' }}><span>{i.nome}</span><span className="num muted">{Math.round(i.tem * i.vale)}/{i.vale}</span></div><Barra pct={i.tem * 100} cor="var(--accent)" /><small className="muted">{i.dica}</small></div>)}</Card>
+    {vales.length > 0 && <Card title="Vale" sub="até a próxima recarga">{vales.map(v => <Conta key={v.c.id} l={<>{v.c.icone} {v.c.nome} <small className="muted">{brl(v.saldo)} até {fmt(v.ate)}{v.certo ? '' : ' (cadastre a recarga em Contas, A receber)'}</small></>} v={`${brl(v.porDia)} por dia`} />)}</Card>}
     <Card title="Reserva de emergência">
       {res.meses !== null ? <><div className="prev-v">{res.meses.toFixed(1).replace('.', ',')} {res.meses >= 2 ? 'meses' : 'mês'}</div><Barra pct={res.meses / 6 * 100} cor="var(--ok)" /><p className="muted" style={{ margin: '8px 0 0' }}>É quanto “{res.e!.nome}” cobre, gastando {brl(res.gasto)} por mês como você tem gastado. Seis meses dariam {brl(res.gasto * 6)}.</p></> : <p className="muted" style={{ margin: 0 }}>{res.e ? 'Com um mês inteiro de gastos anotado eu calculo quantos meses ela cobre.' : 'Escolha ou crie o envelope da sua reserva.'}</p>}
       {envelopesVivos(data).length > 0 ? <Campo rotulo="Envelope da reserva">{id => <select id={id} className="select" value={res.e?.id ?? ''} onChange={e => setSettings({ reservaId: e.target.value || undefined })}><option value="">Escolha…</option>{envelopesVivos(data).map(e => <option key={e.id} value={e.id}>{e.icone} {e.nome}</option>)}</select>}</Campo> : <Btn variant="sm soft" onClick={() => abrir({ k: 'envelope' })}>+ Envelope</Btn>}

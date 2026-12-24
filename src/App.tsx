@@ -1,6 +1,6 @@
 import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
-import { StoreProvider, useBrl, useStore, useToasts } from './lib/store'
+import { StoreProvider, contaPadrao, useBrl, useStore, useToasts } from './lib/store'
 import { EditoresProvider, useEditores } from './components/editores'
 import { Icon, Modal, spring, useIsMobile } from './components/ui'
 import { Logo } from './components/Logo'
@@ -14,9 +14,10 @@ import { Lock } from './components/Lock'
 import { BoasVindas } from './components/BoasVindas'
 import { Sincronia } from './components/Nuvem'
 import { Busca } from './components/Busca'
-import { emAberto, livreAgora, mesDe, noEnvelope, orcamento } from './lib/contas'
+import { agenda, emAberto, livreAgora, mais as addDias, mesDe, noEnvelope, orcamento } from './lib/contas'
 import { conquistas } from './lib/conquistas'
-import { agendarNoAparelho, avisarNaAba } from './lib/avisos'
+import { adiar, agendarNoAparelho, avisarNaAba, ouvirToques, type Toque } from './lib/avisos'
+import { quitar } from './lib/quitar'
 import { NOVIDADES } from './lib/novidades'
 import { gibiLevel } from './lib/niveis'
 import { temaDaRoupa } from './lib/temasRoupa'
@@ -55,6 +56,10 @@ const NAV = [
 ]
 const ABAS = 4
 const MAIS = [
+  { id: 'inicio', d: 'Quanto eu tenho', bg: 'linear-gradient(135deg, #ffd6a5, #e08e45)' },
+  { id: 'calendario', d: 'O mês inteiro', bg: 'linear-gradient(135deg, #a5d8ff, #4f8fe0)' },
+  { id: 'gastos', d: 'O que saiu e entrou', bg: 'linear-gradient(135deg, #ffb3a5, #e0604f)' },
+  { id: 'compras', d: 'Mercado e desejos', bg: 'linear-gradient(135deg, #a5e8c8, #3fa87a)' },
   { id: 'contas', d: 'O que vence e entra', bg: 'linear-gradient(135deg, #ffc27a, #f0884a)' },
   { id: 'orcamento', d: 'Limite por categoria', bg: 'linear-gradient(135deg, #ffb3c7, #f06a8a)' },
   { id: 'envelopes', d: 'Metas e divisão', bg: 'linear-gradient(135deg, #ffe08a, #f5a623)' },
@@ -74,6 +79,8 @@ function Casca() {
   const { data, mudar, setSettings, toast, undo, redo } = useStore(), { abrir } = useEditores(), brl = useBrl(), s = data.settings
   const [view, setView] = useState(() => { const v = guarda('algibeira:view'); return NAV.some(n => n.id === v) ? v! : 'inicio' })
   const mob = useIsMobile(), [papo, setPapo] = useState(false), [leque, setLeque] = useState(false), [recibo, setRecibo] = useState(false), [teclas, setTeclas] = useState(false), [festa, setFesta] = useState<{ n: number; icone?: string } | null>(null)
+  // no celular a pessoa escolhe o que fica na barra de baixo; o resto vai para o menu
+  const telas = useMemo(() => { const a = mob && s.abas?.length === ABAS ? s.abas.map(id => NAV.find(n => n.id === id)).filter(x => !!x) : []; return a.length === ABAS ? [...a, ...NAV.filter(n => !a.includes(n))] : NAV }, [mob, s.abas]), naBarra = telas.slice(0, ABAS).map(n => n.id)
   const [mais, setMais] = useState(false), [busca, setBusca] = useState(false), [travado, setTravado] = useState(() => !!s.pinHash)
   const [compacto, setCompacto] = useState(() => guarda('algibeira:compact') === '1')
   const [splash, setSplash] = useState(() => { try { return !sessionStorage.getItem('algibeira:splash') && !matchMedia('(prefers-reduced-motion: reduce)').matches } catch { return false } })
@@ -81,7 +88,7 @@ function Casca() {
   const nome = s.userName.split(' ')[0], pronto = !!s.onboarded && !travado
 
   useEffect(() => { if (!splash) return; try { sessionStorage.setItem('algibeira:splash', '1') } catch { /* sem acesso */ } const t = setTimeout(() => setSplash(false), 1250); return () => clearTimeout(t) }, [splash])
-  useEffect(() => { guarda('algibeira:view', view); document.title = `${NAV.find(n => n.id === view)!.l} · Algibeira`; window.scrollTo(0, 0); document.documentElement.classList.remove('nav-oculta') }, [view])
+  useEffect(() => { guarda('algibeira:view', view); document.title = `${telas.find(n => n.id === view)!.l} · Algibeira`; window.scrollTo(0, 0); document.documentElement.classList.remove('nav-oculta') }, [view])
   useEffect(() => { guarda('algibeira:compact', compacto ? '1' : '0') }, [compacto])
   useEffect(() => { setSoundOn(s.sounds !== false) }, [s.sounds])
   useEffect(() => { setTemaSom(s.theme) }, [s.theme])
@@ -101,7 +108,7 @@ function Casca() {
   // trava de novo depois do tempo escolhido em segundo plano
   useEffect(() => { let saiu = 0; const v = () => { if (document.hidden) saiu = Date.now(); else if (vivo.current.settings.pinHash && saiu && Date.now() - saiu >= (vivo.current.settings.travaEm ?? 2) * 60_000) setTravado(true) }; document.addEventListener('visibilitychange', v); return () => document.removeEventListener('visibilitychange', v) }, [])
   useEffect(() => {
-    const ir = (e: Event) => { const v = (e as CustomEvent<string>).detail; if (NAV.some(n => n.id === v)) setView(v) }
+    const ir = (e: Event) => { const v = (e as CustomEvent<string>).detail; if (telas.some(n => n.id === v)) setView(v) }
     const imprimir = () => setRecibo(true)
     const nova = () => toast('Nova versão do Algibeira ✨', { label: 'Atualizar', run: () => location.reload() })
     const parar = atualizarSozinho(x => x.r === 'pronta' ? toast('Nova versão do Algibeira pronta ✨', { label: 'Atualizar', run: () => void aplicar() })
@@ -152,6 +159,18 @@ function Casca() {
   }, [mob])
   // lembretes: no Android quem agenda é o sistema; na aba, confere a cada minuto
   useEffect(() => { if (!s.onboarded) return; const t = setTimeout(() => void agendarNoAparelho(data).catch(e => logErro('agendar lembretes', e)), 2500); return () => clearTimeout(t) }, [data, s.onboarded])
+  // toque no lembrete ou nos botões dele: "Já paguei" anota pelo valor cadastrado, com Desfazer
+  const [toque, setToque] = useState<Toque | null>(null)
+  useEffect(() => ouvirToques(setToque), [])
+  useEffect(() => {
+    if (!pronto || !toque) return
+    setToque(null); const { acao, extra, titulo, texto } = toque, d = vivo.current
+    if (acao === 'amanha') { adiar(titulo, texto, extra); void agendarNoAparelho(d).catch(e => logErro('agendar lembretes', e)); toast('Lembro você amanhã ✓'); return }
+    const v = extra.c ? agenda(d, addDias(today(), -100), addDias(today(), 100)).find(x => x.c.id === extra.c && x.chave === extra.ref) : undefined
+    if (v?.pago) { toast(`${v.c.nome} já está ${v.c.direcao === 'pagar' ? 'paga' : 'recebido'} ✓`); return }
+    if (v && acao === 'pago' && !v.c.varia) { mudar(x => quitar(x, v, v.valor, v.c.contaId ?? contaPadrao(d), today()), `${v.c.nome}: ${v.c.direcao === 'pagar' ? 'pago' : 'recebido'}, ${brl(v.valor)}`); return }
+    if (v) { setView('contas'); abrir({ k: 'pagar', v }) } else if (extra.ir && NAV.some(n => n.id === extra.ir)) setView(extra.ir)
+  }, [pronto, toque, abrir, toast, mudar, brl])
   useEffect(() => { if (!pronto || !s.avisos) return; const v = () => avisarNaAba(vivo.current, a => { play('ding'); toast(`🔔 ${a.titulo}`) }); const t = setTimeout(v, 4000), i = setInterval(v, 60_000); return () => { clearTimeout(t); clearInterval(i) } }, [pronto, s.avisos, toast])
   // comemorações: envelope cheio, conquista nova, tudo de hoje pago. Só quando muda com o app aberto.
   const cheios = data.envelopes.filter(e => e.meta && noEnvelope(data, e.id) >= e.meta).map(e => e.id).join(), ganhas = useMemo(() => conquistas(data), [data]), idsG = ganhas.filter(c => c.ganhou).map(c => c.id).join(), abertasHoje = emAberto(data, 0).length, anotados = data.lancamentos.length + data.compras.length, nTudo = data.contas.length
@@ -184,8 +203,8 @@ function Casca() {
       if (ctrl && (k === 'z' || k === 'y')) { e.preventDefault(); const r = k === 'y' || e.shiftKey; toast((r ? redo() : undo()) ? (r ? 'Refeito ↷' : 'Desfeito ↶') : r ? 'Nada para refazer' : 'Nada para desfazer') }
       else if (ctrl && e.altKey && k === 'j') { e.preventDefault(); setPapo(p => !p) }
       else if (ctrl && k === 'b') { e.preventDefault(); setCompacto(c => !c) }
-      else if (e.altKey && !ctrl && /^\d$/.test(e.key)) { e.preventDefault(); setView(NAV.find(n => n.k === e.key)!.id) }
-      else if (e.key === '[' || e.key === ']') setView(v => NAV[(NAV.findIndex(n => n.id === v) + (e.key === ']' ? 1 : -1) + NAV.length) % NAV.length].id)
+      else if (e.altKey && !ctrl && /^\d$/.test(e.key)) { e.preventDefault(); setView(telas.find(n => n.k === e.key)!.id) }
+      else if (e.key === '[' || e.key === ']') setView(v => telas[(telas.findIndex(n => n.id === v) + (e.key === ']' ? 1 : -1) + telas.length) % telas.length].id)
       else if (e.key === '?') setTeclas(true)
       else if (!ctrl && !e.altKey && k === 'r') setRecibo(true)
       else if (!ctrl && !e.altKey && k === 'n') { e.preventDefault(); criarRef.current() }
@@ -199,11 +218,11 @@ function Casca() {
   const inicioToque = (e: React.TouchEvent) => { const p = e.touches[0]; dedo.current = e.touches.length === 1 && !(e.target as HTMLElement).closest('input, select, .noswipe, .modal, .sheet, .gibi-janela') && p.clientX > 24 && p.clientX < innerWidth - 24 ? { x: p.clientX, y: p.clientY, t: Date.now() } : null }
   const fimToque = (e: React.TouchEvent) => {
     const a = dedo.current; dedo.current = null; if (!a) return
-    const p = e.changedTouches[0], dx = p.clientX - a.x, dy = p.clientY - a.y, i = NAV.findIndex(n => n.id === view), j = i + (dx < 0 ? 1 : -1)
+    const p = e.changedTouches[0], dx = p.clientX - a.x, dy = p.clientY - a.y, i = telas.findIndex(n => n.id === view), j = i + (dx < 0 ? 1 : -1)
     if (i >= ABAS || Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * .6 || Date.now() - a.t > 600 || j < 0 || j >= ABAS) return
-    setView(NAV[j].id); navigator.vibrate?.(8)
+    setView(telas[j].id); navigator.vibrate?.(8)
   }
-  const ordem = NAV.findIndex(n => n.id === view), antes = useRef(ordem), dir = ordem >= antes.current ? 1 : -1
+  const ordem = telas.findIndex(n => n.id === view), antes = useRef(ordem), dir = ordem >= antes.current ? 1 : -1
   useEffect(() => { antes.current = ordem }, [ordem])
 
   // o que o Gibi está sentindo sai dos números de verdade
@@ -222,7 +241,7 @@ function Casca() {
     if (livre > 0) return r('happy', `${brl(livre)} livres · toque para conversar`)
     return r('idle', 'toque ou arraste 💬')
   }, [data, brl])
-  const Tela = NAV[ordem].C, largura = s.larguraMenu ?? 248, solto = view !== 'gibi' && !papo, fundo = s.fundoTema && !s.menosAnimacao ? fundoDoTema(s.theme) : undefined, novidade = pronto && !splash && s.novidadesVista !== NOVIDADES[0].id, [verNovas, setVerNovas] = useState(false)
+  const Tela = telas[ordem].C, largura = s.larguraMenu ?? 248, solto = view !== 'gibi' && !papo, fundo = s.fundoTema && !s.menosAnimacao ? fundoDoTema(s.theme) : undefined, novidade = pronto && !splash && s.novidadesVista !== NOVIDADES[0].id, [verNovas, setVerNovas] = useState(false)
   // depois de atualizar, só um aviso curto; a lista abre se a pessoa quiser
   useEffect(() => { if (!novidade) return; setSettings({ novidadesVista: NOVIDADES[0].id }); toast('Algibeira atualizado ✨', { label: 'O que mudou', run: () => setVerNovas(true) }) }, [novidade]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void abriuBem().catch(() => { /* APK antigo */ }) }, [])
@@ -251,13 +270,13 @@ function Casca() {
     <AnimatePresence>{festa && <Confetti key={festa.n} icon={festa.icone} done={() => setFesta(null)} />}</AnimatePresence>
     <AnimatePresence>{mais && <motion.div className="sheet-bg" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setMais(false)}>
       <motion.div className="sheet" initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'spring', stiffness: 380, damping: 34 }} drag="y" dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: .5 }} onDragEnd={(_, i) => i.offset.y > 80 && setMais(false)} onClick={e => e.stopPropagation()}>
-        <div className="sheet-grab" /><div className="sheet-grid">{MAIS.map((m, i) => { const n = NAV.find(x => x.id === m.id)!; return <motion.button key={m.id} className="sheet-it" aria-label={n.l} whileTap={{ scale: .95 }} initial={{ opacity: 0, y: 18, scale: .94 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ ...spring, delay: .05 + i * .05 }} onClick={() => { setView(m.id); setMais(false) }}><span className="sheet-ic" style={{ background: m.bg }}><Icon n={n.i} /></span><b>{n.l}</b><small>{m.d}</small></motion.button> })}</div>
+        <div className="sheet-grab" /><div className="sheet-grid">{MAIS.filter(m => !naBarra.includes(m.id)).map((m, i) => { const n = telas.find(x => x.id === m.id)!; return <motion.button key={m.id} className="sheet-it" aria-label={n.l} whileTap={{ scale: .95 }} initial={{ opacity: 0, y: 18, scale: .94 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ ...spring, delay: .05 + i * .05 }} onClick={() => { setView(m.id); setMais(false) }}><span className="sheet-ic" style={{ background: m.bg }}><Icon n={n.i} /></span><b>{n.l}</b><small>{m.d}</small></motion.button> })}</div>
       </motion.div></motion.div>}</AnimatePresence>
     {!compacto && <div className="side-puxa" role="separator" aria-orientation="vertical" aria-label="Largura do menu" style={{ left: largura }} title="Arraste para mudar a largura (duplo clique volta ao normal)" onDoubleClick={() => setSettings({ larguraMenu: undefined })} onPointerDown={puxar} />}
     <nav className="side" aria-label="Telas">
       <div className="side-top"><button className="nav search" onClick={() => setBusca(true)}><span className="ico"><Icon n="search" /></span><span className="lbl">Buscar</span><kbd>Ctrl K</kbd></button>
         <motion.button whileTap={{ scale: .88, rotate: 90 }} className="brand-new" onClick={criar} title={`${rotuloCriar} (N)`} aria-label={rotuloCriar}><Icon n="plus" s={18} /></motion.button></div>
-      {NAV.map((n, i) => <Fragment key={n.id}>
+      {telas.map((n, i) => <Fragment key={n.id}>
         {i === 2 && <motion.button className="nav-plus" whileTap={{ scale: .88, rotate: 90 }} aria-label={mob ? 'Criar' : rotuloCriar} aria-haspopup={mob ? 'menu' : undefined} onClick={() => mob ? setLeque(true) : criar()}><Icon n="plus" s={24} /></motion.button>}
         {i === ABAS && <div className="side-sec">Ferramentas</div>}
         <motion.button whileTap={{ scale: .94 }} className={`nav ${view === n.id ? 'on' : ''} ${i < ABAS ? '' : 'more'}`} aria-current={view === n.id ? 'page' : undefined} onClick={() => setView(n.id)} aria-label={n.l}>
@@ -269,7 +288,7 @@ function Casca() {
       <div className="side-foot"><span className="dot" style={{ background: "var(--ok)" }} />Salvo neste aparelho</div>
     </nav>
     <main className="main" onTouchStart={inicioToque} onTouchEnd={fimToque}><AnimatePresence mode="wait" custom={dir}><motion.div key={view} custom={dir} variants={SLIDE} initial="in" animate="on" exit="out" transition={mob ? { type: 'tween', ease: [.22, 1, .36, 1], duration: .26 } : { type: 'spring', stiffness: 420, damping: 36 }} style={mob ? { willChange: 'transform, opacity' } : undefined}><Suspense fallback={<div className="tela-carregando" aria-busy="true" />}><Tela /></Suspense></motion.div></AnimatePresence></main>
-    <Busca aberta={busca} fechar={() => setBusca(false)} ir={setView} nav={NAV} />
+    <Busca aberta={busca} fechar={() => setBusca(false)} ir={setView} nav={telas} />
     <Leque aberto={leque} fechar={() => setLeque(false)} />
     <Sincronia />
     <Recibo aberto={recibo} fechar={() => setRecibo(false)} />

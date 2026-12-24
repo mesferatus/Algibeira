@@ -1,12 +1,14 @@
 /* Lembretes no aparelho: contas, casa e compras com prazo. O plano é puro; quem agenda é o Android (com o app fechado) ou a aba aberta. */
 import type { Data } from './types'
-import { agenda, mais, mesDe, pontoEm, somaMes } from './contas'
+import { agenda, doMes, mais, mesDe, orcamento, pontoEm, raiz, somaMes, ultimoDia } from './contas'
 import { brl } from './dinheiro'
 import { daCasa, valeEm } from './rotina'
 import { fmt, iso, parse, today } from './date'
 import { nativo } from './nativo'
 
-export interface Aviso { id: number; chave: string; quando: Date; titulo: string; texto: string }
+export interface Aviso { id: number; chave: string; quando: Date; titulo: string; texto: string; extra?: Extra }
+/** de qual conta e vencimento é, ou que tela abrir ao tocar */
+export interface Extra { c?: string; ref?: string; ir?: string }
 /** número estável a partir do texto: o Android identifica o aviso por número */
 const numero = (s: string) => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h) % 2_000_000_000 + 1 }
 
@@ -14,11 +16,12 @@ export function planejarAvisos(d: Data, agora = new Date(), dias = 45): Aviso[] 
   const a = d.settings.avisos; if (!a) return []
   // a tela de bloqueio não mostra valores se a pessoa usa PIN ou esconde os números
   const quieto = !!(d.settings.pinHash || d.settings.discreto), v = (c: number) => quieto ? '' : ` · ${brl(c)}`, hoje = iso(agora), [h, m] = a.hora.split(':').map(Number), out: Aviso[] = []
-  const por = (dia: string, chave: string, titulo: string, texto: string, hora?: string) => { const q = parse(dia), [hh, mm] = hora ? hora.split(':').map(Number) : [h, m]; q.setHours(hh, mm, 0, 0); if (q > agora) out.push({ id: numero(chave), chave, quando: q, titulo, texto }) }
+  const por = (dia: string, chave: string, titulo: string, texto: string, hora?: string, extra?: Extra) => { const q = parse(dia), [hh, mm] = hora ? hora.split(':').map(Number) : [h, m]; q.setHours(hh, mm, 0, 0); if (q > agora) out.push({ id: numero(chave), chave, quando: q, titulo, texto, extra }) }
   for (const x of agenda(d, hoje, mais(hoje, dias)).filter(x => !x.pago)) {
     const paga = x.c.direcao === 'pagar', k = `${x.c.id}:${x.chave}`
-    if (paga && a.antes > 0) por(mais(x.ref, -a.antes), `${k}:antes`, `${x.c.nome} vence ${a.antes === 1 ? 'amanhã' : `em ${a.antes} dias`}`, `Dia ${fmt(x.ref)}${v(x.valor)}`)
-    por(x.ref, k, paga ? `${x.c.nome} vence hoje` : `Hoje entra ${x.c.nome}`, paga ? `Pague e marque no app${v(x.valor)}` : `Confira se caiu${v(x.valor)}`)
+    const antes = x.c.lembrar?.antes ?? a.antes, hora = x.c.lembrar?.hora, extra = { c: x.c.id, ref: x.chave }
+    if ((paga || x.c.lembrar) && antes > 0) por(mais(x.ref, -antes), `${k}:antes`, `${x.c.nome} ${paga ? 'vence' : 'entra'} ${antes === 1 ? 'amanhã' : `em ${antes} dias`}`, `Dia ${fmt(x.ref)}${v(x.valor)}`, hora, extra)
+    por(x.ref, k, paga ? `${x.c.nome} vence hoje` : `Hoje entra ${x.c.nome}`, paga ? `Pague e marque no app${v(x.valor)}` : `Confira se caiu${v(x.valor)}`, hora, extra)
   }
   for (const { c, quando } of daCasa(d, hoje)) por(quando < hoje ? hoje : quando, `casa:${c.id}:${quando}`, `${c.icone} ${c.nome}`, 'Está na hora de cuidar disso')
   for (const x of d.habitos) if (x.hora && !x.arquivado) for (let k = 0; k < 7; k++) { const dia = mais(hoje, k); if (valeEm(x, dia) && !x.dias.includes(dia)) por(dia, `habito:${x.id}:${dia}`, `${x.icone} ${x.nome}`, x.meta ? `Meta de hoje: ${x.meta} ${x.unidade ?? ''}`.trim() : 'Bora marcar o de hoje?', x.hora) }
@@ -28,6 +31,17 @@ export function planejarAvisos(d: Data, agora = new Date(), dias = 45): Aviso[] 
   for (const i of d.itens) if (i.lista === 'desejos') por(mais(i.criadoEm.slice(0, 10), 30), `desejo:${i.id}`, `Ainda quer ${i.nome}?`, 'Já se passaram 30 dias desde que você anotou')
   for (const i of d.investimentos) if (i.vencimento && pontoEm(i).atual > 0) { por(mais(i.vencimento, -7), `venc7:${i.id}`, `${i.nome} vence em 7 dias`, 'Pense no que fazer com esse dinheiro'); por(i.vencimento, `venc:${i.id}`, `${i.nome} vence hoje`, 'Confira se o dinheiro caiu na conta') }
   if (d.investimentos.length) por(`${somaMes(mesDe(hoje), 1)}-01`, 'carteira', 'Hora de atualizar a carteira', 'Abra Investimentos e ponha quanto cada um vale hoje')
+  // o dia seguinte ao gasto que cruzou 80% ou o limite do mês
+  const mes = mesDe(hoje), orc = orcamento(d, mes)
+  for (const i of [...orc.itens, ...orc.subs]) if (i.nivel !== 'ok') {
+    let s = 0; const xs = doMes(d, mes, 'gasto').filter(l => l.data <= hoje && (i.cat.pai ? l.categoriaId === i.cat.id : raiz(d.categorias, l.categoriaId)?.id === i.cat.id)).sort((p, q) => p.data.localeCompare(q.data)), alvo = i.nivel === 'passou' ? i.limite + 1 : i.limite * .8, cruzou = xs.find(l => (s += l.valor) >= alvo)
+    if (cruzou) por(mais(cruzou.data, 1), `orc:${i.cat.id}:${mes}:${i.nivel}`, i.nivel === 'passou' ? `${i.cat.icone} ${i.cat.nome} passou do limite` : `${i.cat.icone} ${i.cat.nome} já usou 80% do limite`, i.nivel === 'passou' ? 'Veja o que dá para segurar até o fim do mês' : `Faltam ${ultimoDia(mes) - Number(hoje.slice(8))} dias para o mês acabar`, undefined, { ir: 'orcamento' })
+  }
+  if (d.settings.resumos !== false) {
+    const seg = mais(hoje, (8 - parse(hoje).getDay()) % 7 || 7); if (d.lancamentos.length) { por(seg, `resumo:${seg}`, 'Como foi a sua semana?', 'O Gibi separou para onde foi o dinheiro', undefined, { ir: 'insights' }); por(`${somaMes(mes, 1)}-01`, `fecha:${mes}`, 'O mês fechou!', 'Veja o que deu certo e o que ajustar', undefined, { ir: 'planejar' }) }
+  }
+  // cópia de segurança parada há 30 dias (quem sincroniza ou usa a pasta não precisa)
+  if (!d.settings.nuvemLigada && d.lancamentos.length > 20) { const u = d.settings.ultimoBackup ?? d.lancamentos.reduce((m, l) => l.criadoEm && l.criadoEm < m ? l.criadoEm : m, agora.toISOString()).slice(0, 10), dia = mais(u, 30); por(dia < hoje ? mais(hoje, 7) : dia, 'backup', 'Faz um mês sem backup', 'Baixe uma cópia ou ligue a cópia automática em Ajustes', undefined, { ir: 'ajustes' }) }
   return juntarDoDia(out).sort((x, y) => x.quando.getTime() - y.quando.getTime()).slice(0, 60)
 }
 
@@ -46,10 +60,27 @@ export async function permitirAvisos(): Promise<boolean> {
 export async function agendarNoAparelho(d: Data) {
   if (!nativo) return
   const { LocalNotifications: L } = await import('@capacitor/local-notifications'), { notifications: velhos } = await L.getPending()
+  await registrarBotoes()
   if (velhos.length) await L.cancel({ notifications: velhos.map(n => ({ id: n.id })) })
-  const xs = planejarAvisos(d); if (!xs.length || (await L.checkPermissions()).display !== 'granted') return
+  const xs = [...planejarAvisos(d), ...adiados()]; if (!xs.length || (await L.checkPermissions()).display !== 'granted') return
   await L.createChannel({ id: 'contas', name: 'Contas e rotina', description: 'O que vence e os cuidados da casa', importance: 4, visibility: 0 })
-  await L.schedule({ notifications: xs.map(x => ({ id: x.id, title: x.titulo, body: x.texto, channelId: 'contas', schedule: { at: x.quando, allowWhileIdle: true } })) })
+  await L.schedule({ notifications: xs.map(x => ({ id: x.id, title: x.titulo, body: x.texto, channelId: 'contas', extra: x.extra, ...(x.extra?.c ? { actionTypeId: 'conta' } : {}), schedule: { at: x.quando, allowWhileIdle: true } })) })
+}
+const ADIA = 'algibeira:adiados'
+/** "Lembrar amanhã": fica guardado fora do plano, que é refeito a cada mudança */
+export function adiar(titulo: string, texto: string, extra: Extra) { const q = new Date(Date.now() + 864e5), chave = `adiado:${extra.c ?? titulo}`; try { localStorage.setItem(ADIA, JSON.stringify([...adiados().filter(x => x.chave !== chave), { id: numero(chave), chave, quando: q, titulo, texto, extra }])) } catch { /* sem espaço: perde só este lembrete */ } }
+function adiados(): Aviso[] { try { return (JSON.parse(localStorage.getItem(ADIA) ?? '[]') as (Omit<Aviso, 'quando'> & { quando: string })[]).map(x => ({ ...x, quando: new Date(x.quando) })).filter(x => x.quando > new Date()) } catch { return [] } }
+let botoes = false
+async function registrarBotoes() {
+  if (botoes) return
+  botoes = true; const { LocalNotifications: L } = await import('@capacitor/local-notifications')
+  await L.registerActionTypes({ types: [{ id: 'conta', actions: [{ id: 'pago', title: 'Já resolvi' }, { id: 'amanha', title: 'Lembrar amanhã' }] }] })
+}
+export interface Toque { acao: string; titulo: string; texto: string; extra: Extra }
+export function ouvirToques(f: (t: Toque) => void) {
+  if (!nativo) return () => { /* só no Android */ }
+  const h = import('@capacitor/local-notifications').then(({ LocalNotifications: L }) => L.addListener('localNotificationActionPerformed', a => f({ acao: a.actionId, titulo: a.notification.title, texto: a.notification.body, extra: (a.notification.extra as Extra | null) ?? {} })))
+  return () => void h.then(x => x.remove())
 }
 /** Navegador: com o app aberto, mostra o que passou do horário hoje e ainda não foi mostrado. */
 export function avisarNaAba(d: Data, mostrar: (a: Aviso) => void) {

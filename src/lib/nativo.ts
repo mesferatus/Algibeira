@@ -29,3 +29,12 @@ export function ouvirVoltar(voltar: () => boolean) {
   })
   return () => { vivo = false; sair() }
 }
+
+/** Abre "Compartilhar" com um texto (WhatsApp, mensagem…). No computador, copia. Devolve o que aconteceu. */
+export async function compartilharTexto(text: string): Promise<'enviado' | 'copiado' | 'desistiu'> {
+  try {
+    if (nativo) { await (await import('@capacitor/share')).Share.share({ text }); return 'enviado' }
+    if (navigator.share && matchMedia('(pointer: coarse)').matches) { await navigator.share({ text }); return 'enviado' }
+  } catch { return 'desistiu' }
+  await navigator.clipboard.writeText(text); return 'copiado'
+}

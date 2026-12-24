@@ -18,7 +18,7 @@ describe('lembretes', () => {
   const agora = new Date(2027, 2, 17, 8, 0), com = (x: Partial<Data['settings']> = {}) => { const y = d(); return { ...y, settings: { ...y.settings, avisos: { hora: '09:00', antes: 1 }, ...x } } }
   it('desligado não agenda nada', () => expect(planejarAvisos(d(), agora)).toEqual([]))
   it('véspera, dia e casa atrasada, em ordem', () => { const a = planejarAvisos(com(), agora, 10); expect(a.map(x => [x.titulo, x.quando.getDate(), x.quando.getHours()])).toEqual([['🚰 Filtro', 17, 9], ['Luz vence amanhã', 19, 9], ['Luz vence hoje', 20, 9]]); expect(new Set(a.map(x => x.id)).size).toBe(3) })
-  it('não avisa no passado nem conta paga', () => { const x = com(); x.lancamentos = [{ id: 'p', criadoEm: '', tipo: 'gasto', valor: 1, data: HOJE, descricao: 'Luz', contaId: 'principal', compromissoId: 'luz', ref: '2027-03-20' }]; expect(planejarAvisos(x, new Date(2027, 2, 17, 10), 10)).toEqual([]) })
+  it('não avisa no passado nem conta paga', () => { const x = com({ resumos: false }); x.lancamentos = [{ id: 'p', criadoEm: '', tipo: 'gasto', valor: 1, data: HOJE, descricao: 'Luz', contaId: 'principal', compromissoId: 'luz', ref: '2027-03-20' }]; expect(planejarAvisos(x, new Date(2027, 2, 17, 10), 10)).toEqual([]) })
   it('com PIN não mostra valores na tela de bloqueio', () => { expect(planejarAvisos(com(), agora, 10).some(a => a.texto.includes('120,00'))).toBe(true); expect(planejarAvisos(com({ pinHash: 'x' }), agora, 10).some(a => /R\$/.test(a.texto))).toBe(false) })
 })
 describe('insights', () => {

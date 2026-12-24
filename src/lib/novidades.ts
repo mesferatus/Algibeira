@@ -1,5 +1,15 @@
 /** O que mudou em cada versão, da mais nova para a mais antiga. */
 export const NOVIDADES: { id: string; itens: [string, string][] }[] = [
+  { id: '2026-12-24e', itens: [
+    ['⭐', 'Gastos favoritos: “café, R$ 6” num toque só'],
+    ['🏷️', 'Etiquetas, separar um gasto em categorias, reembolso, rachar com alguém e outra moeda'],
+    ['👉', 'No celular, deslize um gasto para editar ou apagar. A lixeira guarda por 30 dias'],
+    ['🎯', 'Limite por subcategoria, sobra que passa para o mês seguinte e aviso em 80%'],
+    ['🔔', 'Lembretes com “Já resolvi” e “Lembrar amanhã”, horário por conta e resumo da semana'],
+    ['📊', 'Insights em qualquer período: compare dois meses e toque no gráfico para ver os gastos'],
+    ['📱', 'Escolha as 4 telas da barra de baixo, em Ajustes, Você'],
+    ['🪙', 'Troco: arredonde os gastos e guarde a diferença num envelope'],
+  ] },
   { id: '2026-12-24d', itens: [
     ['🧭', 'Tela Planejar: saldo dos próximos 90 dias, “e se…”, fechamento do mês, reserva e regra 50/30/20'],
     ['💸', 'Dívidas: o que você deve, o que te devem e a ordem para quitar gastando menos com juros'],

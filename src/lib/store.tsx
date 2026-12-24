@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { Colecao, Data, Settings } from './types'
+import type { Apagado, Colecao, Data, Lancamento, Settings } from './types'
 import { COLECOES } from './types'
 import { DOODLES } from './art'
 import { logoSvg } from '../components/Logo'
@@ -7,7 +7,7 @@ import { readLocal, readIdb, saveData, newest, storageInfo, nearlyFull } from '.
 import { exemplos, lerBackup, semExemplos, uid } from './padrao'
 import { makeBackup } from './backup'
 import { brl } from './dinheiro'
-import type { Vencimento } from './contas'
+import { comAporte, type Vencimento } from './contas'
 import { remover } from './remover'
 import { quitar, type ComoPagou } from './quitar'
 import { juntar, marcarValores, situacao, valoresDoApk } from './semente'
@@ -47,17 +47,26 @@ export function useBrl() {
 }
 
 /** Carimba os itens que mudaram e anota os que sumiram (base para juntar aparelhos depois). */
-export function carimbar(antes: Data, depois: Data, agora = new Date().toISOString()): Data {
-  const out = { ...depois, updatedAt: agora } as Data, sumiu: string[] = []
+export function carimbar(antes: Data, depois: Data, agora = new Date().toISOString(), lixo = true): Data {
+  const out = { ...depois, updatedAt: agora } as Data, sumiu: string[] = [], foi: Apagado['itens'] = []
   for (const c of COLECOES) {
     const a = antes[c] as { id: string }[], b = depois[c] as { id: string }[]
     if (a === b) continue
     const velho = new Map(a.map(x => [x.id, x])), novo = new Set(b.map(x => x.id))
     ;(out as unknown as Record<string, object[]>)[c] = b.map(x => velho.get(x.id) === x ? x : { ...x, editadoEm: agora })
-    a.forEach(x => { if (!novo.has(x.id)) sumiu.push(x.id) })
+    a.forEach(x => { if (!novo.has(x.id)) { sumiu.push(x.id); if (lixo && !(x as { exemplo?: boolean }).exemplo) foi.push({ c, x }) } })
   }
   if (sumiu.length) out.apagados = [...sumiu.map(id => ({ id, at: agora })), ...depois.apagados].slice(0, 2000)
+  if (foi.length && foi.length < 400) out.lixeira = [{ at: agora, itens: foi }, ...(depois.lixeira ?? [])].filter(x => x.at > new Date(Date.parse(agora) - 30 * 864e5).toISOString()).slice(0, 150)
   return out
+}
+/** traz de volta o que foi apagado junto; o que já existe de novo fica como está */
+export function restaurar(d: Data, a: Apagado): Data {
+  const n = { ...d, lixeira: d.lixeira?.filter(x => x !== a) } as Data, ids = new Set(a.itens.map(i => i.x.id))
+  for (const { c, x } of a.itens) if (!(n[c] as { id: string }[]).some(y => y.id === x.id)) { (n as unknown as Record<string, object[]>)[c] = [...n[c], x]
+    // compra ou venda da carteira: o investimento volta a contar esse valor
+    const l = x as Lancamento; if (c === 'lancamentos' && l.investimentoId) n.investimentos = n.investimentos.map(i => i.id === l.investimentoId && !ids.has(i.id) ? comAporte(i, l.data, (l.contaId ? 1 : -1) * l.valor) : i) }
+  return { ...n, apagados: d.apagados.filter(x => !ids.has(x.id)) }
 }
 
 function carregar(): Data {
@@ -91,7 +100,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const alvo = de.current.at(-1); if (!alvo) return false
       de.current = de.current.slice(0, -1); para.current = [...para.current, ref.current]
       // o que volta deixa de contar como apagado
-      const n = carimbar(ref.current, { ...alvo, settings: ref.current.settings }), vivos = new Set(COLECOES.flatMap(c => n[c].map(x => x.id)))
+      const n = carimbar(ref.current, { ...alvo, settings: ref.current.settings, lixeira: alvo.lixeira }, undefined, false), vivos = new Set(COLECOES.flatMap(c => n[c].map(x => x.id)))
       por({ ...n, apagados: n.apagados.filter(x => !vivos.has(x.id)) }); return true
     }
     return {

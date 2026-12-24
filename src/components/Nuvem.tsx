@@ -11,7 +11,7 @@ export function useNuvem() { const [e, set] = useState(estadoNuvem); useEffect((
 
 /** roda uma vez no app: busca ao abrir e ao voltar, envia pouco depois de cada mudança, e copia para a pasta uma vez por dia */
 export function Sincronia() {
-  const { data, agora, deOutro } = useStore(), { ligada } = useNuvem(), t = useRef<number>()
+  const { data, agora, deOutro, setSettings } = useStore(), { ligada } = useNuvem(), t = useRef<number>()
   const vai = useRef(() => { /* preenchido abaixo */ }); vai.current = () => { if (agora().settings.onboarded) void sincronizar(agora, deOutro) }
   useEffect(() => {
     if (!ligada) return
@@ -21,7 +21,7 @@ export function Sincronia() {
     return () => { clearInterval(i); document.removeEventListener('visibilitychange', volta); window.removeEventListener('online', volta) }
   }, [ligada])
   useEffect(() => { if (!ligada) return; clearTimeout(t.current); t.current = window.setTimeout(() => vai.current(), 5000); return () => clearTimeout(t.current) }, [data, ligada])
-  useEffect(() => { if (!nativo) return; const x = window.setTimeout(() => { if (agora().settings.onboarded) void copiarNaPasta(agora()) }, 6000); return () => clearTimeout(x) }, [agora])
+  useEffect(() => { if (!nativo) return; const x = window.setTimeout(() => { if (agora().settings.onboarded) void copiarNaPasta(agora()).then(async () => { const tem = ligada || !!(await pastaAtual()); if (tem !== !!agora().settings.nuvemLigada) setSettings({ nuvemLigada: tem }) }) }, 6000); return () => clearTimeout(x) }, [agora, ligada, setSettings])
   return null
 }
 

@@ -59,7 +59,21 @@ export function comAporte(i: Investimento, data: string, valor: number): Investi
 }
 
 // ---------------- mês ----------------
-export const doMes = (d: Data, mes: string, tipo?: Lancamento['tipo']) => d.lancamentos.filter(l => mesDe(l.data) === mes && (!tipo || l.tipo === tipo))
+const guardaLiq = new WeakMap<Lancamento[], { n: number; xs: Lancamento[] }>(), guardaMes = new WeakMap<Lancamento[], { n: number; ix: Map<string, Lancamento[]> }>()
+/** os lançamentos com o reembolso já abatido do gasto; a entrada do reembolso só conta o que passar do valor dele */
+export function liquidos(d: Data): Lancamento[] {
+  const pronto = guardaLiq.get(d.lancamentos); if (pronto?.n === d.lancamentos.length) return pronto.xs
+  const gastos = new Map(d.lancamentos.filter(l => l.tipo === 'gasto').map(l => [l.id, l])), volta = new Map<string, number>(), sobra = new Map<string, number>()
+  for (const l of d.lancamentos) { const g = l.tipo === 'entrada' && l.reembolsoDe ? gastos.get(l.reembolsoDe) : undefined; if (!g) continue; const usa = Math.min(l.valor, g.valor - (volta.get(g.id) ?? 0)); volta.set(g.id, (volta.get(g.id) ?? 0) + usa); sobra.set(l.id, l.valor - usa) }
+  const n = volta.size ? d.lancamentos.map(l => volta.has(l.id) ? { ...l, valor: l.valor - volta.get(l.id)! } : sobra.has(l.id) ? { ...l, valor: sobra.get(l.id)! } : l).filter(l => l.valor > 0) : d.lancamentos
+  guardaLiq.set(d.lancamentos, { n: d.lancamentos.length, xs: n }); return n
+}
+/** lançamentos do mês; o índice por mês é montado uma vez por versão dos dados, para anos de uso não pesarem */
+export function doMes(d: Data, mes: string, tipo?: Lancamento['tipo']) {
+  const pronto = guardaMes.get(d.lancamentos); let ix = pronto?.n === d.lancamentos.length ? pronto.ix : undefined
+  if (!ix) { ix = new Map(); for (const l of liquidos(d)) { const m = mesDe(l.data), v = ix.get(m); if (v) v.push(l); else ix.set(m, [l]) } guardaMes.set(d.lancamentos, { n: d.lancamentos.length, ix }) }
+  const xs = ix.get(mes) ?? []; return tipo ? xs.filter(l => l.tipo === tipo) : [...xs]
+}
 export const gastoAte = (d: Data, mes: string, ate = '9999') => soma(doMes(d, mes, 'gasto').filter(l => l.data <= ate), l => l.valor)
 export const entrouNoMes = (d: Data, mes: string, ate = '9999') => soma(doMes(d, mes, 'entrada').filter(l => l.data <= ate), l => l.valor)
 /** gasto do mês até hoje e no mesmo dia do mês passado */
@@ -81,13 +95,19 @@ export type Nivel = 'ok' | 'perto' | 'passou'
 export const nivel = (usado: number, limite: number): Nivel => usado > limite ? 'passou' : usado >= limite * .8 ? 'perto' : 'ok'
 /** limite da categoria naquele mês (o do mês vence o de sempre) */
 export const limiteEm = (c: Categoria, mes: string) => c.limites?.[mes] ?? c.orcamento
+/** sobra (+) ou estouro (−) que vem dos meses anteriores, nas categorias que acumulam */
+export function veioDeAntes(d: Data, c: Categoria, mes: string) {
+  if (!c.acumula || c.acumula >= mes) return 0
+  let s = 0; for (let m = c.acumula < somaMes(mes, -24) ? somaMes(mes, -24) : c.acumula; m < mes; m = somaMes(m, 1)) { const l = limiteEm(c, m); if (l) s += l - soma(doMes(d, m, 'gasto').filter(x => c.pai ? x.categoriaId === c.id : raiz(d.categorias, x.categoriaId)?.id === c.id), x => x.valor) }
+  return s
+}
 export function orcamento(d: Data, mes: string) {
   const gastos = new Map(porCategoria(d, mes).map(x => [x.id, x.total]))
-  const itens = d.categorias.filter(c => c.tipo === 'gasto' && !c.pai && limiteEm(c, mes))
-    .map(cat => { const usado = gastos.get(cat.id) ?? 0, limite = limiteEm(cat, mes)!; return { cat, usado, limite, resta: limite - usado, pct: (usado / limite) * 100, nivel: nivel(usado, limite) } })
-    .sort((a, b) => b.pct - a.pct)
+  const porSub = new Map<string, number>(); for (const l of doMes(d, mes, 'gasto')) if (l.categoriaId) porSub.set(l.categoriaId, (porSub.get(l.categoriaId) ?? 0) + l.valor)
+  const conta = (cat: Categoria) => { const usado = (cat.pai ? porSub : gastos).get(cat.id) ?? 0, veio = veioDeAntes(d, cat, mes), limite = Math.max(0, limiteEm(cat, mes)! + veio); return { cat, usado, limite, veio, resta: limite - usado, pct: limite ? (usado / limite) * 100 : usado ? 999 : 0, nivel: nivel(usado, limite) } }
+  const com = d.categorias.filter(c => c.tipo === 'gasto' && limiteEm(c, mes)).map(conta).sort((a, b) => b.pct - a.pct), itens = com.filter(i => !i.cat.pai), subs = com.filter(i => i.cat.pai)
   const limite = soma(itens, i => i.limite), usado = soma(itens, i => i.usado)
-  return { itens, limite, usado, resta: limite - usado }
+  return { itens, subs, limite, usado, resta: limite - usado }
 }
 
 // ---------------- vencimentos ----------------

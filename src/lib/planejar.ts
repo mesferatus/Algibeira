@@ -1,6 +1,6 @@
 /* Contas para olhar à frente: saldo futuro, reserva, regra 50/30/20, ano, dívidas e simuladores. Tudo em centavos e sem buscar nada fora. */
 import type { Categoria, Data, Divida, Envelope, Lancamento } from './types'
-import { REPETE, agenda, doMes, entrouNoMes, gastoAte, limiteEm, mais, mesDe, noEnvelope, porCategoria, raiz, saldoTotal, somaMes, totalInvestido, ATRAS } from './contas'
+import { REPETE, agenda, doMes, entrouNoMes, gastoAte, limiteEm, mais, mesDe, noEnvelope, porCategoria, raiz, saldoConta, saldoTotal, somaMes, totalInvestido, ATRAS } from './contas'
 import { daysBetween, today } from './date'
 import { plano } from './frase'
 
@@ -118,4 +118,8 @@ export function esquecidas(d: Data, hoje = today()) {
     if (ms.size < 3 || xs.length > ms.size || Math.max(...vs) > Math.min(...vs) * 1.15 || daysBetween(u.data, hoje) > 40 || fora.has(k) || tem.some(t => t.includes(k) || k.includes(t))) return []
     return [{ k, nome: u.descricao, valor: u.valor, meses: ms.size, ultimo: u }]
   }).sort((a, b) => b.valor - a.valor)
+}
+/** quanto dá para usar por dia em cada vale até a próxima recarga (um recebimento cadastrado nessa conta) */
+export function valePorDia(d: Data, hoje = today()) {
+  return d.contas.filter(c => c.tipo === 'vale' && !c.arquivada).map(c => { const prox = agenda({ ...d, compromissos: d.compromissos.filter(x => x.contaId === c.id && x.direcao === 'receber') }, mais(hoje, 1), mais(hoje, 62), 'receber')[0]?.ref, ate = prox ?? mais(`${somaMes(mesDe(hoje), 1)}-01`, 0), saldo = Math.max(0, saldoConta(d, c.id, hoje)); return { c, saldo, ate, certo: !!prox, porDia: Math.floor(saldo / Math.max(1, daysBetween(hoje, ate))) } })
 }

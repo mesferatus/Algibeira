@@ -8,10 +8,10 @@ export function Campo({ rotulo, children, dica }: { rotulo: string; dica?: strin
   return <div className="field"><label htmlFor={id}>{rotulo}</label>{children(id)}{dica && <small className="muted">{dica}</small>}</div>
 }
 /** Digita como na maquininha: os números entram pela direita e a vírgula se ajeita sozinha. */
-export function CampoValor({ id, valor, onChange, grande, autoFocus, rotulo, negativo }: { id?: string; valor: number; onChange: (v: number) => void; grande?: boolean; autoFocus?: boolean; rotulo?: string; /** aceita valor negativo (tecla −) */ negativo?: boolean }) {
+export function CampoValor({ id, valor, onChange, grande, autoFocus, rotulo, negativo, prefixo = 'R$' }: { id?: string; valor: number; onChange: (v: number) => void; grande?: boolean; autoFocus?: boolean; prefixo?: string; rotulo?: string; /** aceita valor negativo (tecla −) */ negativo?: boolean }) {
   const [neg, setNeg] = useState(valor < 0), [contas, setContas] = useState<number[]>([]), somado = contas.reduce((a, b) => a + b, 0), atual = valor - somado
   const mais = () => { if (atual > 0) setContas([...contas, atual]) }
-  return <span className={`valor-in ${grande ? 'grande' : ''}`}><i aria-hidden>R$</i>
+  return <span className={`valor-in ${grande ? 'grande' : ''}`}><i aria-hidden>{prefixo}</i>
     <input id={id} aria-label={rotulo} autoFocus={autoFocus} inputMode={negativo ? 'text' : 'numeric'} autoComplete="off" placeholder="0,00" value={atual ? soNumero(atual) : neg ? '-' : ''} onKeyDown={e => { if (e.key === '+') { e.preventDefault(); mais() } }}
       onChange={e => { const v = lerDigitos(e.target.value), n = !!negativo && /[-−]/.test(e.target.value); setNeg(n); onChange(somado + (n ? -v : v)) }} />
     {grande && <button type="button" className="valor-mais" aria-label="Somar outro valor" title="Somar outro valor (+)" disabled={atual <= 0} onClick={e => { mais(); e.currentTarget.parentElement?.querySelector('input')?.focus() }}>+</button>}

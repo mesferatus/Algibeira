@@ -1,4 +1,5 @@
 /* Entende frases do dia a dia: "gastei 32,50 no mercado ontem no cartão" → valor, data, conta, categoria. */
+import { chaveLugar } from './analise'
 import type { Data, Lancamento } from './types'
 import { addDays, iso, pad, parse } from './date'
 import { diaNoMes, mesDe, somaMes } from './contas'
@@ -76,7 +77,9 @@ const PISTAS: Record<string, string> = {
 export function adivinharCategoria(d: Data, texto: string, tipo: 'gasto' | 'entrada', descricao = ''): string | undefined {
   const n = plano(texto), cats = d.categorias.filter(c => c.tipo === tipo), desc = plano(descricao).trim()
   // o que você já anotou com esse nome ensina mais que qualquer lista de palavras
-  if (desc) { const igual = [...d.lancamentos].reverse().find(l => l.tipo === tipo && l.categoriaId && plano(l.descricao).trim() === desc && cats.some(c => c.id === l.categoriaId)); if (igual) return igual.categoriaId }
+  if (desc) { const igual = [...d.lancamentos].reverse().find(l => l.tipo === tipo && l.categoriaId && plano(l.descricao).trim() === desc && cats.some(c => c.id === l.categoriaId)); if (igual) return igual.categoriaId
+    // "Padaria do Zé 02" ainda é a Padaria do Zé
+    const k = chaveLugar(descricao), perto = k.length > 3 && [...d.lancamentos].reverse().find(l => l.tipo === tipo && l.categoriaId && chaveLugar(l.descricao) === k && cats.some(c => c.id === l.categoriaId)); if (perto) return perto.categoriaId }
   const pelonome = cats.filter(c => plano(c.nome).length > 2 && new RegExp(`\\b${plano(c.nome).replace(/[^\w ]/g, '.')}\\b`).test(n)).sort((a, b) => b.nome.length - a.nome.length)[0]
   if (pelonome) return pelonome.id
   for (const [id, p] of Object.entries(PISTAS)) { const c = cats.find(x => x.id === id || plano(x.nome) === id); if (c && new RegExp(`\\b(${p})\\b`).test(n)) return c.id }

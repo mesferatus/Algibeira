@@ -4,8 +4,8 @@ import { semExemplos } from './padrao'
 
 type Item = { id: string; editadoEm?: string; dias?: string[]; feitos?: string[]; qtd?: Record<string, number>; custos?: Record<string, number> }
 /** ajustes que são só de cada aparelho: não viajam */
-const DAQUI: (keyof Settings)[] = ['pinHash', 'digital', 'esconder', 'travaEm', 'letra', 'discreto', 'larguraMenu', 'densidade', 'avisos', 'tourVisto', 'novidadesVista']
-export function semOsDaqui(d: Data): Data { const settings = { ...d.settings }; for (const k of DAQUI) delete settings[k]; return { ...d, settings } }
+const DAQUI: (keyof Settings)[] = ['pinHash', 'digital', 'esconder', 'travaEm', 'letra', 'discreto', 'larguraMenu', 'densidade', 'avisos', 'abas', 'ultimoBackup', 'nuvemLigada', 'tourVisto', 'novidadesVista']
+export function semOsDaqui(d: Data): Data { const settings = { ...d.settings }; for (const k of DAQUI) delete settings[k]; return { ...d, settings, lixeira: undefined } }
 /** como estava na última vez que os aparelhos se falaram: mostra quem mudou o quê */
 export interface Base { settings: Settings; dias: Record<string, string[]> }
 export const baseDe = (d: Data): Base => ({ settings: semOsDaqui(d).settings, dias: Object.fromEntries([...d.habitos.map(h => [h.id, h.dias]), ...d.cuidados.map(c => [c.id, c.feitos])]) })

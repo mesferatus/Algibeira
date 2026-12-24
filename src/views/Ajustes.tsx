@@ -25,6 +25,7 @@ import { GibiFace } from '../components/Gibi'
 import { norm } from '../lib/mercado'
 import { irPara } from '../lib/nav'
 import type { Data } from '../lib/types'
+import { juntarAparelhos } from '../lib/juntarAparelhos'
 import { VERSAO, aplicar, procurar } from '../lib/atualizar'
 
 type SecP = { aberta: string | null; abre: (v: string | null) => void; painel: HTMLElement | null }
@@ -40,8 +41,9 @@ function Sec({ id, icon, title, sub, aberta, abre, painel, children }: SecP & { 
 const ACHAR: [string, string, string][] = [['nuvem', 'Sincronizar celular e PC', 'nuvem github computador outro aparelho'], ['dados', 'Cópia numa pasta', 'backup automático senha'], ['voce', 'Seu nome', 'apelido'], ['voce', 'Semana começa', 'domingo segunda'], ['voce', 'Sons', 'barulho volume'], ['voce', 'Animações', 'movimento'], ['voce', 'Dicas do Gibi', 'tour tutorial ajuda'], ['tema', 'Tema', 'cor visual aparência escuro claro'], ['tema', 'Tema de dia e de noite', 'automático horário'], ['tema', 'Fundo animado', 'neve estrelas'], ['tema', 'Tamanho e cantos', 'compacto denso retos redondos'], ['lembretes', 'Lembretes', 'aviso notificação vencer'], ['contas', 'Contas e cartões', 'banco carteira saldo'], ['contas', 'Conta padrão', 'escolhida'], ['categorias', 'Categorias', 'ícone cor'], ['privacidade', 'PIN', 'senha trancar'], ['privacidade', 'Esconder valores', 'discreto'], ['dados', 'Backup', 'exportar baixar cópia salvar'], ['dados', 'Abrir arquivo', 'importar restaurar'], ['dados', 'Começar do zero', 'apagar tudo'], ['diag', 'Diagnóstico', 'erro problema']]
 const opcoesTema = () => PASTAS.map(p => <optgroup key={p.id} label={p.nome}>{p.temas.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</optgroup>)
 
+const ABAS_POSSIVEIS = [['inicio', 'Início'], ['calendario', 'Calendário'], ['gastos', 'Gastos'], ['compras', 'Compras'], ['contas', 'Contas'], ['gibi', 'Gibi'], ['orcamento', 'Orçamento'], ['envelopes', 'Envelopes'], ['carteira', 'Investimentos'], ['planejar', 'Planejar'], ['insights', 'Insights'], ['rotina', 'Rotina']] as const
 export default function Ajustes() {
-  const { data, setSettings, trocarTudo, toast } = useStore(), { abrir } = useEditores(), brl = useBrl(), s = data.settings, mob = useIsMobile()
+  const { data, setSettings, trocarTudo, mudar, toast } = useStore(), { abrir } = useEditores(), brl = useBrl(), s = data.settings, mob = useIsMobile()
   const [aberta, abre] = useState<string | null>(mob ? null : 'voce'), [painel, setPainel] = useState<HTMLElement | null>(null), [cats, setCats] = useState<'gasto' | 'entrada'>('gasto')
   const [buscando, setBuscando] = useState(false), buscar = async () => {
     setBuscando(true); const x = await procurar(); setBuscando(false)
@@ -65,15 +67,22 @@ export default function Ajustes() {
     // o PIN não vai no arquivo: ele é só deste aparelho
     let txt = JSON.stringify({ ...data, settings: { ...s, pinHash: undefined, digital: undefined } })
     if (comSenha) { const a = await perguntar('Senha do arquivo (8 caracteres ou mais)', { senha: true }); if (!a) return; if (a.length < 8) { await avisar('Use pelo menos 8 caracteres'); return } if (await perguntar('Repita a senha', { senha: true }) !== a) { await avisar('As senhas não batem'); return } txt = await cifrar(txt, await chaveDe(a)) }
-    try { if (await entregarArquivo(`algibeira-${today()}.${comSenha ? 'algibeira' : 'json'}`, txt)) toast(comSenha ? 'Backup com senha pronto. Guarde a senha junto com você.' : 'Backup pronto. Guarde num lugar seguro: ele não tem senha.') }
+    try { if (await entregarArquivo(`algibeira-${today()}.${comSenha ? 'algibeira' : 'json'}`, txt)) { setSettings({ ultimoBackup: today() }); toast(comSenha ? 'Backup com senha pronto. Guarde a senha junto com você.' : 'Backup pronto. Guarde num lugar seguro: ele não tem senha.') } }
     catch { await avisar('Não consegui criar o arquivo de backup. Tente de novo.') }
+  }
+  const modoJuntar = useRef(false)
+  const juntarCom = async (d: Data, de: string) => {
+    const n = juntarAparelhos(data, d), novos = n.lancamentos.length - data.lancamentos.length
+    if (!await confirmar(`Juntar com os dados ${de}?\n\n${novos > 0 ? `Entram ${novos} lançamentos.` : 'Nenhum lançamento novo.'} O que mudou nos dois lados fica com a versão mais nova, e seus ajustes continuam os daqui.`, { ok: 'Juntar' })) return
+    try { await makeBackup(data, true) } catch { await avisar('Não consegui guardar a cópia do que está aqui, então não juntei nada.'); return }
+    mudar(() => ({ ...n, settings: data.settings }), 'Dados juntados ✓'); setBks(await listBackups())
   }
   const usar = async (d: Data, de: string) => {
     if (!await confirmar(`Trocar tudo que está no app pelos dados ${de}?\n\n${d.lancamentos.length} lançamentos, ${d.contas.length} contas. Antes disso eu guardo uma cópia do que está aqui.`, { ok: 'Trocar' })) return
     try { await makeBackup(data, true) } catch { if (!await confirmar('Não consegui guardar a cópia do que está aqui. Trocar mesmo assim?', { ok: 'Trocar', perigo: true })) return }
     trocarTudo({ ...d, settings: { ...d.settings, onboarded: true, exemplosVistos: true, pinHash: s.pinHash, digital: s.digital, userName: d.settings.userName || s.userName } }); setBks(await listBackups()); toast('Dados trocados ✓')
   }
-  const doArquivo = async (f?: File) => { if (!f) return; try { let t = (await f.text()).trim(); if (estaCifrado(t)) { const senha = await perguntar('Este arquivo tem senha', { senha: true }); if (!senha) return; t = await decifrar(t, await chaveDe(senha, salDe(t))) } await usar(lerBackup(t), `do arquivo ${f.name}`) } catch (e) { await avisar((e as Error).message) } finally { if (arq.current) arq.current.value = '' } }
+  const doArquivo = async (f?: File) => { if (!f) return; try { let t = (await f.text()).trim(); if (estaCifrado(t)) { const senha = await perguntar('Este arquivo tem senha', { senha: true }); if (!senha) return; t = await decifrar(t, await chaveDe(senha, salDe(t))) } await (modoJuntar.current ? juntarCom : usar)(lerBackup(t), `do arquivo ${f.name}`) } catch (e) { await avisar((e as Error).message) } finally { if (arq.current) arq.current.value = '' } }
   const porPin = async () => {
     const a = await perguntar('Escolha um PIN de 4 a 8 números', { senha: true, inputMode: 'numeric' }); if (!a) return
     if (!/^\d{4,8}$/.test(a)) { await avisar('Use só números, de 4 a 8 dígitos'); return }
@@ -91,6 +100,7 @@ export default function Ajustes() {
           <div className="field"><span className="rot">Semana começa</span><Seg value={String(s.weekStart) as '0' | '1'} onChange={v => setSettings({ weekStart: Number(v) as 0 | 1 })} options={[{ v: '1', l: 'Segunda' }, { v: '0', l: 'Domingo' }]} /></div>
           <div className="field"><span className="rot">Sons</span><Seg value={s.sounds === false ? 'off' : 'on'} onChange={v => setSettings({ sounds: v === 'on' })} options={[{ v: 'on', l: 'Ligados' }, { v: 'off', l: 'Desligados' }]} /></div>
           <div className="field"><span className="rot">Animações</span><Seg value={s.menosAnimacao ? 'off' : 'on'} onChange={v => setSettings({ menosAnimacao: v === 'off' })} options={[{ v: 'on', l: 'Todas' }, { v: 'off', l: 'Menos' }]} /></div></div>
+          <div className="field" style={{ marginTop: 14 }}><span className="rot">Barra de baixo do celular (escolha 4)</span><div className="row wrap">{ABAS_POSSIVEIS.map(([id, l]) => { const at = s.abas ?? ['inicio', 'calendario', 'gastos', 'compras'], on = at.includes(id); return <button key={id} type="button" className={`chip ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => { const n = on ? at.filter(x => x !== id) : [...at, id].slice(-4); setSettings({ abas: n }) }}>{on ? `${at.indexOf(id) + 1}. ` : ''}{l}</button> })}</div>{s.abas && s.abas.length < 4 && <small className="muted">Falta escolher {4 - s.abas.length}. Até lá fica como era.</small>}</div>
           <div className="row wrap" style={{ gap: 8, marginTop: 14 }}><Btn variant="sm soft" onClick={() => setSettings({ tourVisto: false })}>👋 Ver as dicas do Gibi</Btn><Btn variant="sm ghost" onClick={() => irPara('gibi')}>👗 Vestir o Gibi</Btn></div></Sec>
         <Sec id="tema" {...p} icon={<span className="sec-sw" style={{ background: `linear-gradient(135deg, ${tema.c[1]}, ${tema.c[2]})` }} />} title="Tema" sub={tema.name}>
           <div className="pastas-tema">{PASTAS.map(g => <details key={g.id} className="pasta-tema" open={g.temas.some(t => t.id === s.theme)}><summary><b>{g.nome}</b><small className="muted">{g.temas.length} temas</small><span className="pasta-sw">{g.temas.slice(0, 5).map(t => <i key={t.id} style={{ background: `linear-gradient(135deg, ${t.c[1]}, ${t.c[2]})` }} />)}</span></summary>
@@ -109,6 +119,7 @@ export default function Ajustes() {
           <label className="marca"><input type="checkbox" checked={!!s.avisos} onChange={e => void avisos(e.target.checked)} />Me lembrar</label>
           {s.avisos && <><div className="grid ajuste-grid"><div className="field"><label htmlFor="aj-hora">Horário</label><input id="aj-hora" className="input" type="time" value={s.avisos.hora} onChange={e => e.target.value && setSettings({ avisos: { ...s.avisos!, hora: e.target.value } })} /></div>
             <div className="field"><label htmlFor="aj-antes">Contas a pagar</label><select id="aj-antes" className="select" value={s.avisos.antes} onChange={e => setSettings({ avisos: { ...s.avisos!, antes: Number(e.target.value) } })}><option value={0}>Só no dia</option><option value={1}>1 dia antes e no dia</option><option value={2}>2 dias antes e no dia</option><option value={3}>3 dias antes e no dia</option><option value={5}>5 dias antes e no dia</option></select></div></div>
+            <label className="marca"><input type="checkbox" checked={s.resumos !== false} onChange={e => setSettings({ resumos: e.target.checked })} />Resumo da semana (segunda) e do mês (dia 1º)</label>
             {prox.length > 0 && <div><div className="qa-sec">Próximos</div>{prox.map(a => <div key={a.id} className="list-row"><span style={{ flex: 1 }}>{a.titulo}</span><small className="muted">{a.quando.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</small></div>)}</div>}
             {(s.pinHash || s.discreto) && <p className="muted">Com PIN ou valores escondidos, o lembrete não mostra quanto é.</p>}</>}</Sec>
         <Sec id="contas" {...p} icon="🏦" title="Contas e cartões" sub={data.contas.filter(c => !c.arquivada).map(c => c.nome).join(', ')}>
@@ -128,7 +139,7 @@ export default function Ajustes() {
           <div className="field"><span className="rot">Valores na tela</span><Seg value={s.discreto ? 'off' : 'on'} onChange={v => setSettings({ discreto: v === 'off' })} options={[{ v: 'on', l: 'Mostrar' }, { v: 'off', l: 'Esconder' }]} /></div></Sec>
         <Sec id="dados" {...p} icon="💾" title="Backup e dados" sub={bks[0] ? `última cópia ${new Date(bks[0].at).toLocaleDateString('pt-BR')}` : 'cópia automática todo dia'}>
           <p className="muted">Uma cópia por dia fica aqui no aparelho (as 7 últimas). Ela some se o app for apagado, então guarde também um arquivo fora daqui.</p>
-          <div className="row wrap"><Btn variant="soft" onClick={() => void baixar()}>⬇ Baixar backup</Btn><Btn onClick={() => arq.current?.click()}>📂 Abrir arquivo</Btn><input ref={arq} type="file" accept=".json,.algibeira,.txt,application/json,application/octet-stream,text/plain" hidden aria-label="Arquivo de backup" onChange={e => void doArquivo(e.target.files?.[0])} /></div>
+          <div className="row wrap"><Btn variant="soft" onClick={() => void baixar()}>⬇ Baixar backup</Btn><Btn onClick={() => { modoJuntar.current = false; arq.current?.click() }}>📂 Abrir arquivo</Btn><Btn variant="ghost" onClick={() => { modoJuntar.current = true; arq.current?.click() }}>🔗 Juntar com um arquivo</Btn><input ref={arq} type="file" accept=".json,.algibeira,.txt,application/json,application/octet-stream,text/plain" hidden aria-label="Arquivo de backup" onChange={e => void doArquivo(e.target.files?.[0])} /></div>
           <label className="marca"><input type="checkbox" checked={comSenha} onChange={e => setComSenha(e.target.checked)} />Pôr senha no arquivo baixado</label>
           <AjustePasta />
           {bks.length > 0 && <div>{bks.map(b => <div key={b.at} className="list-row"><span style={{ flex: 1 }}>{new Date(b.at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })} <small className="muted">· {b.data.lancamentos?.length ?? 0} lançamentos</small></span><Btn variant="sm" onClick={async () => { try { await usar(lerBackup(JSON.stringify(b.data)), 'desta cópia') } catch (e) { await avisar((e as Error).message) } }}>Voltar para esta</Btn></div>)}</div>}
