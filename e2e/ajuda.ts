@@ -15,7 +15,15 @@ export async function entrar(page: Page, exemplos = false) {
   await page.getByRole('dialog', { name: 'Dicas do Gibi' }).getByRole('button', { name: 'Pular' }).click()
   await expect(page.locator('.tour2')).toHaveCount(0)
 }
+const oculta = (page: Page) => page.locator('html.nav-oculta')
+/** no celular a barra some ao rolar para baixo; rolar um pouco para cima traz de volta */
+export async function mostrarBarra(page: Page) {
+  if (!await oculta(page).count()) return
+  await page.mouse.move(4, 600); await page.mouse.wheel(0, -150)
+  await expect(oculta(page)).toHaveCount(0)
+}
 export async function ir(page: Page, nome: string) {
+  await mostrarBarra(page)
   const nav = page.getByRole('navigation', { name: 'Telas' }), b = nav.getByRole('button', { name: nome, exact: true })
   if (await b.isVisible()) await b.click()
   else { await page.getByRole('button', { name: /^Mais telas/ }).click(); await page.locator('.sheet').getByRole('button', { name: nome, exact: true }).click() }

@@ -70,7 +70,7 @@ function Casca() {
   const nome = s.userName.split(' ')[0], pronto = !!s.onboarded && !travado
 
   useEffect(() => { if (!splash) return; try { sessionStorage.setItem('algibeira:splash', '1') } catch { /* sem acesso */ } const t = setTimeout(() => setSplash(false), 1250); return () => clearTimeout(t) }, [splash])
-  useEffect(() => { guarda('algibeira:view', view); document.title = `${NAV.find(n => n.id === view)!.l} · Algibeira`; window.scrollTo(0, 0) }, [view])
+  useEffect(() => { guarda('algibeira:view', view); document.title = `${NAV.find(n => n.id === view)!.l} · Algibeira`; window.scrollTo(0, 0); document.documentElement.classList.remove('nav-oculta') }, [view])
   useEffect(() => { guarda('algibeira:compact', compacto ? '1' : '0') }, [compacto])
   useEffect(() => { setSoundOn(s.sounds !== false) }, [s.sounds])
   useEffect(() => { setTemaSom(s.theme) }, [s.theme])
@@ -110,7 +110,7 @@ function Casca() {
     if (!mob) return
     const pos = new WeakMap<EventTarget, number>(), raiz = document.documentElement; let t = 0
     const rola = (e: Event) => { const el = (e.target === document ? document.scrollingElement : e.target) as HTMLElement | null; if (!el || el.closest?.('.modal, .sheet, .leque-bg, .gibi-janela, .rc')) return
-      const y = el.scrollTop, a = pos.get(el) ?? y; pos.set(el, y); if (y < 40 || y - a < -8) raiz.classList.remove('nav-oculta'); else if (y - a > 10 && el.scrollHeight - el.clientHeight > 200) raiz.classList.add('nav-oculta') }
+      const y = el.scrollTop, a = pos.get(el) ?? y; pos.set(el, y); if (y < 40 || y - a < -8 || y + el.clientHeight >= el.scrollHeight - 4) raiz.classList.remove('nav-oculta'); else if (y - a > 10 && el.scrollHeight - el.clientHeight > 200) raiz.classList.add('nav-oculta') }
     const foco = (e: FocusEvent) => { const el = e.target as HTMLElement; if (!el.matches?.('input:not([type=checkbox]):not([type=radio]), select, textarea')) return; clearTimeout(t); t = window.setTimeout(() => el.scrollIntoView({ block: 'center', behavior: 'smooth' }), 320) }
     document.addEventListener('scroll', rola, { capture: true, passive: true }); document.addEventListener('focusin', foco)
     return () => { clearTimeout(t); document.removeEventListener('scroll', rola, { capture: true }); document.removeEventListener('focusin', foco); raiz.classList.remove('nav-oculta') }

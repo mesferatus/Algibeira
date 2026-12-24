@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
-import { entrar, ir, janela } from './ajuda'
+import { entrar, ir, janela, mostrarBarra } from './ajuda'
 
 const hero = (p: Page) => p.locator('.hero .big')
 
@@ -122,6 +122,18 @@ test('celular: o + abre o leque', async ({ page, isMobile }) => {
   await page.getByRole('button', { name: 'Criar', exact: true }).click()
   await page.getByRole('menuitem', { name: /Conta/ }).click()
   await expect(janela(page).getByLabel('Nome')).toBeVisible()
+})
+
+test('celular: a barra some ao rolar e volta ao subir, no fim da página e ao trocar de tela', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'no computador o menu é fixo')
+  await entrar(page, true)
+  const some = page.locator('html.nav-oculta'), rola = async (y: number) => { await page.mouse.move(4, 600); // na margem, fora das listas que rolam por dentro
+    for (let i = 0; i < 5; i++) { await page.mouse.wheel(0, y / 5); await page.waitForTimeout(60) } } // em passos, como um dedo
+  await rola(300); await expect(some).toHaveCount(1)
+  await mostrarBarra(page)
+  await rola(300); await expect(some).toHaveCount(1)
+  await rola(9000); await expect(some).toHaveCount(0)
+  await ir(page, 'Gastos'); await expect(some).toHaveCount(0)
 })
 
 test('quem já usava a versão anterior abre com tudo no lugar', async ({ page }) => {
