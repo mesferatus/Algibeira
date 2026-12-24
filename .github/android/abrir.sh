@@ -17,10 +17,12 @@ abrir 15; conferir reaberto
 sleep 5; timeout 40 adb exec-out screencap -p > saida/reaberto.png
 echo "== atualização sozinha"
 servir boa; abrir; T=90 conferir pronta $((N + 1))
-abrir 15; conferir versao $((N + 1))
+# sai do app: ele troca sozinho em segundo plano; ao voltar, já é a versão nova com os mesmos dados
+adb shell input keyevent KEYCODE_HOME; sleep 30; adb shell am start -W -n $P/.MainActivity; sleep 8; conferir versao $((N + 1))
 abrir; conferir versao $((N + 1)) # continua nela
 echo "== versão que não abre"
 servir quebrada; abrir; T=90 conferir pronta $((N + 2))
+sleep 10 # o Android leva alguns segundos para gravar no disco
 for i in 1 2 3 4; do abrir 5; done
 abrir; conferir versao "$N" # voltou para a do APK, com os dados
 kill $S

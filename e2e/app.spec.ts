@@ -90,7 +90,7 @@ test('conversa com o Gibi: anota, desfaz e responde', async ({ page }) => {
   await page.locator('.main').getByRole('button', { name: /Desfazer/ }).click()
   await ir(page, 'Início'); await expect(hero(page)).toHaveText(/1\.000,00/)
   await ir(page, 'Gibi'); await diz('posso gastar 150?')
-  await expect(page.getByText(/Depois disso ainda ficam/)).toContainText('850,00')
+  await expect(page.getByRole('paragraph').filter({ hasText: 'Depois disso ainda ficam' })).toContainText('850,00')
 })
 
 test('rotina: hábito marcado e cuidado da casa ficam guardados', async ({ page }) => {

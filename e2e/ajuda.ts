@@ -25,6 +25,6 @@ export async function ir(page: Page, nome: string) {
   else { await page.getByRole('button', { name: /^Mais telas/ }).click(); await page.locator('.sheet').getByRole('button', { name: nome, exact: true }).click() }
   await expect(page.locator('.sheet')).toHaveCount(0)
   // no celular a saudação do Início fica na barra de cima, então lá o sinal é o cartão do saldo
-  await expect(nome === 'Início' ? page.getByText('Quanto eu tenho') : page.getByRole('heading', { level: 1, name: nome })).toBeVisible()
+  await expect(nome === 'Início' ? page.locator('.hero').getByText('Quanto eu tenho') : page.getByRole('heading', { level: 1, name: nome })).toBeVisible()
 }
 export const janela = (page: Page) => page.locator('.overlay .modal').last()

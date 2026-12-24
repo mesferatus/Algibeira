@@ -20,7 +20,7 @@ if (modo === 'valores') { await ate('já abriu com os valores', `${comDados} && 
 if (modo === 'reaberto') { await ate('reabriu com os dados', `!document.querySelector('.ob') && /R\\$\\s*\\d/.test(document.querySelector('.hero')?.innerText ?? '')`); process.exit(0) }
 await ate('boas-vindas', `document.body.innerText.includes('Eu sou o Gibi')`)
 await toca('Continuar'); await ate('começo', `document.body.innerText.includes('Como quer começar')`)
-await toca('Com exemplos'); await toca('Começar'); await ate('início', `!document.querySelector('.ob') && document.body.innerText.includes('Quanto eu tenho')`)
+await toca('Com exemplos'); await toca('Começar'); await ate('início', `!document.querySelector('.ob') && document.querySelector('.hero')?.innerText.includes('Quanto eu tenho')`)
 await new Promise(r => setTimeout(r, 3000))
 await ate('dados guardados no aparelho', `!!localStorage.getItem('algibeira:data')`)
 const f = await Promise.race([cmd('Page.captureScreenshot', { format: 'png' }), new Promise(r => setTimeout(r, 20000))])
