@@ -4,8 +4,15 @@
 set -u
 P=com.algibeira.app; R=0; N=$(cat teste/versao.txt)
 falhou() { echo "FALHOU: $1"; R=1; }
-abrir() { timeout 20 adb shell am force-stop $P; timeout 60 adb shell am start -W -n $P/.MainActivity; sleep "${1:-12}"; adb forward tcp:9222 localabstract:webview_devtools_remote_$(adb shell pidof $P | tr -d '\r'); }
-conferir() { timeout "${T:-60}" node .github/android/conferir.mjs "$@" || falhou "$*"; }
+# liga a porta 9222 ao WebView do app que está aberto agora: espera o endereço existir de verdade, em vez de confiar num tempo fixo
+ligar() {
+  local s; for _ in $(seq 40); do s=$(adb shell cat /proc/net/unix | tr -d '\r' | grep -o "webview_devtools_remote_$(adb shell pidof $P | tr -d '\r')$" | head -1); [ -n "$s" ] && break; sleep 1; done
+  echo "WebView: ${s:-nenhum}"; [ -n "$s" ] || { quem; s=webview_devtools_remote_$(adb shell pidof $P | tr -d '\r'); }; adb forward tcp:9222 "localabstract:$s"
+}
+# por que o app não está de pé: o que o Android anotou sobre ele
+quem() { echo "processo: $(adb shell pidof $P)"; adb logcat -d | grep -E "$P" | grep -E "ActivityManager|died|Killing|ANR|crash|lowmemory" | tail -15; }
+abrir() { timeout 20 adb shell am force-stop $P; timeout 60 adb shell am start -W -n $P/.MainActivity; sleep "${1:-12}"; ligar; }
+conferir() { timeout "${T:-60}" node .github/android/conferir.mjs "$@" || { falhou "$*"; quem; }; }
 servir() { [ -n "${S:-}" ] && kill $S; (cd "teste/$1" && exec python3 -m http.server 8123 >/dev/null 2>&1) & S=$!; sleep 1; }
 # o emulador não tem placa de vídeo: o WebView desenha pelo processador, sem GPU (só vale neste aparelho de teste)
 adb shell "echo '_ --disable-gpu-rasterization --disable-accelerated-2d-canvas' > /data/local/tmp/webview-command-line"
@@ -19,7 +26,7 @@ sleep 5; timeout 40 adb exec-out screencap -p > saida/reaberto.png
 echo "== atalho e compartilhar de outro app"
 timeout 60 adb shell am start -W -n $P/.MainActivity --es atalho gasto; conferir janela 'Novo lançamento'
 timeout 20 adb shell am force-stop $P; adb shell "am start -W -n $P/.MainActivity -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'Comprovante de Pix R\$ 45,90 para Padaria Exemplo'"; sleep 12
-adb forward tcp:9222 localabstract:webview_devtools_remote_$(adb shell pidof $P | tr -d '\r'); conferir janela '45,90'
+ligar; conferir janela '45,90'
 adb shell dumpsys appwidget | grep -q WidgetSaldo || falhou "widget não registrado"
 adb shell dumpsys shortcut $P | grep -q "id=gibi" || falhou "atalhos do ícone"
 echo "== atualização sozinha"
