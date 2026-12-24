@@ -14,10 +14,12 @@ import { Lock } from './components/Lock'
 import { BoasVindas } from './components/BoasVindas'
 import { Sincronia } from './components/Nuvem'
 import { Busca } from './components/Busca'
-import { agenda, emAberto, livreAgora, mais as addDias, mesDe, noEnvelope, orcamento } from './lib/contas'
+import { agenda, emAberto, livreAgora, mais as addDias, mesDe, orcamento, totalEnvelope } from './lib/contas'
 import { conquistas } from './lib/conquistas'
 import { adiar, agendarNoAparelho, avisarNaAba, ouvirToques, type Toque } from './lib/avisos'
 import { quitar } from './lib/quitar'
+import { renderSozinho } from './lib/render'
+import { limparAnexos } from './lib/anexos'
 import { NOVIDADES } from './lib/novidades'
 import { gibiLevel } from './lib/niveis'
 import { temaDaRoupa } from './lib/temasRoupa'
@@ -37,7 +39,7 @@ import { season } from './lib/epoca'
 import { play, setSoundOn, setTemaSom } from './lib/sound'
 import Inicio from './views/Inicio'
 
-const carregar = { Calendario: () => import('./views/Calendario'), Gastos: () => import('./views/Gastos'), Compras: () => import('./views/Compras'), Gibi: () => import('./views/Gibi'), Planejar: () => import('./views/Planejar'), Contas: () => import('./views/Contas'), Orcamento: () => import('./views/Orcamento'), Envelopes: () => import('./views/Envelopes'), Carteira: () => import('./views/Carteira'), Insights: () => import('./views/Insights'), Rotina: () => import('./views/Rotina'), Ajustes: () => import('./views/Ajustes') }
+const carregar = { Calendario: () => import('./views/Calendario'), Gastos: () => import('./views/Gastos'), Compras: () => import('./views/Compras'), Gibi: () => import('./views/Gibi'), Planejar: () => import('./views/Planejar'), Contas: () => import('./views/Contas'), Orcamento: () => import('./views/Orcamento'), Envelopes: () => import('./views/Envelopes'), Carteira: () => import('./views/Carteira'), Insights: () => import('./views/Insights'), Rotina: () => import('./views/Rotina'), Vida: () => import('./views/Vida'), Ajustes: () => import('./views/Ajustes') }
 /** as 4 primeiras são as abas do celular; as outras ficam em "Mais" */
 const NAV = [
   { id: 'inicio', l: 'Início', i: 'home', k: '1', C: Inicio },
@@ -52,6 +54,7 @@ const NAV = [
   { id: 'planejar', l: 'Planejar', i: 'bussola', k: '', C: lazy(carregar.Planejar) },
   { id: 'insights', l: 'Insights', i: 'chart', k: '0', C: lazy(carregar.Insights) },
   { id: 'rotina', l: 'Rotina', i: 'heart', k: '', C: lazy(carregar.Rotina) },
+  { id: 'vida', l: 'Vida', i: 'note', k: '', C: lazy(carregar.Vida) },
   { id: 'ajustes', l: 'Ajustes', i: 'gear', k: '', C: lazy(carregar.Ajustes) },
 ]
 const ABAS = 4
@@ -68,6 +71,7 @@ const MAIS = [
   { id: 'gibi', d: 'Converse e vista ele', bg: 'linear-gradient(135deg, #c9a7ff, #8a5cf6)' },
   { id: 'insights', d: 'Seus gastos de longe', bg: 'linear-gradient(135deg, #8fb8ff, #4f7fe8)' },
   { id: 'rotina', d: 'Hábitos e casa 🔥', bg: 'linear-gradient(135deg, #b5e8a5, #5aa84f)' },
+  { id: 'vida', d: 'Saúde, papéis, viagens', bg: 'linear-gradient(135deg, #a5e3e8, #3f9fb0)' },
   { id: 'ajustes', d: 'Tema, contas, backup', bg: 'linear-gradient(135deg, #b9b2ad, #7d726c)' },
 ]
 const ATALHOS: [string, string][] = [['Ctrl K', 'Buscar e comandos'], ['N', 'Criar (entende a tela em que você está)'], ['Ctrl Alt J', 'Conversar com o Gibi'], ['H', 'Esconder ou mostrar valores'], ['R', 'Recibo do dia'], ['Alt 1…0', 'Ir direto para uma tela'], ['[  ]', 'Tela anterior / próxima'], ['Ctrl B', 'Recolher ou abrir o menu'], ['Ctrl Z / Ctrl Y', 'Desfazer / refazer'], ['Esc', 'Fechar a janela'], ['?', 'Esta lista']]
@@ -76,7 +80,7 @@ const ola = () => { const h = new Date().getHours(); return h < 12 ? 'Bom dia' :
 const guarda = (k: string, v?: string) => { try { if (v !== undefined) localStorage.setItem(k, v); return localStorage.getItem(k) } catch { return null } }
 
 function Casca() {
-  const { data, mudar, setSettings, toast, undo, redo } = useStore(), { abrir } = useEditores(), brl = useBrl(), s = data.settings
+  const { data, mudar, deOutro, setSettings, toast, undo, redo } = useStore(), { abrir } = useEditores(), brl = useBrl(), s = data.settings
   const [view, setView] = useState(() => { const v = guarda('algibeira:view'); return NAV.some(n => n.id === v) ? v! : 'inicio' })
   const mob = useIsMobile(), [papo, setPapo] = useState(false), [leque, setLeque] = useState(false), [recibo, setRecibo] = useState(false), [teclas, setTeclas] = useState(false), [festa, setFesta] = useState<{ n: number; icone?: string } | null>(null)
   // no celular a pessoa escolhe o que fica na barra de baixo; o resto vai para o menu
@@ -143,6 +147,9 @@ function Casca() {
     else if (pedido.nome || pedido.erro) toast(pedido.erro ?? 'Ainda não sei ler esse tipo de arquivo')
   }, [pronto, pedido, abrir, toast])
   useEffect(() => { if (!s.onboarded) return; const t = setTimeout(() => atualizarWidget(data), 1500); return () => clearTimeout(t) }, [data, s.onboarded])
+  // CDB em % do CDI: o valor de hoje anda sozinho, fora do desfazer
+  useEffect(() => { const ver = () => { if (renderSozinho(vivo.current) !== vivo.current) deOutro(renderSozinho) }; ver(); document.addEventListener('visibilitychange', ver); return () => document.removeEventListener('visibilitychange', ver) }, [data.investimentos, s.taxas, deOutro])
+  useEffect(() => { if (!s.onboarded) return; const t = setTimeout(() => void limparAnexos(vivo.current).catch(e => logErro('limpar anexos', e)), 20_000); return () => clearTimeout(t) }, [s.onboarded])
   useEffect(() => esconderNosRecentes(!!(s.esconder ?? s.pinHash)), [s.esconder, s.pinHash])
   // botão voltar do Android: fecha o menu, depois volta ao Início, depois sai
   const voltar = useRef<() => boolean>(() => false); voltar.current = () => { if (travado) return false; if (leque) { setLeque(false); return true } if (mais) { setMais(false); return true } if (papo) { setPapo(false); return true } if (view !== 'inicio') { setView('inicio'); return true } return false }
@@ -173,7 +180,7 @@ function Casca() {
   }, [pronto, toque, abrir, toast, mudar, brl])
   useEffect(() => { if (!pronto || !s.avisos) return; const v = () => avisarNaAba(vivo.current, a => { play('ding'); toast(`🔔 ${a.titulo}`) }); const t = setTimeout(v, 4000), i = setInterval(v, 60_000); return () => { clearTimeout(t); clearInterval(i) } }, [pronto, s.avisos, toast])
   // comemorações: envelope cheio, conquista nova, tudo de hoje pago. Só quando muda com o app aberto.
-  const cheios = data.envelopes.filter(e => e.meta && noEnvelope(data, e.id) >= e.meta).map(e => e.id).join(), ganhas = useMemo(() => conquistas(data), [data]), idsG = ganhas.filter(c => c.ganhou).map(c => c.id).join(), abertasHoje = emAberto(data, 0).length, anotados = data.lancamentos.length + data.compras.length, nTudo = data.contas.length
+  const cheios = data.envelopes.filter(e => e.meta && totalEnvelope(data, e.id) >= e.meta).map(e => e.id).join(), ganhas = useMemo(() => conquistas(data), [data]), idsG = ganhas.filter(c => c.ganhou).map(c => c.id).join(), abertasHoje = emAberto(data, 0).length, anotados = data.lancamentos.length + data.compras.length, nTudo = data.contas.length
   const antesF = useRef({ cheios, idsG, abertasHoje, anotados, nTudo })
   useEffect(() => {
     const a = antesF.current, tem = (x: string, y: string) => y.split(',').some(i => i && !x.split(',').includes(i)); antesF.current = { cheios, idsG, abertasHoje, anotados, nTudo }

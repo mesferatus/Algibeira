@@ -54,8 +54,9 @@ export function rendeuNoMes(i: Investimento, mes = mesDe(today())) {
   return a && b && mesDe(b.data) === mes ? b.atual - a.atual - (b.aplicado - a.aplicado) : null
 }
 export function comAporte(i: Investimento, data: string, valor: number): Investimento {
+  // o valor estimado do dia vira ponto de verdade: senão a próxima estimativa esqueceria o aporte
   const antes = pontoEm(i, data), comHoje = i.hist.some(h => h.data === data) ? i.hist : [...i.hist, { ...antes, data }]
-  return { ...i, hist: comHoje.map(h => h.data >= data ? { ...h, aplicado: Math.max(0, h.aplicado + valor), atual: Math.max(0, h.atual + valor) } : h).sort((a, b) => a.data.localeCompare(b.data)) }
+  return { ...i, hist: comHoje.map(h => h.data >= data ? { data: h.data, aplicado: Math.max(0, h.aplicado + valor), atual: Math.max(0, h.atual + valor) } : h).sort((a, b) => a.data.localeCompare(b.data)) }
 }
 
 // ---------------- mês ----------------
@@ -230,6 +231,8 @@ export function cartaoSolto(d: Data, hoje = today()) {
 // ---------------- envelopes ----------------
 /** divisão combinada para este recebimento (acha mesmo se o dia dele mudou depois) */
 export const divisaoDe = (d: Data, v: Pick<Vencimento, 'c' | 'chave'>) => d.divisoes.find(x => x.id === `${v.c.id}:${v.chave}`) ?? d.divisoes.find(x => x.id.startsWith(`${v.c.id}:`) && mesmoVenc(v.c, x.id.slice(v.c.id.length + 1), v.chave))
+/** o que está no envelope mais o que ele tem investido: é o que conta para a meta */
+export const totalEnvelope = (d: Data, id: string) => Math.max(0, noEnvelope(d, id)) + soma(d.investimentos.filter(i => i.envelopeId === id), i => pontoEm(i).atual)
 export const noEnvelope = (d: Data, id: string) => soma(d.movs.filter(m => m.envelopeId === id), m => m.valor)
 export const separado = (d: Data) => soma(d.envelopes, e => Math.max(0, noEnvelope(d, e.id)))
 /** quanto guardar por mês para bater a meta no prazo */

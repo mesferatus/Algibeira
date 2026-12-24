@@ -1,5 +1,14 @@
 /** O que mudou em cada versão, da mais nova para a mais antiga. */
 export const NOVIDADES: { id: string; itens: [string, string][] }[] = [
+  { id: '2026-12-24f', itens: [
+    ['🩺', 'Tela Vida: consultas, remédios, documentos, garantias, moto, pets, viagens, estudos e diário, com lembretes'],
+    ['📎', 'Foto do recibo ou PDF junto do gasto. Vai também no arquivo de backup'],
+    ['🥫', 'Compras: despensa, modelos de lista, cardápio da semana e onde sua lista sai mais barata'],
+    ['📈', 'CDB rende sozinho pela % do CDI, meta de aporte, divisão da carteira e proventos'],
+    ['✉️', 'Um investimento pode guardar o dinheiro de um envelope e contar para a meta'],
+    ['🧾', 'Resumo do ano para ajudar no Imposto de Renda'],
+    ['🧹', 'Cuidados da casa com rodízio entre as pessoas'],
+  ] },
   { id: '2026-12-24e', itens: [
     ['⭐', 'Gastos favoritos: “café, R$ 6” num toque só'],
     ['🏷️', 'Etiquetas, separar um gasto em categorias, reembolso, rachar com alguém e outra moeda'],

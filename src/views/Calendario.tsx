@@ -9,6 +9,7 @@ import type { Lancamento } from '../lib/types'
 import { useLembrado } from '../lib/lembrar'
 import { feriado } from '../lib/feriados'
 import { daCasa } from '../lib/rotina'
+import { proximos } from '../lib/fichas'
 import { MONTHS, WD, fmt, iso, monthGrid, parse, today } from '../lib/date'
 
 interface Outro { id: string; icone: string; nome: string; f: () => void }
@@ -28,6 +29,7 @@ export default function Calendario() {
     if (ver === 'tudo') {
       for (const { c, quando } of daCasa(data, hoje)) if (quando >= a && quando <= b) em(quando < hoje ? hoje : quando).os.push({ id: c.id, icone: c.icone, nome: c.nome, f: () => abrir({ k: 'cuidado', c }) })
       for (const i of data.itens) if (i.prazo && !i.feito && i.prazo >= a && i.prazo <= b) em(i.prazo).os.push({ id: i.id, icone: '🛍️', nome: i.nome, f: () => abrir({ k: 'item', lista: i.lista, i }) })
+      for (const p of proximos(data, hoje)) { const q = p.data < hoje ? hoje : p.data; if (q >= a && q <= b) em(q).os.push({ id: p.chave, icone: p.icone, nome: p.nome, f: () => abrir({ k: 'ficha', tipo: p.f.tipo, x: p.f }) }) }
       for (const i of data.investimentos) if (i.vencimento && i.vencimento >= a && i.vencimento <= b) em(i.vencimento).os.push({ id: i.id, icone: '📈', nome: `${i.nome} vence`, f: () => abrir({ k: 'invest', i }) })
     }
     return m

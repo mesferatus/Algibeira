@@ -13,7 +13,7 @@ const precache = (): Plugin => ({
 })
 
 // Política de segurança de conteúdo (só na publicação; no modo dev o Vite precisa de script inline).
-// Tudo vem do próprio app. A única saída permitida é o GitHub, para quem liga a sincronização (vai cifrado).
+// Tudo vem do próprio app. As saídas permitidas são o GitHub, para quem liga a sincronização (vai cifrado), e o Banco Central, só para buscar o CDI e a inflação quando a pessoa pede.
 export const CSP = [
   "default-src 'self'",
   "script-src 'self'",
@@ -21,7 +21,7 @@ export const CSP = [
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",
   "img-src 'self' data: blob:",
-  "connect-src 'self' https://api.github.com https://gist.githubusercontent.com",
+  "connect-src 'self' https://api.github.com https://gist.githubusercontent.com https://api.bcb.gov.br",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",

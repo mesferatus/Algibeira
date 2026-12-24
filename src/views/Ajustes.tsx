@@ -12,6 +12,7 @@ import { saldoConta } from '../lib/contas'
 import { TIPOS_CONTA } from '../lib/nomes'
 import { PASTAS, THEMES } from '../lib/temas'
 import { hashPin } from '../lib/pin'
+import { exportarAnexos, importarAnexos } from '../lib/anexos'
 import { lerBackup, vazio } from '../lib/padrao'
 import { listBackups, makeBackup, type Backup } from '../lib/backup'
 import { lerErros, limparErros, relatorio } from '../lib/diag'
@@ -65,7 +66,7 @@ export default function Ajustes() {
   const tema = THEMES.find(t => t.id === s.theme) ?? THEMES[0], p: SecP = { aberta, abre, painel: mob ? null : painel }
   const baixar = async () => {
     // o PIN não vai no arquivo: ele é só deste aparelho
-    let txt = JSON.stringify({ ...data, settings: { ...s, pinHash: undefined, digital: undefined } })
+    let txt = JSON.stringify({ ...data, anexos: await exportarAnexos(data), settings: { ...s, pinHash: undefined, digital: undefined } })
     if (comSenha) { const a = await perguntar('Senha do arquivo (8 caracteres ou mais)', { senha: true }); if (!a) return; if (a.length < 8) { await avisar('Use pelo menos 8 caracteres'); return } if (await perguntar('Repita a senha', { senha: true }) !== a) { await avisar('As senhas não batem'); return } txt = await cifrar(txt, await chaveDe(a)) }
     try { if (await entregarArquivo(`algibeira-${today()}.${comSenha ? 'algibeira' : 'json'}`, txt)) { setSettings({ ultimoBackup: today() }); toast(comSenha ? 'Backup com senha pronto. Guarde a senha junto com você.' : 'Backup pronto. Guarde num lugar seguro: ele não tem senha.') } }
     catch { await avisar('Não consegui criar o arquivo de backup. Tente de novo.') }
@@ -82,7 +83,7 @@ export default function Ajustes() {
     try { await makeBackup(data, true) } catch { if (!await confirmar('Não consegui guardar a cópia do que está aqui. Trocar mesmo assim?', { ok: 'Trocar', perigo: true })) return }
     trocarTudo({ ...d, settings: { ...d.settings, onboarded: true, exemplosVistos: true, pinHash: s.pinHash, digital: s.digital, userName: d.settings.userName || s.userName } }); setBks(await listBackups()); toast('Dados trocados ✓')
   }
-  const doArquivo = async (f?: File) => { if (!f) return; try { let t = (await f.text()).trim(); if (estaCifrado(t)) { const senha = await perguntar('Este arquivo tem senha', { senha: true }); if (!senha) return; t = await decifrar(t, await chaveDe(senha, salDe(t))) } await (modoJuntar.current ? juntarCom : usar)(lerBackup(t), `do arquivo ${f.name}`) } catch (e) { await avisar((e as Error).message) } finally { if (arq.current) arq.current.value = '' } }
+  const doArquivo = async (f?: File) => { if (!f) return; try { let t = (await f.text()).trim(); if (estaCifrado(t)) { const senha = await perguntar('Este arquivo tem senha', { senha: true }); if (!senha) return; t = await decifrar(t, await chaveDe(senha, salDe(t))) } const d = lerBackup(t); await (modoJuntar.current ? juntarCom : usar)(d, `do arquivo ${f.name}`); await importarAnexos(t) } catch (e) { await avisar((e as Error).message) } finally { if (arq.current) arq.current.value = '' } }
   const porPin = async () => {
     const a = await perguntar('Escolha um PIN de 4 a 8 números', { senha: true, inputMode: 'numeric' }); if (!a) return
     if (!/^\d{4,8}$/.test(a)) { await avisar('Use só números, de 4 a 8 dígitos'); return }

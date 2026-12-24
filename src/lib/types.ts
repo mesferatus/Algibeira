@@ -53,8 +53,13 @@ export interface Lancamento extends Base {
   reembolsoDe?: string
   /** pagamento ou recebimento desta dívida */
   dividaId?: string
+  /** dividendo ou rendimento pago por este investimento */
+  proventoDe?: string
+  /** foto do recibo ou PDF, guardados só neste aparelho */
+  anexos?: Anexo[]
   criadoEm: string
 }
+export interface Anexo { id: string; nome: string; tipo: string }
 
 export type Repete = 'semanal' | 'quinzenal' | 'mensal' | 'bimestral' | 'trimestral' | 'semestral' | 'anual' | 'unica'
 /** Conta a pagar ou dinheiro a receber, com data. "Pago" é ter um lançamento com o mesmo compromissoId + ref. */
@@ -113,6 +118,9 @@ export interface ItemCompra extends Base {
   preco?: number
   prazo?: string
   link?: string; prioridade?: 'alta' | 'media' | 'baixa'; envelopeId?: string
+  anexos?: Anexo[]
+  /** desejos: preço que a pessoa viu em cada dia */
+  precos?: { data: string; valor: number }[]
 }
 /** Item já comprado: serve para lembrar o último preço e sugerir de novo. */
 export interface Compra extends Base { nome: string; data: string; preco?: number; loja?: string; secao?: string; un?: string; /** de qual lista veio (vazio = mercado) */ lista?: Lista }
@@ -121,7 +129,11 @@ export type TipoInvest = 'cdb' | 'tesouro' | 'lci' | 'acoes' | 'fii' | 'fundo' |
 export interface Investimento extends Base {
   nome: string; tipo: TipoInvest; instituicao?: string; vencimento?: string
   /** pontos digitados, do mais antigo ao mais novo */
-  hist: { data: string; aplicado: number; atual: number }[]
+  hist: { data: string; aplicado: number; atual: number; /** estimado pelo CDI, e não digitado */ auto?: boolean }[]
+  /** rende esta % do CDI: o valor de hoje é estimado a partir do último ponto digitado */
+  cdi?: number
+  /** guarda o dinheiro deste envelope */
+  envelopeId?: string
 }
 
 /** Hábito do dia a dia, com os dias em que foi feito. */
@@ -135,7 +147,33 @@ export interface Habito extends Base {
   hora?: string
 }
 /** Cuidado da casa que se repete a cada tantos dias (trocar filtro, limpar geladeira…). */
-export interface Cuidado extends Base { nome: string; icone: string; cada: number; /** primeira vez, enquanto nunca foi feito */ inicio: string; feitos: string[]; /** quanto custou em cada dia, em centavos */ custos?: Record<string, number>; obs?: string }
+export interface Cuidado extends Base { nome: string; icone: string; cada: number; /** primeira vez, enquanto nunca foi feito */ inicio: string; feitos: string[]; /** quanto custou em cada dia, em centavos */ custos?: Record<string, number>; obs?: string; /** quem faz; com mais de uma pessoa, uma de cada vez */ pessoas?: string[] }
+
+export type TipoFicha = 'bem' | 'documento' | 'aniversario' | 'remedio' | 'saude' | 'veiculo' | 'pet' | 'viagem' | 'estudo' | 'passos' | 'diario' | 'despensa' | 'modelo' | 'prato' | 'cardapio'
+export interface Passo { id: string; nome: string; ok?: boolean; data?: string; min?: number }
+export interface Evento { id: string; data: string; nome: string; valor?: number; km?: number; litros?: number; /** quando repetir (reforço, próxima revisão) */ volta?: string }
+/** Registros da vida pessoal e da casa. Cada tipo usa só os campos que fazem sentido para ele. */
+export interface Ficha extends Base {
+  tipo: TipoFicha; nome: string; icone?: string; obs?: string; arquivado?: boolean
+  /** compra, consulta, nascimento, ida ou o dia do diário */
+  data?: string; hora?: string
+  /** fim da garantia, vencimento, volta ou validade */
+  ate?: string
+  valor?: number; loja?: string; local?: string; presente?: string; resultado?: string
+  /** remédio: horários, quantos por vez, quantos restam e as doses tomadas em cada dia */
+  horas?: string[]; dose?: number; resta?: number; tomou?: Record<string, number>
+  /** veículo: revisão a cada tantos km ou meses */
+  cadaKm?: number; cadaMeses?: number
+  /** viagem e estudo: os gastos com esta etiqueta contam aqui */
+  tag?: string
+  /** 1 (difícil) a 5 (ótimo) */
+  humor?: number
+  /** despensa */
+  qtd?: number; un?: string; min?: number; secao?: string
+  /** modelo de lista e prato: um item por linha; cardápio: qual prato */
+  itens?: string[]; pratoId?: string
+  passos?: Passo[]; mala?: Passo[]; eventos?: Evento[]; anexos?: Anexo[]
+}
 
 export interface Favorito { id: string; descricao: string; valor: number; categoriaId?: string; contaId?: string }
 /** o que foi apagado de uma vez só, para trazer de volta em até 30 dias */
@@ -186,6 +224,12 @@ export interface Settings {
   fundoTema?: boolean; densidade?: 'compacta'; cantos?: 'retos'; larguraMenu?: number
   /** avisos no aparelho: contas, casa e compras com prazo */
   avisos?: { hora: string; antes: number }
+  /** guardar na despensa o que foi comprado no mercado */
+  despensa?: boolean
+  /** taxas ao ano, digitadas ou do Banco Central: para o CDB render sozinho e comparar */
+  taxas?: { cdi?: number; ipca?: number; em?: string }
+  /** quanto da carteira cada tipo deveria ter, em %, e quanto aportar por mês */
+  alvos?: Partial<Record<TipoInvest, number>>; metaAporte?: number
   tourVisto?: boolean; novidadesVista?: string; insightsOcultos?: string[]
 }
 
@@ -194,12 +238,12 @@ export interface Data {
   contas: Conta[]; categorias: Categoria[]; lancamentos: Lancamento[]; compromissos: Compromisso[]
   envelopes: Envelope[]; movs: MovEnvelope[]; divisoes: Divisao[]
   itens: ItemCompra[]; compras: Compra[]; investimentos: Investimento[]
-  habitos: Habito[]; cuidados: Cuidado[]; dividas: Divida[]
+  habitos: Habito[]; cuidados: Cuidado[]; dividas: Divida[]; fichas: Ficha[]
   /** só deste aparelho */
   lixeira?: Apagado[]
   settings: Settings
   /** ids apagados (para juntar aparelhos no futuro sem ressuscitar nada) */
   apagados: { id: string; at: string }[]
 }
-export type Colecao = 'contas' | 'categorias' | 'lancamentos' | 'compromissos' | 'envelopes' | 'movs' | 'divisoes' | 'itens' | 'compras' | 'investimentos' | 'habitos' | 'cuidados' | 'dividas'
-export const COLECOES: Colecao[] = ['contas', 'categorias', 'lancamentos', 'compromissos', 'envelopes', 'movs', 'divisoes', 'itens', 'compras', 'investimentos', 'habitos', 'cuidados', 'dividas']
+export type Colecao = 'contas' | 'categorias' | 'lancamentos' | 'compromissos' | 'envelopes' | 'movs' | 'divisoes' | 'itens' | 'compras' | 'investimentos' | 'habitos' | 'cuidados' | 'dividas' | 'fichas'
+export const COLECOES: Colecao[] = ['contas', 'categorias', 'lancamentos', 'compromissos', 'envelopes', 'movs', 'divisoes', 'itens', 'compras', 'investimentos', 'habitos', 'cuidados', 'dividas', 'fichas']

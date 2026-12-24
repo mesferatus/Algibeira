@@ -43,7 +43,7 @@ export function OutraMoeda({ usar }: { usar: (centavos: number, texto: string) =
     <Campo rotulo={`1 ${m} em reais`} dica="Use a cotação do seu cartão, já com IOF.">{id => <input id={id} className="input" inputMode="decimal" value={q} onChange={e => setQ(e.target.value.replace(/[^\d.,]/g, ''))} placeholder="ex.: 5,60" />}</Campo>
     <Btn variant="sm soft" disabled={!total} onClick={() => { setSettings({ cambio: { ...data.settings.cambio, [m]: taxa } }); usar(total, `${MOEDAS[m]} ${(v / 100).toFixed(2).replace('.', ',')} a R$ ${q}`) }}>Usar {total ? brl(total) : ''}</Btn></div>
 }
-const TIPO: Partial<Record<Colecao, string>> = { lancamentos: 'lançamento', compromissos: 'conta', envelopes: 'envelope', itens: 'item de compra', investimentos: 'investimento', categorias: 'categoria', contas: 'conta do banco', habitos: 'hábito', cuidados: 'cuidado', dividas: 'dívida' }
+const TIPO: Partial<Record<Colecao, string>> = { lancamentos: 'lançamento', compromissos: 'conta', envelopes: 'envelope', itens: 'item de compra', investimentos: 'investimento', fichas: 'registro', categorias: 'categoria', contas: 'conta do banco', habitos: 'hábito', cuidados: 'cuidado', dividas: 'dívida' }
 export function Lixeira({ aberto, fechar }: P) {
   const { data, mudar } = useStore(), brl = useBrl(), xs = (data.lixeira ?? []).map(a => ({ a, v: a.itens.filter(i => TIPO[i.c]) })).filter(x => x.v.length)
   const nome = (x: object) => { const y = x as { nome?: string; descricao?: string; valor?: number }; return `${y.descricao ?? y.nome ?? ''}${y.valor ? ` · ${brl(y.valor)}` : ''}` }

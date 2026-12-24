@@ -3,6 +3,8 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { useBrl, useStore } from '../lib/store'
 import { useEditores } from './editores'
 import { norm } from '../lib/mercado'
+import { VIDA, infoDe } from '../lib/fichas'
+import { FERRAMENTAS } from './Mercado'
 import { fmt } from '../lib/date'
 import { spring } from './ui'
 
@@ -22,6 +24,7 @@ function Janela({ fechar, ir, nav }: { fechar: () => void; ir: (v: string) => vo
     ...data.itens.map(x => ({ l: x.nome, h: `lista ${x.lista}`, run: () => abrir({ k: 'item', lista: x.lista, i: x }) })),
     ...data.habitos.map(h => ({ l: `${h.icone} ${h.nome}`, h: 'hábito', run: () => ir('rotina') })), ...data.cuidados.map(c => ({ l: `${c.icone} ${c.nome}`, h: 'casa', run: () => ir('rotina') })),
     ...data.envelopes.map(e => ({ l: `${e.icone} ${e.nome}`, h: 'envelope', run: () => ir('envelopes') })), ...data.investimentos.map(x => ({ l: x.nome, h: 'investimento', run: () => ir('carteira') })),
+    ...data.fichas.filter(f => f.nome && VIDA.some(v => v.t === f.tipo) && f.tipo !== 'diario').map(f => ({ l: `${infoDe(f.tipo).icone} ${f.nome}`, h: infoDe(f.tipo).l.toLowerCase(), run: () => abrir({ k: 'ficha', tipo: f.tipo, x: f }) })), ...FERRAMENTAS.map(f => ({ l: f.l, h: 'mercado', run: () => abrir({ k: 'mercado', q: f.v }) })),
     ...[...data.lancamentos].sort((a, b) => b.data.localeCompare(a.data)).map(x => ({ l: x.descricao, h: `${fmt(x.data)} · ${brl(x.valor)}`, run: () => abrir({ k: 'lancar', lanc: x }) })),
   ].map(o => ({ ...o, n: norm(o.l) })), [data, abrir, brl, ir, nav])
   const s = norm(q), ops = (s ? indice.filter(o => o.n.includes(s)) : indice).slice(0, 10)

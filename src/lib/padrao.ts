@@ -22,7 +22,7 @@ export function vazio(saldo = 0): Data {
   return {
     version: 1, updatedAt: new Date().toISOString(),
     contas: [{ id: 'principal', nome: 'Conta principal', tipo: 'corrente', icone: '🏦', cor: '#7fb4ff', saldoInicial: saldo }],
-    categorias: categoriasPadrao(), lancamentos: [], compromissos: [], envelopes: [], movs: [], divisoes: [], itens: [], compras: [], investimentos: [], habitos: [], cuidados: [], dividas: [],
+    categorias: categoriasPadrao(), lancamentos: [], compromissos: [], envelopes: [], movs: [], divisoes: [], itens: [], compras: [], investimentos: [], habitos: [], cuidados: [], dividas: [], fichas: [],
     settings: { theme: 'cafe', userName: '', weekStart: 1 }, apagados: [],
   }
 }
@@ -105,6 +105,7 @@ export function lerBackup(txt: string): Data {
   try { x = JSON.parse(txt) } catch { throw new Error('Este arquivo não é um backup do Algibeira') }
   if (!x || typeof x !== 'object' || !Array.isArray(x.contas) || !Array.isArray(x.lancamentos)) throw new Error('Este arquivo não é um backup do Algibeira')
   const d = { ...vazio(), ...x, settings: { ...vazio().settings, ...x.settings } } as Data
+  delete (d as { anexos?: unknown }).anexos // as fotos do backup vão para o lugar delas (anexos.ts)
   for (const c of COLECOES) if (!Array.isArray(d[c]) || d[c].some(i => !i || typeof i.id !== 'string')) throw new Error(`O backup está com a parte "${c}" estragada`)
   if (d.lancamentos.some(l => !Number.isInteger(l.valor) || !/^\d{4}-\d\d-\d\d$/.test(l.data))) throw new Error('O backup tem lançamentos com valor ou data inválidos')
   if (!d.contas.length) d.contas = vazio().contas

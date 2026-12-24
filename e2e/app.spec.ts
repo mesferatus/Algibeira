@@ -208,7 +208,7 @@ test('acessibilidade e largura de todas as telas', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await entrar(page, true)
   const erros: string[] = []; page.on('pageerror', e => erros.push(e.message)); page.on('console', m => m.type() === 'error' && erros.push(m.text()))
-  for (const t of ['Início', 'Calendário', 'Gastos', 'Compras', 'Gibi', 'Contas', 'Orçamento', 'Envelopes', 'Investimentos', 'Insights', 'Rotina', 'Ajustes']) {
+  for (const t of ['Início', 'Calendário', 'Gastos', 'Compras', 'Gibi', 'Contas', 'Orçamento', 'Envelopes', 'Investimentos', 'Insights', 'Rotina', 'Vida', 'Ajustes']) {
     await ir(page, t); await page.waitForTimeout(700)
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${t} vaza para o lado`).toBeLessThanOrEqual(0)
     const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()
@@ -303,4 +303,28 @@ test('boas-vindas com salário, cartão e contas; barra do celular do seu jeito'
   if (!isMobile) return
   await ir(page, 'Ajustes'); await page.getByRole('button', { name: /Você/ }).first().click(); await page.getByRole('button', { name: '4. Compras' }).click(); await page.locator('.main').getByRole('button', { name: 'Contas', exact: true }).click()
   await expect(page.getByRole('navigation', { name: 'Telas' }).getByRole('button', { name: 'Contas', exact: true })).toBeVisible()
+})
+test('vida: remédio, viagem com etiqueta, diário e foto guardada no aparelho', async ({ page }) => {
+  await entrar(page); await ir(page, 'Vida'); const j = janela(page), abre = (n: RegExp) => page.locator('.vida-b').filter({ hasText: n }).click()
+  await page.getByRole('button', { name: 'Ótimo' }).click(); await page.getByLabel('Uma frase sobre o dia').fill('Dia tranquilo'); await page.getByLabel('Uma frase sobre o dia').press('Enter')
+  await abre(/Remédios/); await page.getByRole('button', { name: '+ Remédio' }).click(); await j.getByLabel('Nome', { exact: true }).fill('Vitamina'); await j.getByLabel('Horários').fill('8h, 20:00'); await j.getByLabel('Quantos restam').fill('10'); await j.getByRole('button', { name: 'Salvar' }).click()
+  await page.getByRole('button', { name: '‹ Vida' }).click(); await page.getByRole('button', { name: 'Tomei Vitamina' }).click(); await expect(page.getByText(/próxima às 20:00 · 1\/2/)).toBeVisible()
+  await abre(/Viagens/); await page.getByRole('button', { name: '+ Viagem' }).click(); await j.getByLabel('Nome', { exact: true }).fill('Praia'); await j.getByLabel('Orçamento').fill('50000'); await j.getByRole('button', { name: 'Salvar' }).click()
+  await page.locator('.linha-t').filter({ hasText: 'Praia' }).click(); await j.getByRole('button', { name: '+ Carregador' }).click(); await j.getByRole('button', { name: 'Marcar Carregador' }).click()
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+  await j.getByLabel(/escolher arquivo/).setInputFiles({ name: 'passagem.png', mimeType: 'image/png', buffer: png }); await expect(j.locator('.anexo img')).toBeVisible(); await j.getByRole('button', { name: 'Salvar' }).click()
+  await page.reload(); await ir(page, 'Vida'); await expect(page.getByLabel('Uma frase sobre o dia')).toHaveValue('Dia tranquilo'); await expect(page.getByRole('button', { name: 'Ótimo' })).toHaveAttribute('aria-pressed', 'true')
+  await abre(/Viagens/); await expect(page.locator('.linha-t')).toContainText('mala 1/1'); await page.locator('.linha-t').click(); await expect(j.locator('.anexo img')).toBeVisible()
+})
+test('mercado: modelo, despensa, cardápio e CDB que rende sozinho', async ({ page }) => {
+  await entrar(page); await ir(page, 'Compras'); const j = janela(page), fecha = async () => { await page.keyboard.press('Escape'); await expect(page.locator('.overlay')).toHaveCount(0) }
+  await page.getByRole('button', { name: '📝 Modelos' }).click(); await j.getByRole('button', { name: 'Usar Churrasco' }).click(); await fecha(); await expect(page.locator('.list-row.item')).toHaveCount(11)
+  await page.getByRole('button', { name: '🥫 Despensa' }).click(); await j.getByLabel(/Guardar aqui/).check(); await j.getByLabel('Adicionar na despensa').fill('1 kg arroz'); await j.getByLabel('Adicionar na despensa').press('Enter'); await j.getByRole('button', { name: 'Usei arroz' }).click(); await j.getByRole('button', { name: 'Usei arroz' }).click()
+  await j.getByRole('button', { name: /1 item que acabou/ }).click(); await fecha(); await expect(page.locator('.list-row.item')).toHaveCount(12)
+  await page.getByRole('button', { name: '🍽️ Cardápio' }).click(); await j.getByRole('button', { name: '+ Prato' }).click(); await j.getByLabel('Prato').fill('Sopa'); await j.getByLabel(/Ingredientes/).fill('batata\ncenoura\ncebola'); await j.getByRole('button', { name: 'Salvar' }).click()
+  await j.locator('.cardapio select').first().selectOption({ label: 'Sopa' }); await j.getByRole('button', { name: /Montar a lista/ }).click(); await fecha(); await expect(page.locator('.list-row.item')).toHaveCount(14)
+  await ir(page, 'Investimentos'); await page.getByRole('button', { name: '+ Investimento' }).click(); await j.getByLabel('Nome').fill('CDB'); await j.getByLabel('Total aplicado').fill('100000'); await j.getByLabel(/do CDI/).fill('100')
+  await j.getByLabel('Valores deste dia').fill('2026-01-05'); await j.getByRole('button', { name: 'Salvar' }).click()
+  await page.getByRole('button', { name: 'Pôr o CDI de hoje' }).click(); await j.getByLabel(/CDI ao ano/).fill('12'); await j.getByRole('button', { name: 'Salvar' }).click()
+  await expect(page.locator('.linha-c').filter({ hasText: 'CDB' }).locator('.num')).not.toHaveText(/1\.000,00/); await page.getByRole('button', { name: 'Ver o resumo' }).click(); await expect(j).toContainText('CDB (CDB')
 })

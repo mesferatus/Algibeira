@@ -165,3 +165,25 @@ textarea.input { height: auto; padding: 12px 14px; resize: vertical; line-height
 .orc-i.sub { padding-left: 34px; }
 .org-pega { cursor: grab; touch-action: none; padding: 10px 4px; color: var(--muted); }
 .lanc-d { position: relative; overflow: hidden; } .lanc-d > .fundo { position: absolute; inset: 0; display: flex; justify-content: space-between; align-items: center; padding: 0 16px; font-size: 14px; font-weight: 600; } .lanc-d > .fundo span:last-child { color: var(--bad); } .lanc-d > .frente { position: relative; } .lanc-d:not(.mexe) > .fundo { visibility: hidden; } .lanc-d.mexe > .frente { background: var(--card); }
+
+/* fotos e PDFs */
+.field > .rot { font-size: 12.5px; color: var(--muted); }
+.anexos { display: flex; flex-wrap: wrap; gap: 8px; } .anexo { position: relative; } .anexo > button:first-child, .anexo-n { width: 84px; height: 84px; display: grid; place-items: center; align-content: center; gap: 2px; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--hover); color: var(--text); font-size: 22px; cursor: pointer; padding: 0; } .anexo-n { border-style: dashed; }
+.anexo img { width: 100%; height: 100%; object-fit: cover; grid-area: 1 / 1; } .anexo img + small { display: none; } .anexos small { font-size: 11px; color: var(--muted); max-width: 76px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.anexo-x { position: absolute; top: -8px; right: -8px; width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; } .anexo-g { width: 100%; border-radius: 12px; }
+/* Vida e ferramentas do mercado */
+.bloco { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--hover); min-width: 0; } .bloco .pl-l { padding: 2px 0; align-items: center; } .bloco p { margin: 0; }
+.vida-g { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; } .vida-b { display: grid; gap: 4px; align-content: start; text-align: left; padding: 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); color: var(--text); cursor: pointer; font: inherit; } .vida-b > span { font-size: 24px; } .vida-b small { color: var(--muted); font-size: 12.5px; }
+.volta { min-height: 32px; color: var(--muted); }
+.humor { display: flex; justify-content: space-between; gap: 6px; margin-bottom: 10px; max-width: 340px; } .humor button { flex: 1; font-size: 26px; min-height: 48px; border: 1px solid transparent; border-radius: 14px; background: none; cursor: pointer; opacity: .75; } .humor button.on { opacity: 1; background: color-mix(in srgb, var(--accent) 22%, transparent); border-color: var(--accent); }
+.nums-f { display: flex; flex-wrap: wrap; gap: 8px 18px; } .nums-f span { display: grid; } .nums-f small { color: var(--muted); }
+.lista-p { display: flex; align-items: center; gap: 10px; min-height: 36px; } .lista-p > span { flex: 1; min-width: 0; } .lista-p.feito > span { text-decoration: line-through; color: var(--muted); }
+.linha-n { display: flex; gap: 6px; } .linha-n .input { flex: 1; min-width: 0; } .linha-n .input[type=date] { flex: 0 1 132px; } .linha-n .curto { flex: 0 0 64px; }
+.tocar { display: grid; justify-items: center; gap: 10px; text-align: center; padding: 12px 0; } .tocar > b { font: 700 24px var(--f-titulo); } .tocar .relogio { font: 700 56px var(--f-mono, monospace); font-variant-numeric: tabular-nums; } .tocar .bar { width: 100%; }
+.cardapio { display: grid; grid-template-columns: auto 1fr 1fr; gap: 6px 8px; align-items: center; } .cardapio > * { min-width: 0; } .cardapio b { font-size: 13px; }
+.qtd { min-width: 58px; text-align: center; } .alvos { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; } .alvos label { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13.5px; } .alvos .input { width: 64px; text-align: right; }
+.barrinhas { display: flex; gap: 6px; height: 96px; } .barrinhas span { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; } .barrinhas i { width: 100%; min-height: 2px; border-radius: 4px 4px 0 0; background: var(--accent); } .barrinhas small { color: var(--muted); }
+.mais-inv { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin-top: 14px; }
+/* o aviso não pode cobrir os botões de uma janela: sobe para o topo e deixa o toque passar */
+.toast { pointer-events: none; } .toast-act { pointer-events: auto; } body:has(.overlay .modal) .toasts { bottom: auto; top: calc(14px + env(safe-area-inset-top, 0px)); }
+.tres-c.emb { grid-template-columns: 1.5fr 1fr .9fr; gap: 8px; } .mais-inv .card-b { display: grid; gap: 8px; align-content: start; } .mais-inv .btn { justify-self: start; }

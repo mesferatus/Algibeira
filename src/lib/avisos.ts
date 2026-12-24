@@ -4,6 +4,8 @@ import { agenda, doMes, mais, mesDe, orcamento, pontoEm, raiz, somaMes, ultimoDi
 import { brl } from './dinheiro'
 import { daCasa, valeEm } from './rotina'
 import { fmt, iso, parse, today } from './date'
+import { proximos } from './fichas'
+import { aportouNoMes } from './render'
 import { nativo } from './nativo'
 
 export interface Aviso { id: number; chave: string; quando: Date; titulo: string; texto: string; extra?: Extra }
@@ -40,6 +42,15 @@ export function planejarAvisos(d: Data, agora = new Date(), dias = 45): Aviso[] 
   if (d.settings.resumos !== false) {
     const seg = mais(hoje, (8 - parse(hoje).getDay()) % 7 || 7); if (d.lancamentos.length) { por(seg, `resumo:${seg}`, 'Como foi a sua semana?', 'O Gibi separou para onde foi o dinheiro', undefined, { ir: 'insights' }); por(`${somaMes(mes, 1)}-01`, `fecha:${mes}`, 'O mês fechou!', 'Veja o que deu certo e o que ajustar', undefined, { ir: 'planejar' }) }
   }
+  for (const p of proximos(d, hoje)) {
+    const extra = { ir: 'vida' }, venc = p.data < hoje
+    for (const n of p.antes) por(mais(p.data, -n), `vida:${p.chave}:${n}`, `${p.icone} ${p.nome} ${n === 1 ? 'amanhã' : `em ${n} dias`}`, p.f.tipo === 'aniversario' && p.f.presente && !quieto ? `Ideia de presente: ${p.f.presente}` : `Dia ${fmt(p.data)}${p.hora ? `, às ${p.hora}` : ''}`, undefined, extra)
+    if (!venc) por(p.data, `vida:${p.chave}`, `${p.icone} ${p.nome} hoje`, p.hora ? `Às ${p.hora}` : 'Toque para ver', undefined, extra)
+  }
+  // remédio: uma por horário, nos próximos 7 dias; o que já foi tomado hoje não toca. Com PIN, o nome não aparece
+  for (const f of d.fichas) if (f.tipo === 'remedio' && !f.arquivado) for (let k = 0; k < 7; k++) (f.horas ?? []).forEach((h, i) => { const dia = mais(hoje, k); if (k || i >= (f.tomou?.[hoje] ?? 0)) por(dia, `dose:${f.id}:${dia}:${h}`, quieto ? '💊 Hora do remédio' : `💊 ${f.nome}`, `Das ${h}. Toque para marcar`, h, { ir: 'vida' }) })
+  for (const f of d.fichas) if (f.tipo === 'despensa' && f.ate && (f.qtd ?? 0) > 0) por(mais(f.ate, -3), `valid:${f.id}:${f.ate}`, `🥫 ${f.nome} vence em 3 dias`, 'Está na sua despensa', undefined, { ir: 'compras' })
+  if (d.settings.metaAporte && aportouNoMes(d, mes) < d.settings.metaAporte) por(`${mes}-25`, `aporte:${mes}`, '📈 Aporte do mês', 'Ainda falta para a sua meta de investir', undefined, { ir: 'carteira' })
   // cópia de segurança parada há 30 dias (quem sincroniza ou usa a pasta não precisa)
   if (!d.settings.nuvemLigada && d.lancamentos.length > 20) { const u = d.settings.ultimoBackup ?? d.lancamentos.reduce((m, l) => l.criadoEm && l.criadoEm < m ? l.criadoEm : m, agora.toISOString()).slice(0, 10), dia = mais(u, 30); por(dia < hoje ? mais(hoje, 7) : dia, 'backup', 'Faz um mês sem backup', 'Baixe uma cópia ou ligue a cópia automática em Ajustes', undefined, { ir: 'ajustes' }) }
   return juntarDoDia(out).sort((x, y) => x.quando.getTime() - y.quando.getTime()).slice(0, 60)
