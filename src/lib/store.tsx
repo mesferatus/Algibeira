@@ -7,7 +7,8 @@ import { readLocal, readIdb, saveData, newest, storageInfo, nearlyFull } from '.
 import { exemplos, lerBackup, semExemplos, uid } from './padrao'
 import { makeBackup } from './backup'
 import { brl } from './dinheiro'
-import { comAporte, noEnvelope, type Vencimento } from './contas'
+import { comAporte, type Vencimento } from './contas'
+import { quitar } from './quitar'
 import { logErro } from './diag'
 
 const JANELA = uid()
@@ -22,7 +23,7 @@ interface Acoes {
   /** apaga com "Desfazer" */
   apagar: (c: Colecao, id: string, msg: string) => void
   /** várias mudanças de uma vez, num passo só do desfazer; com msg, mostra o aviso com "Desfazer" */
-  mudar: (fn: (d: Data) => Data, msg?: string) => void
+  mudar: (fn: (d: Data) => Data, msg?: string) => Data
   pagar: (v: Vencimento, valor: number, contaId: string, data: string) => void
   setSettings: (s: Partial<Settings>) => void
   trocarTudo: (d: Data) => void
@@ -68,21 +69,6 @@ export function remover(d: Data, c: Colecao, id: string): Data {
 }
 const mexerInvest = (d: Data, l: Lancamento, sinal: number): Data => ({ ...d, investimentos: d.investimentos.map(i => i.id === l.investimentoId ? comAporte(i, l.data, sinal * l.valor) : i) })
 
-/** Paga ou recebe um vencimento: lança o valor, usa o envelope da conta e aplica a divisão combinada. */
-export function quitar(d: Data, v: Vencimento, valor: number, contaId: string, data: string): Data {
-  if (d.lancamentos.some(l => l.compromissoId === v.c.id && l.ref === v.ref)) return d
-  const id = uid(), c = v.c
-  const lanc: Lancamento = { id, valor, data, descricao: c.nome, contaId, compromissoId: c.id, ref: v.ref, criadoEm: new Date().toISOString(),
-    ...(c.direcao === 'receber' ? { tipo: 'entrada', categoriaId: c.categoriaId } : c.cartaoId ? { tipo: 'transferencia', paraContaId: c.cartaoId } : { tipo: 'gasto', categoriaId: c.categoriaId }) }
-  const movs = [...d.movs]
-  if (c.direcao === 'pagar' && c.envelopeId) {
-    const usa = Math.min(valor, Math.max(0, noEnvelope(d, c.envelopeId)))
-    if (usa) movs.push({ id: uid(), envelopeId: c.envelopeId, valor: -usa, data, lancId: id })
-  }
-  if (c.direcao === 'receber') d.divisoes.find(x => x.id === `${c.id}:${v.ref}`)?.itens.forEach(i => { if (i.valor) movs.push({ id: uid(), envelopeId: i.envelopeId, valor: i.valor, data, lancId: id }) })
-  return { ...d, lancamentos: [...d.lancamentos, lanc], movs }
-}
-
 function carregar(): Data {
   try { const raw = readLocal(); if (raw) return lerBackup(raw) } catch (e) { logErro('abrir dados', e) }
   return exemplos()
@@ -103,11 +89,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setTimeout(() => setToasts(t => t.filter(x => x.id !== id)), action ? 7000 : Math.min(7000, Math.max(3200, msg.length * 70)))
     }
     const mudar: Acoes['mudar'] = (fn, msg) => {
-      const antes = ref.current, feito = fn(antes); if (feito === antes) return
+      const antes = ref.current, feito = fn(antes); if (feito === antes) return antes
       past.current = [...past.current.slice(-79), antes]; future.current = []
       const n = carimbar(antes, feito); por(n)
       // o "Desfazer" do aviso só vale enquanto nada mais mudou; depois disso, Ctrl+Z passo a passo
       if (msg) toast(msg, { label: 'Desfazer', run: () => { if (ref.current === n) pular(past, future); else toast('Outras coisas já mudaram depois disso. Use Ctrl+Z ou edite o item.'); setToasts(t => t.filter(x => x.msg !== msg)) } })
+      return n
     }
     const pular = (de: typeof past, para: typeof past) => {
       const alvo = de.current.at(-1); if (!alvo) return false
@@ -124,8 +111,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         mudar(d => ({ ...d, [c]: velho ? lista.map(x => x === velho ? res : x) : [...lista, res] }))
         return res
       },
-      apagar: (c, id, msg) => mudar(d => remover(d, c, id), msg),
-      pagar: (v, valor, contaId, data) => mudar(d => quitar(d, v, valor, contaId, data), `${v.c.nome}: ${v.c.direcao === 'pagar' ? 'pago' : 'recebido'} ✓`),
+      apagar: (c, id, msg) => { mudar(d => remover(d, c, id), msg) },
+      pagar: (v, valor, contaId, data) => { mudar(d => quitar(d, v, valor, contaId, data), `${v.c.nome}: ${v.c.direcao === 'pagar' ? 'pago' : 'recebido'} ✓`) },
       setSettings: s => por({ ...ref.current, settings: { ...ref.current.settings, ...s }, updatedAt: new Date().toISOString() }),
       trocarTudo: d => { past.current = [...past.current, ref.current]; future.current = []; por({ ...d, updatedAt: new Date().toISOString() }) },
       apagarExemplos: () => { mudar(semExemplos, 'Exemplos apagados. O que você criou ficou.') },

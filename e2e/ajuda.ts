@@ -12,11 +12,13 @@ export async function entrar(page: Page, exemplos = false) {
   else await ob.getByLabel('Saldo de hoje').fill('100000')
   await ob.getByRole('button', { name: 'Começar ✨' }).click()
   await expect(ob).toBeHidden()
+  await page.getByRole('dialog', { name: 'Dicas do Gibi' }).getByRole('button', { name: 'Pular' }).click()
+  await expect(page.locator('.tour2')).toHaveCount(0)
 }
 export async function ir(page: Page, nome: string) {
   const nav = page.getByRole('navigation', { name: 'Telas' }), b = nav.getByRole('button', { name: nome, exact: true })
   if (await b.isVisible()) await b.click()
-  else { await nav.getByRole('button', { name: /^Mais/ }).click(); await page.locator('.sheet').getByRole('button', { name: new RegExp(nome) }).click() }
+  else { await page.getByRole('button', { name: /^Mais telas/ }).click(); await page.locator('.sheet').getByRole('button', { name: nome, exact: true }).click() }
   await expect(page.locator('.sheet')).toHaveCount(0)
   // no celular a saudação do Início fica na barra de cima, então lá o sinal é o cartão do saldo
   await expect(nome === 'Início' ? page.getByText('Quanto eu tenho') : page.getByRole('heading', { level: 1, name: nome })).toBeVisible()

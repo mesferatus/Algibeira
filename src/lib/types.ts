@@ -76,6 +76,11 @@ export interface Investimento extends Base {
   hist: { data: string; aplicado: number; atual: number }[]
 }
 
+/** Hábito do dia a dia, com os dias em que foi feito. */
+export interface Habito extends Base { nome: string; icone: string; dias: string[]; arquivado?: boolean }
+/** Cuidado da casa que se repete a cada tantos dias (trocar filtro, limpar geladeira…). */
+export interface Cuidado extends Base { nome: string; icone: string; cada: number; /** primeira vez, enquanto nunca foi feito */ inicio: string; feitos: string[] }
+
 export interface Settings {
   theme: string; userName: string; weekStart: 0 | 1
   onboarded?: boolean; exemplosVistos?: boolean
@@ -85,6 +90,16 @@ export interface Settings {
   pinHash?: string
   contaPadrao?: string
   inicioFechados?: string[]
+  /** cartões do Início: ordem, quais somem e o tamanho */
+  inicioOrdem?: string[]; inicioOcultos?: string[]; inicioTamanho?: Record<string, 'p' | 'm' | 'g'>
+  /** Gibi: experiência (dá nível e acessórios) e roupinha escolhida */
+  gibiXp?: number; gibiRoupa?: string
+  /** troca o tema sozinho entre dia e noite */
+  temaAuto?: { dia: string; noite: string; de: number; ate: number; /** segue o claro/escuro do aparelho */ sistema?: boolean }
+  fundoTema?: boolean; densidade?: 'compacta'; cantos?: 'retos'; larguraMenu?: number
+  /** avisos no aparelho: contas, casa e compras com prazo */
+  avisos?: { hora: string; antes: number }
+  tourVisto?: boolean; novidadesVista?: string; insightsOcultos?: string[]
 }
 
 export interface Data {
@@ -92,9 +107,10 @@ export interface Data {
   contas: Conta[]; categorias: Categoria[]; lancamentos: Lancamento[]; compromissos: Compromisso[]
   envelopes: Envelope[]; movs: MovEnvelope[]; divisoes: Divisao[]
   itens: ItemCompra[]; compras: Compra[]; investimentos: Investimento[]
+  habitos: Habito[]; cuidados: Cuidado[]
   settings: Settings
   /** ids apagados (para juntar aparelhos no futuro sem ressuscitar nada) */
   apagados: { id: string; at: string }[]
 }
-export type Colecao = 'contas' | 'categorias' | 'lancamentos' | 'compromissos' | 'envelopes' | 'movs' | 'divisoes' | 'itens' | 'compras' | 'investimentos'
-export const COLECOES: Colecao[] = ['contas', 'categorias', 'lancamentos', 'compromissos', 'envelopes', 'movs', 'divisoes', 'itens', 'compras', 'investimentos']
+export type Colecao = 'contas' | 'categorias' | 'lancamentos' | 'compromissos' | 'envelopes' | 'movs' | 'divisoes' | 'itens' | 'compras' | 'investimentos' | 'habitos' | 'cuidados'
+export const COLECOES: Colecao[] = ['contas', 'categorias', 'lancamentos', 'compromissos', 'envelopes', 'movs', 'divisoes', 'itens', 'compras', 'investimentos', 'habitos', 'cuidados']

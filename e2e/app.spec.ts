@@ -70,11 +70,77 @@ test('envelope tira do livre sem tirar do saldo', async ({ page }) => {
 test('esconder valores cobre os números em todas as telas', async ({ page }) => {
   await entrar(page, true)
   await page.getByRole('button', { name: 'Esconder valores' }).locator('visible=true').click()
-  for (const t of ['Início', 'Gastos', 'Contas', 'Orçamento', 'Envelopes', 'Investimentos', 'Compras']) {
+  for (const t of ['Início', 'Gastos', 'Contas', 'Orçamento', 'Envelopes', 'Investimentos', 'Compras', 'Insights']) {
     await ir(page, t)
     await expect(page.locator('.main')).toContainText('••••')
     expect(await page.locator('.main').innerText()).not.toMatch(/\d,\d\d\b/)
   }
+})
+
+test('conversa com o Gibi: anota, desfaz e responde', async ({ page }) => {
+  await entrar(page)
+  await ir(page, 'Gibi')
+  const diz = async (t: string) => { const c = page.getByLabel('Mensagem para o Gibi'); await c.fill(t); await c.press('Enter') }
+  await diz('gastei 32,50 no mercado ontem')
+  await page.getByRole('button', { name: 'Sim, pode fazer' }).click()
+  await expect(page.getByText('✓ Feito')).toBeVisible()
+  await ir(page, 'Início'); await expect(hero(page)).toHaveText(/967,50/)
+  await ir(page, 'Gibi')
+  await page.locator('.main').getByRole('button', { name: /Desfazer/ }).click()
+  await ir(page, 'Início'); await expect(hero(page)).toHaveText(/1\.000,00/)
+  await ir(page, 'Gibi'); await diz('posso gastar 150?')
+  await expect(page.getByText(/Depois disso ainda ficam/)).toContainText('850,00')
+})
+
+test('rotina: hábito marcado e cuidado da casa ficam guardados', async ({ page }) => {
+  await entrar(page)
+  await ir(page, 'Rotina')
+  await page.getByLabel('Novo hábito').fill('Caminhar'); await page.keyboard.press('Enter')
+  await page.locator('.wb-h', { hasText: 'Caminhar' }).locator('.wb-check').click()
+  await page.getByLabel('Novo cuidado da casa').fill('Limpar o forno'); await page.keyboard.press('Enter')
+  await expect(page.locator('.casa-l', { hasText: 'Limpar o forno' })).toBeVisible()
+  await page.waitForTimeout(500); await page.reload(); await ir(page, 'Rotina')
+  await expect(page.locator('.wb-h.done', { hasText: 'Caminhar' })).toBeVisible()
+  await expect(page.locator('.casa-l', { hasText: 'Limpar o forno' })).toBeVisible()
+})
+
+test('recibo do dia e cartões do Início', async ({ page }) => {
+  await entrar(page, true)
+  await page.getByRole('button', { name: 'Recibo do dia' }).click()
+  await page.getByRole('button', { name: 'Imprimir', exact: true }).click()
+  await expect(page.getByText(/recibo nº \d+/)).toBeVisible({ timeout: 12_000 })
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: /Organizar cartões/ }).click()
+  await page.locator('.overlay, .sheet').last().getByRole('checkbox').first().uncheck()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.dash')).not.toContainText('Para onde foi')
+})
+
+test('celular: o + abre o leque', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'no computador o + abre direto o lançamento')
+  await entrar(page)
+  await page.getByRole('button', { name: 'Criar', exact: true }).click()
+  await page.getByRole('menuitem', { name: /Conta/ }).click()
+  await expect(janela(page).getByLabel('Nome')).toBeVisible()
+})
+
+test('quem já usava a versão anterior abre com tudo no lugar', async ({ page }) => {
+  await entrar(page, true)
+  const saldo = await hero(page).innerText()
+  await page.waitForTimeout(500)
+  // como os dados eram gravados antes: sem rotina nem as preferências novas
+  await page.evaluate(() => {
+    const velho = JSON.parse(localStorage.getItem('algibeira:data')!)
+    delete velho.habitos; delete velho.cuidados
+    for (const k of ['tourVisto', 'novidadesVista', 'gibiXp', 'inicioOrdem', 'avisos']) delete velho.settings[k]
+    sessionStorage.setItem('velho', JSON.stringify(velho))
+  })
+  await page.addInitScript(() => { const v = sessionStorage.getItem('velho'); if (v) { localStorage.setItem('algibeira:data', v); indexedDB.deleteDatabase('algibeira'); sessionStorage.removeItem('velho') } })
+  await page.reload()
+  await expect(hero(page)).toHaveText(saldo)
+  await expect(page.getByRole('dialog', { name: /O que há de novo/ })).toBeVisible()
+  await page.keyboard.press('Escape'); await expect(page.locator('.tour2')).toHaveCount(0)
+  await ir(page, 'Rotina')
 })
 
 test('PIN tranca a abertura', async ({ page }) => {
@@ -124,7 +190,7 @@ test('acessibilidade e largura de todas as telas', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await entrar(page, true)
   const erros: string[] = []; page.on('pageerror', e => erros.push(e.message)); page.on('console', m => m.type() === 'error' && erros.push(m.text()))
-  for (const t of ['Início', 'Gastos', 'Compras', 'Contas', 'Orçamento', 'Envelopes', 'Investimentos', 'Ajustes']) {
+  for (const t of ['Início', 'Calendário', 'Gastos', 'Compras', 'Gibi', 'Contas', 'Orçamento', 'Envelopes', 'Investimentos', 'Insights', 'Rotina', 'Ajustes']) {
     await ir(page, t); await page.waitForTimeout(700)
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${t} vaza para o lado`).toBeLessThanOrEqual(0)
     const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()

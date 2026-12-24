@@ -2,18 +2,22 @@
 
 Dinheiro do dia a dia num app só: abrir e saber em 5 segundos **quanto eu tenho, quanto já gastei no mês e o que preciso comprar**.
 
-O visual é o mesmo do Kairotec. Quem cuida das moedas é o **Gibi**, um porta-moedas que muda de cara conforme os números (conta vencendo, orçamento estourando, tudo em dia).
+O visual e o jeito de usar são os do Kairotec, adaptados para dinheiro, casa e rotina. Quem cuida das moedas é o **Gibi**, um porta-moedas que muda de cara conforme os números (conta vencendo, orçamento estourando, tudo em dia).
 
-## O que tem na versão 1
+## O que tem
 
-- **Início**: saldo, patrimônio, gasto do mês comparado com o mesmo dia do mês passado, contas da semana e o que está urgente para comprar.
+- **Início**: saldo, patrimônio, gasto do mês comparado com o mesmo dia do mês passado, contas da semana e o que está urgente para comprar. Os cartões mudam de ordem e tamanho, e a impressorinha faz o **recibo do dia**.
+- **Gibi**: conversa que entende frases como "gastei 32,50 no mercado ontem" ou "posso gastar 150?". Tudo por regras no próprio aparelho, sem IA paga; ele mostra o que vai anotar, espera o seu sim e dá para desfazer. Tem níveis, roupinhas e conquistas.
+- **Calendário**: o que vence, o que entra e o que saiu em cada dia.
+- **Insights**: mês a mês, dias da semana, onde mais gasta e como o mês deve fechar.
+- **Rotina**: hábitos com sequência e cuidados da casa que voltam a cada tantos dias.
 - **Gastos**: entradas, gastos e transferências, com contas, cartão, categorias e subcategorias. Lançar é valor + categoria.
 - **Compras**: mercado (por seção, com preço e sugestões do que costuma acabar), urgentes e desejos (com a regra dos 30 dias).
 - **Contas**: a pagar, a receber e assinaturas. Pagar a fatura do cartão não conta o gasto duas vezes.
 - **Orçamento**: limite por categoria, com aviso em 80% e quando passa.
 - **Envelopes**: dinheiro separado para um fim e a divisão de cada recebimento, na regra "primeiro as contas, depois os envelopes, o resto é livre".
 - **Investimentos**: valores digitados à mão, aportes, resgates e evolução.
-- PIN, modo discreto, desfazer, backup diário, 100% sem internet.
+- Lembretes de contas e da casa (notificação do próprio aparelho), 37 temas, tema de dia e de noite, PIN, modo discreto, desfazer, backup diário, 100% sem internet.
 
 ## Privacidade
 
@@ -35,4 +39,4 @@ Para usar um Chromium já instalado nos testes de tela: `CHROMIUM=/caminho npm r
 - Todo valor é guardado em **centavos inteiros**; datas são `AAAA-MM-DD`.
 - `src/lib/contas.ts` tem todas as contas, só com funções puras, testadas em `src/__tests__`.
 - `src/index.css` é o visual do Kairotec (sem o que não é usado aqui); o que é só do Algibeira fica em `src/algibeira.css`.
-- Atalhos: `N` cria, `H` esconde valores, `Ctrl+K` busca, `Alt+1` a `Alt+8` troca de tela.
+- Atalhos: `N` cria, `H` esconde valores, `Ctrl+K` busca, `Ctrl+Alt+J` abre a conversa, `Alt` + número troca de tela.

@@ -21,7 +21,7 @@ export function ouvirVoltar(voltar: () => boolean) {
   let sair = () => { /* ainda não ligou */ }, vivo = true
   void import('@capacitor/app').then(async ({ App }) => {
     const h = await App.addListener('backButton', () => {
-      const janela = [...document.querySelectorAll('.overlay:not(.ob)')].at(-1)
+      const janela = [...document.querySelectorAll('.overlay:not(.ob), .tour2')].at(-1)
       if (janela) janela.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
       else if (!voltar()) void App.minimizeApp()
     })

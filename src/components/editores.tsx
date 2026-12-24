@@ -9,7 +9,7 @@ import { fmt, today } from '../lib/date'
 import { play } from '../lib/sound'
 import { Btn, Modal, Seg } from './ui'
 import { Campo, CampoValor, EscolheCategoria, EscolheConta, EscolheCor, CORES, emArvore } from './campos'
-import { gibiFaz } from './Gibi'
+import { gibiDo } from './Gibi'
 import { confirmar } from './Dialogo'
 import { TIPOS_CONTA, TIPOS_INVEST } from '../lib/nomes'
 
@@ -77,7 +77,7 @@ function Lancar({ aberto, fechar, j }: P & { j: Extract<Janela, { k: 'lancar' }>
       categoriaId: tipo === 'transferencia' ? undefined : categoriaId, paraContaId: tipo === 'transferencia' ? para : undefined }
     if (l) { salvar('lancamentos', novo); toast('Salvo ✓') }
     else mudar(d => ({ ...d, lancamentos: [...d.lancamentos, novo], ...(j.item ? { itens: d.itens.filter(x => x.id !== j.item!.id), compras: [...d.compras, { id: uid(), nome: j.item.nome, data: dia, preco: valor }] } : {}) }), tipo === 'gasto' ? 'Gasto anotado ✓' : tipo === 'entrada' ? 'Entrada anotada ✓' : 'Transferência anotada ✓')
-    if (!l && tipo !== 'transferencia') gibiFaz(tipo === 'gasto' ? 'gastar' : 'guardar')
+    if (!l && tipo !== 'transferencia') gibiDo(tipo === 'gasto' ? 'gastar' : 'guardar')
     fechar()
   }
   // pagamento de conta, compra da carteira: tipo e destino ficam presos, senão a conta perde o par
@@ -130,7 +130,7 @@ function Pagar({ aberto, fechar, v }: P & { v: Vencimento }) {
   const [valor, setValor] = useState(c.valor), [dia, setDia] = useState(today()), [conta, setConta] = useState(c.contaId ?? contaPadrao(data))
   const guardado = c.envelopeId ? Math.max(0, noEnvelope(data, c.envelopeId)) : 0, env = data.envelopes.find(e => e.id === c.envelopeId)
   const div = paga ? [] : data.divisoes.find(x => x.id === `${c.id}:${v.ref}`)?.itens.filter(i => i.valor) ?? []
-  return <Modal open={aberto} onClose={fechar} title={`${paga ? 'Pagar' : 'Receber'} ${c.nome}`} footer={<Pe ok={paga ? 'Marcar como paga' : 'Já recebi'} pode={valor > 0} onOk={() => { pagar(v, valor, conta, dia); play('chime'); gibiFaz(paga ? 'gastar' : 'guardar'); fechar() }} />}>
+  return <Modal open={aberto} onClose={fechar} title={`${paga ? 'Pagar' : 'Receber'} ${c.nome}`} footer={<Pe ok={paga ? 'Marcar como paga' : 'Já recebi'} pode={valor > 0} onOk={() => { pagar(v, valor, conta, dia); play('chime'); gibiDo(paga ? 'gastar' : 'guardar'); fechar() }} />}>
     <CampoValor grande autoFocus valor={valor} onChange={setValor} rotulo="Valor" />
     <div className="duas">
       <Campo rotulo={paga ? 'Paga em' : 'Recebido em'}>{id => <input id={id} type="date" className="input" value={dia} onChange={e => setDia(e.target.value || today())} />}</Campo>
@@ -163,7 +163,7 @@ function Mover({ aberto, fechar, e, tira }: P & { e: Envelope; tira?: boolean })
   const { data, mudar } = useStore(), brl = useBrl(), tem = noEnvelope(data, e.id)
   const [v, setV] = useState(0), demais = !!tira && v > tem
   return <Modal open={aberto} onClose={fechar} title={`${tira ? 'Tirar de' : 'Guardar em'} ${e.nome}`} footer={<Pe ok={tira ? 'Tirar' : 'Guardar'} pode={v > 0 && !demais} onOk={() => {
-    mudar(d => ({ ...d, movs: [...d.movs, { id: uid(), envelopeId: e.id, valor: tira ? -v : v, data: today() }] }), tira ? `${brl(v)} voltou a ser livre` : `${brl(v)} em ${e.nome} ✓`); if (!tira) gibiFaz(e.meta && tem + v >= e.meta && tem < e.meta ? 'festa' : 'guardar'); fechar() }} />}>
+    mudar(d => ({ ...d, movs: [...d.movs, { id: uid(), envelopeId: e.id, valor: tira ? -v : v, data: today() }] }), tira ? `${brl(v)} voltou a ser livre` : `${brl(v)} em ${e.nome} ✓`); if (!tira) gibiDo(e.meta && tem + v >= e.meta && tem < e.meta ? 'cheer' : 'guardar'); fechar() }} />}>
     <CampoValor grande autoFocus valor={v} onChange={setV} rotulo="Valor" />
     <p className={demais ? 'erro' : 'muted'}>Hoje tem {brl(tem)}{e.meta && !tira && tem < e.meta ? `. Faltam ${brl(e.meta - tem)} para a meta` : ''}.</p>
   </Modal>
@@ -228,7 +228,7 @@ function Terminar({ aberto, fechar }: P) {
     mudar(d => ({ ...d, itens: d.itens.filter(i => !ids.has(i.id)),
       compras: [...d.compras, ...feitos.map(i => ({ id: uid(), nome: i.nome, data: dia, preco: i.preco, loja: loja.trim() || undefined, secao: i.secao, un: i.un }))],
       lancamentos: [...d.lancamentos, { id: uid(), tipo: 'gasto' as const, valor, data: dia, descricao: loja.trim() || 'Mercado', contaId: conta, categoriaId: d.categorias.some(c => c.id === 'mercado') ? 'mercado' : undefined, criadoEm: new Date().toISOString() }] }), 'Compra terminada: virou gasto em Mercado ✓')
-    play('coin'); gibiFaz('gastar'); fechar()
+    play('coin'); gibiDo('gastar'); fechar()
   }
   return <Modal open={aberto} onClose={fechar} title="Terminar compra" footer={<Pe ok="Lançar gasto" pode={valor > 0} onOk={ok} />}>
     <CampoValor grande autoFocus valor={valor} onChange={setValor} rotulo="Total da compra" />
@@ -265,7 +265,7 @@ function Aporte({ aberto, fechar, i }: P & { i: Investimento }) {
     const dia = today()
     mudar(d => ({ ...d, investimentos: d.investimentos.map(x => x.id === i.id ? comAporte(x, dia, entra ? valor : -valor) : x),
       lancamentos: [...d.lancamentos, { id: uid(), tipo: 'transferencia' as const, valor, data: dia, descricao: `${entra ? 'Aporte' : 'Resgate'}: ${i.nome}`, contaId: entra ? conta : '', paraContaId: entra ? undefined : conta, investimentoId: i.id, criadoEm: new Date().toISOString() }] }), entra ? 'Aporte anotado ✓' : 'Resgate anotado ✓')
-    gibiFaz('guardar'); fechar()
+    gibiDo('guardar'); fechar()
   }
   return <Modal open={aberto} onClose={fechar} title={i.nome} footer={<Pe ok={entra ? 'Aportar' : 'Resgatar'} pode={valor > 0 && !demais} onOk={ok} />}>
     <Seg value={modo} onChange={setModo} options={[{ v: 'aporte', l: 'Aporte' }, { v: 'resgate', l: 'Resgate' }]} />

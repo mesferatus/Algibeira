@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { useStore } from '../lib/store'
 import { lerBackup, vazio } from '../lib/padrao'
 import { THEMES } from '../lib/temas'
+import { NOVIDADES } from '../lib/novidades'
 import { Logo } from './Logo'
 import { GibiFace } from './Gibi'
 import { Btn, Icon, spring } from './ui'
@@ -14,15 +15,15 @@ export function BoasVindas() {
   const [passo, setPasso] = useState(0), [nome, setNome] = useState(data.settings.userName), [modo, setModo] = useState<'zero' | 'exemplos'>('zero'), [saldo, setSaldo] = useState(0)
   const arq = useRef<HTMLInputElement>(null)
   const fim = () => {
-    const st = { userName: nome.trim(), theme: data.settings.theme, onboarded: true }
+    const st = { userName: nome.trim(), theme: data.settings.theme, onboarded: true, novidadesVista: NOVIDADES[0].id }
     if (modo === 'exemplos') setSettings(st); else { const v = vazio(saldo); trocarTudo({ ...v, settings: { ...v.settings, ...st, exemplosVistos: true } }) }
   }
   const abrirArquivo = async (f?: File) => {
     if (!f) return
-    try { const d = lerBackup(await f.text()); trocarTudo({ ...d, settings: { ...d.settings, userName: d.settings.userName || nome.trim(), onboarded: true, exemplosVistos: true, pinHash: undefined } }); toast('Seus dados chegaram ✓') } catch (e) { toast((e as Error).message) }
+    try { const d = lerBackup(await f.text()); trocarTudo({ ...d, settings: { ...d.settings, userName: d.settings.userName || nome.trim(), onboarded: true, exemplosVistos: true, pinHash: undefined, novidadesVista: NOVIDADES[0].id } }); toast('Seus dados chegaram ✓') } catch (e) { toast((e as Error).message) }
   }
   const passos = [
-    <div key="0" className="ob-step"><motion.div initial={{ scale: .6, rotate: -10 }} animate={{ scale: 1, rotate: 0 }} transition={spring}><GibiFace size={104} humor="feliz" /></motion.div>
+    <div key="0" className="ob-step"><motion.div initial={{ scale: .6, rotate: -10 }} animate={{ scale: 1, rotate: 0 }} transition={spring}><GibiFace size={104} mood="happy" /></motion.div>
       <h2>Oi! Eu sou o Gibi</h2><p className="muted">Cuido das suas moedas: quanto tem, quanto saiu e o que falta comprar. Tudo fica guardado só neste aparelho.</p>
       <input className="input" autoFocus aria-label="Seu nome" placeholder="Como posso te chamar?" value={nome} onChange={e => setNome(e.target.value)} onKeyDown={e => e.key === 'Enter' && setPasso(1)} style={{ textAlign: 'center', fontSize: 17, height: 50 }} /></div>,
     <div key="1" className="ob-step"><Logo size={56} animate={false} /><h2>Escolha seu tema</h2><p className="muted">São os mesmos do Kairotec. Dá para trocar depois em Ajustes.</p>

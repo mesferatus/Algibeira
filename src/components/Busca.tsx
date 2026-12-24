@@ -16,9 +16,11 @@ function Janela({ fechar, ir, nav }: { fechar: () => void; ir: (v: string) => vo
     { l: 'Anotar gasto', h: 'N', run: () => abrir({ k: 'lancar', tipo: 'gasto' }) }, { l: 'Anotar entrada', h: 'ação', run: () => abrir({ k: 'lancar', tipo: 'entrada' }) },
     { l: 'Transferir entre contas', h: 'ação', run: () => abrir({ k: 'lancar', tipo: 'transferencia' }) }, { l: 'Item de compra', h: 'ação', run: () => abrir({ k: 'item', lista: 'mercado' }) },
     { l: 'Nova conta a pagar', h: 'ação', run: () => abrir({ k: 'compromisso' }) },
+    { l: 'Conversar com o Gibi', h: 'ação', run: () => ir('gibi') }, { l: 'Recibo do dia', h: 'R', run: () => window.dispatchEvent(new Event('algibeira:recibo')) },
     ...nav.map(n => ({ l: `Ir para ${n.l}`, h: 'tela', run: () => ir(n.id) })),
     ...data.compromissos.map(c => ({ l: c.nome, h: `${c.direcao === 'pagar' ? 'conta' : 'recebimento'} · ${brl(c.valor)}`, run: () => abrir({ k: 'compromisso', c }) })),
     ...data.itens.map(x => ({ l: x.nome, h: `lista ${x.lista}`, run: () => abrir({ k: 'item', lista: x.lista, i: x }) })),
+    ...data.habitos.map(h => ({ l: `${h.icone} ${h.nome}`, h: 'hábito', run: () => ir('rotina') })), ...data.cuidados.map(c => ({ l: `${c.icone} ${c.nome}`, h: 'casa', run: () => ir('rotina') })),
     ...data.envelopes.map(e => ({ l: `${e.icone} ${e.nome}`, h: 'envelope', run: () => ir('envelopes') })), ...data.investimentos.map(x => ({ l: x.nome, h: 'investimento', run: () => ir('carteira') })),
     ...[...data.lancamentos].sort((a, b) => b.data.localeCompare(a.data)).map(x => ({ l: x.descricao, h: `${fmt(x.data)} · ${brl(x.valor)}`, run: () => abrir({ k: 'lancar', lanc: x }) })),
   ].map(o => ({ ...o, n: norm(o.l) })), [data, abrir, brl, ir, nav])

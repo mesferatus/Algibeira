@@ -18,7 +18,8 @@ function ac() {
 }
 /* cada família de tema tem seu "timbre": o mesmo som num tom diferente */
 let tom = 1, onda: OscillatorType | undefined
-const TOM: Record<string, [number, OscillatorType?]> = { praia: [1.12], festa: [1.19, 'triangle'], show: [1.26, 'triangle'], espaco: [.84, 'sine'], galaxia: [.84, 'sine'], meianoite: [.89], noite: [.89], magia: [1.33, 'sine'], bruxinha: [1.33, 'sine'], realeza: [.94, 'triangle'], cozinha: [1.06], primavera: [1.12, 'sine'], jardim: [1.12, 'sine'], gotico: [.79, 'triangle'], neon: [1.19, 'square'] }
+const TOM: Record<string, [number, OscillatorType?]> = { praia: [1.12], festa: [1.19, 'triangle'], show: [1.26, 'triangle'], espaco: [.84, 'sine'], galaxia: [.84, 'sine'], meianoite: [.89], noite: [.89], magia: [1.33, 'sine'], bruxinha: [1.33, 'sine'], realeza: [.94, 'triangle'], cozinha: [1.06], primavera: [1.12, 'sine'], jardim: [1.12, 'sine'], gotico: [.79, 'triangle'], neon: [1.19, 'square'],
+  arcade: [1.26, 'square'], sereia: [1.12, 'sine'], fada: [1.33, 'sine'], anjo: [1.26, 'sine'], unicornio: [1.26, 'sine'], pirata: [.89, 'triangle'], misterio: [.84, 'triangle'], viking: [.79, 'triangle'], ninja: [.89, 'triangle'], gatinho: [1.19], colmeia: [1.12, 'triangle'] }
 export const setTemaSom = (tema?: string) => { const t = TOM[tema ?? ''] ?? [1]; tom = t[0]; onda = t[1] }
 function tone(freq: number, at: number, dur: number, type: OscillatorType = 'sine', vol = .08, slide?: number) {
   const c = ac(); if (!c) return

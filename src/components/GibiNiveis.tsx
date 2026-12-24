@@ -1,0 +1,41 @@
+import { lugaresLivres } from '../lib/niveis'
+
+/*
+ * Acessórios que o Gibi ganha a cada nível. São desenhos parados de propósito: ele aparece em várias
+ * telas ao mesmo tempo, e animação sem fim aqui pesaria no celular.
+ */
+const estrela = (x: number, y: number, k: number, c = 'var(--gibi-star)', key?: number) =>
+  <path key={key} transform={`translate(${x} ${y}) scale(${k})`} d="M0 -5 l1.5 3.3 3.6.4-2.7 2.4.8 3.6-3.2-1.8-3.2 1.8.8-3.6-2.7-2.4 3.6-.4z" fill={c} />
+
+/** O que fica atrás do corpo: aura, cometa, asinhas e a metade de trás do anel. */
+export function NivelAtras({ lv, roupa }: { lv: number; roupa?: string }) {
+  if (lv < 9) return null
+  const livre = lugaresLivres(roupa)
+  return <g>
+    {lv >= 16 && <g><circle cx="32" cy="35" r="31" fill="#ffd36b" opacity=".16" /><circle cx="32" cy="35" r="27" fill="#ffd36b" opacity=".22" />
+      {[0, 45, 90, 135, 180, 225, 270, 315].map(a => <path key={a} d="M32 1 v-4" stroke="#ffd36b" strokeWidth="2" strokeLinecap="round" transform={`rotate(${a} 32 35)`} />)}</g>}
+    {lv >= 13 && <g><path d="M7 11 Q-4 8 -9 0 Q1 2 9 7Z" fill="#8fd1ff" opacity=".7" /><path d="M8 11 Q0 9 -4 4 Q3 5 10 8Z" fill="#fff" opacity=".7" />{estrela(9, 10, .85, '#ffe9a8')}</g>}
+    {livre.costas && <g fill="#fff6cf" stroke="#ffd36b" strokeWidth="1" strokeLinejoin="round" opacity=".92"><path d="M13 36 Q-1 18 -4 31 Q-4 36 0 37 Q-3 43 3 44 Q8 46 13 43Z" /><path d="M51 36 Q65 18 68 31 Q68 36 64 37 Q67 43 61 44 Q56 46 51 43Z" /></g>}
+    {lv >= 14 && <path d="M1 50 A31 8 -10 0 1 63 42" stroke="#c79bff" strokeWidth="2.6" fill="none" strokeLinecap="round" />}
+  </g>
+}
+
+/** O que fica na frente: lacinho, cachecol, óculos, coroa, broche, medalha, varinha… */
+export function NivelFrente({ lv, roupa }: { lv: number; roupa?: string }) {
+  if (lv < 2) return null
+  const livre = lugaresLivres(roupa)
+  return <g>
+    {lv >= 6 && lv < 9 && livre.costas && <path d="M12 30 Q4 46 10 58 L20 50 Z M52 30 Q60 46 54 58 L44 50 Z" fill="var(--gibi-star)" opacity=".55" />}
+    {lv < 5 && livre.cabeca && <g transform="translate(46 17) rotate(20)"><path d="M0 0 l-6 -4 v8z M0 0 l6 -4 v8z" fill="var(--gibi-cheek)" /><circle r="1.8" fill="#fff" opacity=".8" /></g>}
+    {lv >= 3 && livre.pescoco && <path d="M15 49 Q32 58 49 49 L49 53 Q32 62 15 53 Z" fill="var(--gibi-cheek)" opacity=".9" />}
+    {lv >= 4 && livre.rosto && <g stroke="var(--gibi-ink)" strokeWidth="1.6" fill="none" opacity=".85"><circle cx="25" cy="36" r="6" /><circle cx="39" cy="36" r="6" /><path d="M31 36h2" /></g>}
+    {lv >= 5 && livre.cabeca && <g>{[[20, 13], [26, 9], [32, 8], [38, 9], [44, 13]].map(([x, y], i) => lv >= 12 && i === 2 ? null : estrela(x, y, .55, undefined, i))}</g>}
+    {lv >= 12 && livre.cabeca && <path d="M29.5 0 A6 6 0 1 0 37.5 7.5 A5 5 0 0 1 29.5 0Z" fill="#ffe9a8" stroke="#e0a43a" strokeWidth=".7" />}
+    {lv >= 8 && livre.rosto && <g>{estrela(17, 42, .42, '#fff')}{estrela(47, 42, .42, '#fff')}</g>}
+    {lv >= 7 && lv < 10 && livre.pescoco && <g><circle cx="32" cy="55.5" r="3.6" fill="#fff" stroke="#e0a43a" strokeWidth=".9" />{estrela(32, 55.2, .5, '#f0b429')}</g>}
+    {lv >= 10 && livre.pescoco && <g><path d="M27 52 L31 59 M37 52 L33 59" stroke="#5b8def" strokeWidth="2.6" strokeLinecap="round" /><circle cx="32" cy="60" r="4.6" fill="#ffd36b" stroke="#d99a2b" strokeWidth="1.1" />{estrela(32, 59.8, .5, '#fff')}</g>}
+    {lv >= 11 && <g><path d="M4 50 L-2 32" stroke="#8a5fd1" strokeWidth="2.2" strokeLinecap="round" />{estrela(-2.6, 29, 1.05, '#ffd36b')}</g>}
+    {lv >= 14 && <path d="M1 50 A31 8 -10 0 0 63 42" stroke="#c79bff" strokeWidth="2.6" fill="none" strokeLinecap="round" />}
+    {lv >= 15 && <g><circle cx="61" cy="46" r="3.4" fill="#7fe0e0" stroke="#fff" strokeOpacity=".5" /><circle cx="14" cy="55" r="2.4" fill="#ff9fd0" /><circle cx="45" cy="53.5" r="1.7" fill="#ffd36b" /></g>}
+  </g>
+}

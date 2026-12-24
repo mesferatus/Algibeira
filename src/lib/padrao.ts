@@ -22,7 +22,7 @@ export function vazio(saldo = 0): Data {
   return {
     version: 1, updatedAt: new Date().toISOString(),
     contas: [{ id: 'principal', nome: 'Conta principal', tipo: 'corrente', icone: '🏦', cor: '#7fb4ff', saldoInicial: saldo }],
-    categorias: categoriasPadrao(), lancamentos: [], compromissos: [], envelopes: [], movs: [], divisoes: [], itens: [], compras: [], investimentos: [],
+    categorias: categoriasPadrao(), lancamentos: [], compromissos: [], envelopes: [], movs: [], divisoes: [], itens: [], compras: [], investimentos: [], habitos: [], cuidados: [],
     settings: { theme: 'cafe', userName: '', weekStart: 1 }, apagados: [],
   }
 }
@@ -80,6 +80,8 @@ export function exemplos(hoje = today()): Data {
     { id: 'ex-i-tes', nome: 'Tesouro IPCA+', tipo: 'tesouro', vencimento: diaNoMes(somaMes(mes, 50), 15), hist: [[-120, 100000, 100000], [-30, 120000, 124100]].map(([n, aplicado, atual]) => ({ data: dia(n), aplicado, atual })) },
     { id: 'ex-i-fii', nome: 'Fundo imobiliário', tipo: 'fii', hist: [[-80, 80000, 80000], [-10, 80000, 77400]].map(([n, aplicado, atual]) => ({ data: dia(n), aplicado, atual })) },
   ]
+  d.habitos = [{ id: 'ex-h-agua', nome: 'Beber água', icone: '💧', dias: [-5, -4, -3, -2, -1].map(dia) }, { id: 'ex-h-anotar', nome: 'Anotar os gastos', icone: '✍️', dias: [-6, -4, -3, -1, 0].map(dia) }]
+  d.cuidados = [{ id: 'ex-c-filtro', nome: 'Trocar o filtro de água', icone: '🚰', cada: 90, inicio: hoje, feitos: [dia(-88)] }, { id: 'ex-c-lencol', nome: 'Trocar a roupa de cama', icone: '🛏️', cada: 14, inicio: hoje, feitos: [dia(-15)] }]
   for (const c of COLECOES) if (c !== 'categorias') (d as unknown as Record<string, object[]>)[c] = d[c].map(x => ({ ...x, exemplo: true }))
   return d
 }

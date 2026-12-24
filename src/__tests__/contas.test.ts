@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { Compromisso, Data, Lancamento } from '../lib/types'
 import { agenda, assinaturas, comAporte, comPonto, comparaMes, diaNoMes, emAberto, falta, livreAgora, noEnvelope, orcamento, patrimonio, plano, pontoEm, porCategoria, porMes, saldoConta, saldoTotal, vencimentos } from '../lib/contas'
 import { vazio } from '../lib/padrao'
-import { quitar, remover } from '../lib/store'
+import { remover } from '../lib/store'
+import { quitar } from '../lib/quitar'
 
 const HOJE = '2027-03-10'
 const base = (x: Partial<Data> = {}): Data => ({ ...vazio(100000), ...x })

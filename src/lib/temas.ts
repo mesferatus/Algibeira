@@ -1,5 +1,7 @@
 // Lista de temas: os mesmos do Kairotec
-export const THEMES = [
+import { TEMAS_ROUPA } from './temasRoupa'
+export interface Tema { id: string; name: string; c: string[] }
+export const THEMES: Tema[] = [
   { id: 'lua', name: 'Lua 🌙', c: ['#0d0f22', '#3b3f8f', '#ffd98a'] },
   { id: 'contraste', name: 'Alto contraste', c: ['#000000', '#ffffff', '#ffe600'] },
   { id: 'cafe', name: 'Café', c: ['#0b0806', '#3d2a1c', '#f1dabf'] },
@@ -37,21 +39,16 @@ export const THEMES = [
   { id: 'coral', name: 'Coral 🪸', c: ['#fff4f2', '#f07a6a', '#c23c32'] },
   { id: 'papel', name: 'Papel 📄', c: ['#f7f7f5', '#4a4a4a', '#2b2b2b'] },
   { id: 'matcha', name: 'Matcha 🍵', c: ['#f3f7ee', '#8fbf6a', '#4a7a2a'] },
-  { id: 'show', name: 'Show 🎧', c: ['#0f0a1a', '#5a1f6b', '#ff6ad5'] },
-  { id: 'praia', name: 'Praia 😎', c: ['#fff8ec', '#1aa3b5', '#0a7f90'] },
-  { id: 'festa', name: 'Festa 🥳', c: ['#140a1e', '#6b2a8f', '#ffcf3f'] },
-  { id: 'escritorio', name: 'Escritório 👔', c: ['#f3f5f9', '#3f66b8', '#2a4f9a'] },
-  { id: 'realeza', name: 'Realeza 👑', c: ['#12071c', '#4a1a6b', '#f5c542'] },
-  { id: 'espaco', name: 'Espaço 🚀', c: ['#04060f', '#1a2a5a', '#ff8a3d'] },
-  { id: 'primavera', name: 'Primavera 🌼', c: ['#fbfaee', '#c9a227', '#8a6a00'] },
-  { id: 'cozinha', name: 'Cozinha 👩‍🍳', c: ['#fff7f0', '#d9553f', '#b8322a'] },
-  { id: 'magia', name: 'Magia 🧙', c: ['#0d0a24', '#2e2580', '#9d8bff'] },
-  { id: 'atelie', name: 'Ateliê 🎨', c: ['#fbf6f1', '#d9653f', '#b5401f'] },
+  ...TEMAS_ROUPA.map(t => ({ id: t.id, name: t.name, c: [...t.c] })),
 ]
-export type Tema = (typeof THEMES)[number]
-const CLAROS = new Set(['creme', 'morango', 'nuvem', 'jardim', 'lavanda', 'menta', 'sakura', 'pessego', 'limao', 'ceu', 'areia', 'algodao', 'coral', 'papel', 'matcha', 'praia', 'escritorio', 'primavera', 'cozinha', 'atelie'])
+export const temaExiste = (id: string) => THEMES.some(t => t.id === id)
+const CLAROS = new Set(['creme', 'morango', 'nuvem', 'jardim', 'lavanda', 'menta', 'sakura', 'pessego', 'limao', 'ceu', 'areia', 'algodao', 'coral', 'papel', 'matcha'])
+const DE_ROUPA = new Map(TEMAS_ROUPA.map(t => [t.id, t]))
+const comuns = THEMES.filter(t => !DE_ROUPA.has(t.id))
 /** Pastas do seletor de temas. */
 export const PASTAS = [
-  { id: 'escuros', nome: 'Escuros', temas: THEMES.filter(t => !CLAROS.has(t.id)) },
-  { id: 'claros', nome: 'Claros', temas: THEMES.filter(t => CLAROS.has(t.id)) },
+  { id: 'escuros', nome: 'Escuros', icone: '🌙', temas: comuns.filter(t => !CLAROS.has(t.id)) },
+  { id: 'claros', nome: 'Claros', icone: '☀️', temas: comuns.filter(t => CLAROS.has(t.id)) },
+  { id: 'roupas', nome: 'Roupas do Gibi', icone: '👕', temas: THEMES.filter(t => DE_ROUPA.has(t.id) && !DE_ROUPA.get(t.id)!.fantasia) },
+  { id: 'fantasias', nome: 'Fantasias do Gibi', icone: '🎭', temas: THEMES.filter(t => DE_ROUPA.get(t.id)?.fantasia) },
 ]

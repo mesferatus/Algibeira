@@ -15,23 +15,38 @@ import { listBackups, makeBackup, type Backup } from '../lib/backup'
 import { lerErros, limparErros, relatorio } from '../lib/diag'
 import { clicavel } from '../lib/clicavel'
 import { today } from '../lib/date'
-import { entregarArquivo } from '../lib/nativo'
+import { entregarArquivo, nativo } from '../lib/nativo'
+import { permitirAvisos, planejarAvisos } from '../lib/avisos'
+import { fundoDoTema } from '../components/Efeitos'
+import { GibiFace } from '../components/Gibi'
+import { norm } from '../lib/mercado'
+import { irPara } from '../lib/nav'
 import type { Data } from '../lib/types'
 
 type SecP = { aberta: string | null; abre: (v: string | null) => void; painel: HTMLElement | null }
 function Sec({ id, icon, title, sub, aberta, abre, painel, children }: SecP & { id: string; icon: ReactNode; title: string; sub?: string; children: ReactNode }) {
   const on = aberta === id
   // PC: lista à esquerda e a seção à direita · celular: abre embaixo
-  if (painel) return <div className={`sec aba ${on ? 'on' : ''}`}><button className="sec-h" onClick={() => abre(id)} aria-current={on || undefined}><span className="sec-i">{icon}</span><span className="sec-t"><b>{title}</b>{sub && <small>{sub}</small>}</span></button>{on && createPortal(<div className="sec-in"><h2 className="aj-tit">{icon} {title}</h2>{children}</div>, painel)}</div>
+  if (painel) return <div className={`sec sec-aba ${on ? 'on' : ''}`}><button className="sec-h" onClick={() => abre(id)} aria-current={on || undefined}><span className="sec-i">{icon}</span><span className="sec-t"><b>{title}</b>{sub && <small>{sub}</small>}</span></button>{on && createPortal(<div className="sec-in"><h2 className="aj-tit">{icon} {title}</h2>{children}</div>, painel)}</div>
   return <div className={`sec ${on ? 'on' : ''}`}><button className="sec-h" onClick={() => abre(on ? null : id)} aria-expanded={on}><span className="sec-i">{icon}</span><span className="sec-t"><b>{title}</b>{sub && <small>{sub}</small>}</span><motion.span className="sec-c" animate={{ rotate: on ? 90 : 0 }} aria-hidden>›</motion.span></button>
     <AnimatePresence initial={false}>{on && <motion.div className="sec-b" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: .22 }}><div className="sec-in">{children}</div></motion.div>}</AnimatePresence></div>
 }
+
+/** o que a busca dos ajustes acha: seção, nome e outras palavras */
+const ACHAR: [string, string, string][] = [['voce', 'Seu nome', 'apelido'], ['voce', 'Semana começa', 'domingo segunda'], ['voce', 'Sons', 'barulho volume'], ['voce', 'Animações', 'movimento'], ['voce', 'Dicas do Gibi', 'tour tutorial ajuda'], ['tema', 'Tema', 'cor visual aparência escuro claro'], ['tema', 'Tema de dia e de noite', 'automático horário'], ['tema', 'Fundo animado', 'neve estrelas'], ['tema', 'Tamanho e cantos', 'compacto denso retos redondos'], ['lembretes', 'Lembretes', 'aviso notificação vencer'], ['contas', 'Contas e cartões', 'banco carteira saldo'], ['contas', 'Conta padrão', 'escolhida'], ['categorias', 'Categorias', 'ícone cor'], ['privacidade', 'PIN', 'senha trancar'], ['privacidade', 'Esconder valores', 'discreto'], ['dados', 'Backup', 'exportar baixar cópia salvar'], ['dados', 'Abrir arquivo', 'importar restaurar'], ['dados', 'Começar do zero', 'apagar tudo'], ['diag', 'Diagnóstico', 'erro problema']]
+const opcoesTema = () => PASTAS.map(p => <optgroup key={p.id} label={p.nome}>{p.temas.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</optgroup>)
 
 export default function Ajustes() {
   const { data, setSettings, trocarTudo, toast } = useStore(), { abrir } = useEditores(), brl = useBrl(), s = data.settings, mob = useIsMobile()
   const [aberta, abre] = useState<string | null>(mob ? null : 'voce'), [painel, setPainel] = useState<HTMLElement | null>(null), [cats, setCats] = useState<'gasto' | 'entrada'>('gasto')
   const [bks, setBks] = useState<Backup[]>([]), [erros, setErros] = useState(lerErros), arq = useRef<HTMLInputElement>(null)
   useEffect(() => { void listBackups().then(setBks) }, [])
+  const [bq, setBq] = useState(''), achados = bq.trim().length > 1 ? ACHAR.filter(a => norm(`${a[1]} ${a[2]}`).includes(norm(bq))).slice(0, 7) : [], achar = (a: [string, string, string]) => { setBq(''); abre(a[0]) }
+  const avisos = async (on: boolean) => {
+    if (!on) { setSettings({ avisos: undefined }); return }
+    const ok = await permitirAvisos(); setSettings({ avisos: { hora: '09:00', antes: 1 } })
+    toast(ok ? '🔔 Lembretes ligados' : '🔔 Ligado só dentro do app: o aparelho não deixou mostrar notificações')
+  }, prox = planejarAvisos(data).slice(0, 3)
   const tema = THEMES.find(t => t.id === s.theme) ?? THEMES[0], p: SecP = { aberta, abre, painel: mob ? null : painel }
   const baixar = async () => {
     // o PIN não vai no arquivo: ele é só deste aparelho
@@ -52,17 +67,35 @@ export default function Ajustes() {
   }
   const tirarPin = async () => { const a = await perguntar('Digite o PIN atual para tirar', { senha: true, inputMode: 'numeric' }); if (a === null) return; if (await hashPin(a) === s.pinHash) { setSettings({ pinHash: undefined }); toast('PIN desligado') } else await avisar('PIN errado') }
   return <Page>
-    <div className="head"><div><h1>Ajustes</h1><p>{mob ? 'Toque numa seção para abrir' : 'Escolha uma aba à esquerda'}</p></div></div>
+    <div className="head"><div><h1>Ajustes</h1><p>{mob ? 'Toque numa seção para abrir' : 'Escolha uma aba à esquerda'}</p></div><div className="sp" />
+      <div className="aj-busca"><input className="input" placeholder="🔍 Buscar nos ajustes" aria-label="Buscar nos ajustes" value={bq} onChange={e => setBq(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') setBq(''); if (e.key === 'Enter' && achados[0]) achar(achados[0]) }} />{bq.trim().length > 1 && <div className="pmenu aj-busca-l">{achados.length ? achados.map(a => <button key={a[1]} onClick={() => achar(a)}>{a[1]}</button>) : <span className="muted" style={{ padding: 8, fontSize: 13 }}>Nada com esse nome</span>}</div>}</div></div>
     <div className={mob ? '' : 'aj'}><div className="settings-list">
       <div className="sec-group">
         <Sec id="voce" {...p} icon="👤" title="Você" sub={`${s.userName || 'Sem nome'} · sons ${s.sounds === false ? 'desligados' : 'ligados'}`}><div className="grid ajuste-grid">
           <div className="field"><label htmlFor="aj-nome">Seu nome</label><input id="aj-nome" className="input" value={s.userName} onChange={e => setSettings({ userName: e.target.value })} /></div>
           <div className="field"><span className="rot">Semana começa</span><Seg value={String(s.weekStart) as '0' | '1'} onChange={v => setSettings({ weekStart: Number(v) as 0 | 1 })} options={[{ v: '1', l: 'Segunda' }, { v: '0', l: 'Domingo' }]} /></div>
           <div className="field"><span className="rot">Sons</span><Seg value={s.sounds === false ? 'off' : 'on'} onChange={v => setSettings({ sounds: v === 'on' })} options={[{ v: 'on', l: 'Ligados' }, { v: 'off', l: 'Desligados' }]} /></div>
-          <div className="field"><span className="rot">Animações</span><Seg value={s.menosAnimacao ? 'off' : 'on'} onChange={v => setSettings({ menosAnimacao: v === 'off' })} options={[{ v: 'on', l: 'Todas' }, { v: 'off', l: 'Menos' }]} /></div></div></Sec>
-        <Sec id="tema" {...p} icon={<span className="sec-sw" style={{ background: `linear-gradient(135deg, ${tema.c[1]}, ${tema.c[2]})` }} />} title="Tema" sub={tema.name}>{PASTAS.map(g => <div key={g.id}><div className="qa-sec">{g.nome}</div><div className="themes">{g.temas.map(t => <button key={t.id} aria-pressed={s.theme === t.id} className={`tsw ${s.theme === t.id ? 'on' : ''}`} onClick={() => setSettings({ theme: t.id })}><div className="pv" style={{ background: t.c[0] }}><div style={{ background: t.c[1] }} /><div style={{ padding: 8, display: 'grid', gap: 5, alignContent: 'start' }}><i style={{ height: 6, width: '60%', borderRadius: 4, background: t.c[2] }} /><i style={{ height: 6, width: '80%', borderRadius: 4, background: t.c[1] }} /></div></div>{t.name}</button>)}</div></div>)}</Sec>
+          <div className="field"><span className="rot">Animações</span><Seg value={s.menosAnimacao ? 'off' : 'on'} onChange={v => setSettings({ menosAnimacao: v === 'off' })} options={[{ v: 'on', l: 'Todas' }, { v: 'off', l: 'Menos' }]} /></div></div>
+          <div className="row wrap" style={{ gap: 8, marginTop: 14 }}><Btn variant="sm soft" onClick={() => setSettings({ tourVisto: undefined })}>👋 Ver as dicas do Gibi</Btn><Btn variant="sm ghost" onClick={() => irPara('gibi')}>👗 Vestir o Gibi</Btn></div></Sec>
+        <Sec id="tema" {...p} icon={<span className="sec-sw" style={{ background: `linear-gradient(135deg, ${tema.c[1]}, ${tema.c[2]})` }} />} title="Tema" sub={tema.name}>
+          <div className="pastas-tema">{PASTAS.map(g => <details key={g.id} className="pasta-tema" open={g.temas.some(t => t.id === s.theme)}><summary><b>{g.nome}</b><small className="muted">{g.temas.length} temas</small><span className="pasta-sw">{g.temas.slice(0, 5).map(t => <i key={t.id} style={{ background: `linear-gradient(135deg, ${t.c[1]}, ${t.c[2]})` }} />)}</span></summary>
+            <div className="themes">{g.temas.map(t => <button key={t.id} aria-pressed={s.theme === t.id} aria-label={t.name} className={`tsw ${s.theme === t.id ? 'on' : ''}`} onClick={() => setSettings({ theme: t.id, temaAuto: undefined })}><div className="pv" style={{ background: t.c[0] }}><div style={{ background: t.c[1] }} /><div style={{ padding: 8, display: 'grid', gap: 5, alignContent: 'start' }}><i style={{ height: 6, width: '60%', borderRadius: 4, background: t.c[2] }} /><i style={{ height: 6, width: '80%', borderRadius: 4, background: t.c[1] }} /></div></div><span className="tsw-n" data-theme={t.id}><GibiFace size={26} form={t.id} /><b style={{ fontSize: 13 }}>{t.name}</b></span></button>)}</div></details>)}</div>
+          <div className="pilha" style={{ marginTop: 14 }}>
+            <label className="marca"><input type="checkbox" checked={!!s.temaAuto} onChange={e => { const claro = PASTAS.find(p => p.id === 'claros')!.temas.some(t => t.id === s.theme); setSettings({ temaAuto: e.target.checked ? { dia: claro ? s.theme : 'creme', noite: claro ? 'lua' : s.theme, de: 7, ate: 19 } : undefined }) }} />🌗 Trocar sozinho entre dia e noite</label>
+            {s.temaAuto && <div className="grid ajuste-grid"><div className="field"><label htmlFor="aj-dia">☀️ De dia</label><select id="aj-dia" className="select" value={s.temaAuto.dia} onChange={e => setSettings({ temaAuto: { ...s.temaAuto!, dia: e.target.value } })}>{opcoesTema()}</select></div><div className="field"><label htmlFor="aj-noite">🌙 De noite</label><select id="aj-noite" className="select" value={s.temaAuto.noite} onChange={e => setSettings({ temaAuto: { ...s.temaAuto!, noite: e.target.value } })}>{opcoesTema()}</select></div>
+              <div className="field"><span className="rot">Quando trocar</span><Seg value={s.temaAuto.sistema ? 'sis' : 'hora'} onChange={v => setSettings({ temaAuto: { ...s.temaAuto!, sistema: v === 'sis' || undefined } })} options={[{ v: 'hora', l: `${s.temaAuto.de}h às ${s.temaAuto.ate}h` }, { v: 'sis', l: 'Igual ao aparelho' }]} /></div></div>}
+            <label className="marca"><input type="checkbox" checked={!!s.fundoTema} onChange={e => setSettings({ fundoTema: e.target.checked || undefined })} />✨ Fundo animado que combina com o tema{s.fundoTema && !fundoDoTema(s.theme) ? ' (este tema não tem)' : ''}</label>
+            <div className="grid ajuste-grid"><div className="field"><span className="rot">Espaço entre as coisas</span><Seg value={s.densidade ?? 'normal'} onChange={v => setSettings({ densidade: v === 'compacta' ? v : undefined })} options={[{ v: 'normal', l: 'Normal' }, { v: 'compacta', l: 'Compacto' }]} /></div><div className="field"><span className="rot">Cantos</span><Seg value={s.cantos ?? 'redondos'} onChange={v => setSettings({ cantos: v === 'retos' ? v : undefined })} options={[{ v: 'redondos', l: 'Redondos' }, { v: 'retos', l: 'Retos' }]} /></div></div>
+          </div></Sec>
       </div>
       <div className="sec-group">
+        <Sec id="lembretes" {...p} icon="🔔" title="Lembretes" sub={s.avisos ? `às ${s.avisos.hora}` : 'desligados'}>
+          <p className="muted">{nativo ? 'O Android avisa mesmo com o app fechado.' : 'No navegador eu só aviso com o app aberto. No app do Android funciona com ele fechado.'} Contas, recebimentos, cuidados da casa e compras com prazo.</p>
+          <label className="marca"><input type="checkbox" checked={!!s.avisos} onChange={e => void avisos(e.target.checked)} />Me lembrar</label>
+          {s.avisos && <><div className="grid ajuste-grid"><div className="field"><label htmlFor="aj-hora">Horário</label><input id="aj-hora" className="input" type="time" value={s.avisos.hora} onChange={e => e.target.value && setSettings({ avisos: { ...s.avisos!, hora: e.target.value } })} /></div>
+            <div className="field"><label htmlFor="aj-antes">Contas a pagar</label><select id="aj-antes" className="select" value={s.avisos.antes} onChange={e => setSettings({ avisos: { ...s.avisos!, antes: Number(e.target.value) } })}><option value={0}>Só no dia</option><option value={1}>1 dia antes e no dia</option><option value={2}>2 dias antes e no dia</option><option value={3}>3 dias antes e no dia</option><option value={5}>5 dias antes e no dia</option></select></div></div>
+            {prox.length > 0 && <div><div className="qa-sec">Próximos</div>{prox.map(a => <div key={a.id} className="list-row"><span style={{ flex: 1 }}>{a.titulo}</span><small className="muted">{a.quando.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</small></div>)}</div>}
+            {(s.pinHash || s.discreto) && <p className="muted">Com PIN ou valores escondidos, o lembrete não mostra quanto é.</p>}</>}</Sec>
         <Sec id="contas" {...p} icon="🏦" title="Contas e cartões" sub={data.contas.filter(c => !c.arquivada).map(c => c.nome).join(', ')}>
           <div>{data.contas.map(c => { const v = saldoConta(data, c.id); return <div key={c.id} className="list-row linha"><div className="linha-c" {...clicavel(() => abrir({ k: 'conta', c }))}><Bolinha icone={c.icone} cor={c.cor} /><span className="linha-t"><b>{c.nome}</b><small>{TIPOS_CONTA[c.tipo].nome}{c.arquivada ? ' · arquivada' : ''}</small></span><b className="num">{c.tipo === 'cartao' ? (v < 0 ? `deve ${brl(-v)}` : brl(v)) : brl(v)}</b></div></div> })}</div>
           <div className="row wrap"><Btn variant="sm soft" onClick={() => abrir({ k: 'conta' })}>+ Conta ou cartão</Btn></div>
