@@ -11,7 +11,15 @@ ligar() {
 }
 # por que o app não está de pé: o que o Android anotou sobre ele
 quem() { echo "processo: $(adb shell pidof $P)"; adb logcat -d | grep -E "$P" | grep -E "ActivityManager|died|Killing|ANR|crash|lowmemory" | tail -15; }
-abrir() { timeout 20 adb shell am force-stop $P; timeout 60 adb shell am start -W -n $P/.MainActivity; sleep "${1:-12}"; ligar; }
+# O emulador novo atualiza os serviços do Google durante o teste, e o Android fecha junto quem está usando algo deles.
+# Só nesse caso, escrito pelo próprio Android, abre de novo uma vez e avisa; qualquer outra queda continua sendo falha.
+abrir() {
+  timeout 20 adb shell am force-stop $P; timeout 60 adb shell am start -W -n $P/.MainActivity; local pid; pid=$(adb shell pidof $P | tr -d '\r'); sleep "${1:-12}"
+  if [ -z "$(adb shell pidof $P | tr -d '\r')" ] && [ -n "$pid" ] && adb logcat -d | grep "Killing $pid:$P" | grep -q "depends on provider com.google.android.gms/"; then
+    echo "AVISO: o Android fechou o app junto com os serviços do Google; abrindo de novo"; timeout 60 adb shell am start -W -n $P/.MainActivity; sleep "${1:-12}"
+  fi
+  ligar
+}
 conferir() { timeout "${T:-60}" node .github/android/conferir.mjs "$@" || { falhou "$*"; quem; }; }
 servir() { [ -n "${S:-}" ] && kill $S; (cd "teste/$1" && exec python3 -m http.server 8123 >/dev/null 2>&1) & S=$!; sleep 1; }
 # o emulador não tem placa de vídeo: o WebView desenha pelo processador, sem GPU (só vale neste aparelho de teste)
@@ -21,6 +29,7 @@ adb logcat -c
 abrir 20; T=150 conferir
 timeout 40 adb exec-out screencap -p > saida/tela.png
 abrir 15; conferir reaberto
+echo "ligações com os serviços do Google: $(adb shell dumpsys activity providers | grep -E "$P" | grep -iE "gms" | sort -u | head -5)"
 conferir cupom
 sleep 5; timeout 40 adb exec-out screencap -p > saida/reaberto.png
 echo "== atalho e compartilhar de outro app"
