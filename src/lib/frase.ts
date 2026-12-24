@@ -16,6 +16,27 @@ export function acharValor(n: string) {
   return v > 0 && v < 1e11 ? { valor: v, de: m.index, ate: m.index + m[0].length } : null
 }
 
+const UNID: Record<string, number> = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, onze: 11, doze: 12, treze: 13, quatorze: 14, catorze: 14, quinze: 15, dezesseis: 16, dezessete: 17, dezoito: 18, dezenove: 19,
+  vinte: 20, trinta: 30, quarenta: 40, cinquenta: 50, sessenta: 60, setenta: 70, oitenta: 80, noventa: 90, cem: 100, cento: 100, duzentos: 200, trezentos: 300, quatrocentos: 400, quinhentos: 500, seiscentos: 600, setecentos: 700, oitocentos: 800, novecentos: 900, mil: 1000 }
+const PALAVRA = `(?:${Object.keys(UNID).sort((a, b) => b.length - a.length).join('|')})`, EXTENSO = new RegExp(`\\b${PALAVRA}(?:\\s+(?:e\\s+)?${PALAVRA})*\\b(\\s+(?:reais|real|contos?|pilas?|centavos))?`, 'g')
+/** "vinte e cinco reais" → "25 reais". Número pequeno solto ("um café") fica como está. */
+export function numeros(s: string) {
+  const n = plano(s); let out = '', fim = 0
+  for (const m of n.matchAll(EXTENSO)) {
+    const ps = m[0].split(/\s+/).filter(p => p in UNID); let total = 0, parte = 0
+    for (const p of ps) if (p === 'mil') { total += (parte || 1) * 1000; parte = 0 } else parte += UNID[p]
+    total += parte
+    if (total < 10 && !m[1] || /\d\s*$/.test(n.slice(0, m.index))) continue
+    out += s.slice(fim, m.index) + total + (m[1] ? s.slice(m.index + m[0].length - m[1].length, m.index + m[0].length) : ''); fim = m.index + m[0].length
+  }
+  return out + s.slice(fim)
+}
+/** "em 3x", "em 10 vezes", "3x de 50" */
+export function acharVezes(n: string) {
+  const m = /\b(?:em |de |parcelad[oa] em |dividid[oa] em )?(\d{1,2})\s*(?:x\b|vezes\b|parcelas\b)(\s*de\b)?(?:\s*sem juros\b)?/.exec(n), v = m ? Number(m[1]) : 0
+  return m && v > 1 && v <= 48 ? { n: v, cada: !!m[2], de: m.index, ate: m.index + m[0].length } : null
+}
+
 const DIAS = ['domingo', 'segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado']
 /** acha uma data na frase. `futuro`: "dia 10" é o próximo dia 10; sem isso, é o último que passou */
 export function acharData(n: string, hoje: string, futuro = false) {
@@ -71,6 +92,15 @@ export function acharConta(d: Data, n: string) {
   return null
 }
 
+/** "gastei 20 no uber e 35 no almoço ontem" → um pedaço para cada valor */
+export function separar(texto: string): string[] {
+  const s = numeros(texto.normalize('NFC')), ps: string[] = []
+  for (const p of s.split(/\s*(?:;|\n|,(?!\d)|\s+e\s+)\s*/i).filter(Boolean)) {
+    const n = plano(p), temValor = !!acharValor(n) && !/^\d+\s*centavos/.test(n) && /[a-z]{3}/.test(n.replace(/\b(reais|real|centavos|gastei|paguei|comprei|recebi|ontem|hoje)\b/g, ''))
+    if (temValor || !ps.length) ps.push(p); else ps[ps.length - 1] += ` e ${p}`
+  }
+  return ps
+}
 const SAIU = /\b(gastei|gasto de|gasto|paguei|comprei|saiu|sairam|custou|torrei|gastamos)\b/
 const ENTROU = /\b(recebi|ganhei|entrou|entraram|caiu|cairam|vendi|me pagaram|devolveram)\b/
 const tira = (s: string, n: string, cortes: { de: number; ate: number }[]): [string, string] => { let a = s, b = n; for (const c of [...cortes].sort((x, y) => y.de - x.de)) { a = a.slice(0, c.de) + ' ' + a.slice(c.ate); b = b.slice(0, c.de) + ' ' + b.slice(c.ate) } return [a, b] }
@@ -79,16 +109,17 @@ export const limpar = (s: string) => {
   while (x !== antes) { antes = x; x = x.replace(/^(?:n[oa]s?|em|de|d[oa]s?|com|pr[oa]s?|para|pel[oa]|um|uma|uns|umas|o|a|os|as|e|foi|foram|eu|hj|mais|r\$)\s+/i, '').replace(/\s+(?:n[oa]s?|em|de|d[oa]|com|pr[oa]|para|o|a|e|foi)$/i, '').trim() }
   return x && x[0].toUpperCase() + x.slice(1)
 }
-export type Lido = Pick<Lancamento, 'tipo' | 'valor' | 'data' | 'descricao'> & { contaId?: string; categoriaId?: string }
+export type Lido = Pick<Lancamento, 'tipo' | 'valor' | 'data' | 'descricao'> & { contaId?: string; categoriaId?: string; vezes?: number }
 /** Lê um gasto ou uma entrada. `solto`: aceita também só "35 mercado", sem verbo. */
 export function lerLancamento(d: Data, texto: string, hoje: string, solto = true): Lido | null {
-  const s = texto.normalize('NFC'), n = plano(s), entrou = ENTROU.test(n), saiu = SAIU.test(n)
+  const s0 = numeros(texto.normalize('NFC')), px = acharVezes(plano(s0)), [s] = tira(s0, s0, px ? [px] : []), n = plano(s), entrou = ENTROU.test(n), saiu = SAIU.test(n)
   if (!entrou && !saiu && (!solto || /\?\s*$/.test(n))) return null
   const dia = acharData(n, hoje), [s1, n1] = tira(s, n, dia ? [dia] : []), v = acharValor(n1); if (!v) return null
   const [s2, n2] = tira(s1, n1, [v]), conta = acharConta(d, n2), [s3, n3] = tira(s2, n2, conta ? [conta] : [])
   const verbo = (entrou ? ENTROU : SAIU).exec(n3), [s4] = verbo ? tira(s3, n3, [{ de: verbo.index, ate: verbo.index + verbo[0].length }]) : [s3]
   const descricao = limpar(s4).slice(0, 80), tipo = entrou && !saiu ? 'entrada' : 'gasto'
   if (!entrou && !saiu && !/[a-zà-ú]{2}/i.test(descricao)) return null
+  const vezes = tipo === 'gasto' ? px?.n : undefined, valor = vezes && px?.cada ? v.valor * vezes : v.valor
   const categoriaId = adivinharCategoria(d, s4, tipo, descricao) ?? d.categorias.find(c => c.id === (tipo === 'gasto' ? 'outros' : 'outras-entradas'))?.id
-  return { tipo, valor: v.valor, data: dia && dia.data <= hoje ? dia.data : hoje, descricao: descricao || d.categorias.find(c => c.id === categoriaId)?.nome || (tipo === 'gasto' ? 'Gasto' : 'Entrada'), contaId: conta?.id, categoriaId }
+  return { tipo, valor, data: dia && dia.data <= hoje ? dia.data : hoje, descricao: descricao || d.categorias.find(c => c.id === categoriaId)?.nome || (tipo === 'gasto' ? 'Gasto' : 'Entrada'), contaId: conta?.id ?? (vezes ? d.contas.find(c => c.tipo === 'cartao' && !c.arquivada)?.id : undefined), categoriaId, ...(vezes ? { vezes } : {}) }
 }

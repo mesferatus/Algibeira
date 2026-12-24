@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { brl, lerDigitos, soNumero } from '../lib/dinheiro'
 import { exemplos, lerBackup, semExemplos, vazio } from '../lib/padrao'
-import { carimbar, remover } from '../lib/store'
+import { carimbar } from '../lib/store'
+import { remover } from '../lib/remover'
 import { COLECOES, type Data } from '../lib/types'
 
 const limpa = (s: string) => s.replace(/\s/g, ' ')

@@ -4,19 +4,24 @@
  */
 import type { Categoria, Compromisso, Data, ItemCompra, Lancamento, Lista } from './types'
 import { uid } from './padrao'
-import { agenda, assinaturas, comparaMes, diaNoMes, dividaCartoes, emAberto, gastoAte, livreAgora, mais, mesDe, noEnvelope, orcamento, patrimonio, porCategoria, raiz, saldoConta, saldoTotal, somaMes, totalAplicado, totalInvestido, vencimentos, type Vencimento } from './contas'
+import { agenda, assinaturas, comparaMes, diaNoMes, dividaCartoes, emAberto, gastoAte, livreAgora, mais, mesDe, noEnvelope, orcamento, patrimonio, porCategoria, porMesDe, raiz, saldoConta, saldoTotal, somaMes, totalAplicado, totalInvestido, vencimentos, type Vencimento } from './contas'
 import { MONTHS, WD, daysBetween, fmt, parse, today } from './date'
-import { acharConta, acharData, acharValor, adivinharCategoria, lerLancamento, limpar, plano, type Lido } from './frase'
+import { acharConta, acharData, acharValor, acharVezes, adivinharCategoria, lerLancamento, limpar, numeros, plano, separar, type Lido } from './frase'
 import { lerItem, norm, secaoDe, ultimaCompra } from './mercado'
 import { previsao } from './analise'
 import { daCasa } from './rotina'
 import { quitar } from './quitar'
+import { parcelar } from './parcelas'
+import { remover } from './remover'
 import { THEMES } from './temas'
 
 export type Acao =
   | { t: 'lancar'; l: Lido }
   | { t: 'transferir'; valor: number; de: string; para: string }
-  | { t: 'item'; lista: Lista; nome: string; qtd?: number; un?: string }
+  | { t: 'item'; lista: Lista; nome: string; qtd?: number; un?: string; prazo?: string }
+  | { t: 'editar'; id: string; valor?: number; categoriaId?: string }
+  | { t: 'apagar'; id: string }
+  | { t: 'novoEnvelope'; nome: string; meta?: number }
   | { t: 'pagar'; v: Vencimento; valor: number }
   | { t: 'conta'; c: Omit<Compromisso, 'id'> }
   | { t: 'envelope'; id: string; valor: number }
@@ -35,9 +40,12 @@ const melhor = <T extends { nome: string }>(xs: T[], n: string) => xs.filter(x =
 export function descrever(d: Data, a: Acao, brl: (v: number) => string, hoje = today()): string {
   const nomeConta = (id?: string) => d.contas.find(c => c.id === (id ?? conta(d)))?.nome ?? ''
   switch (a.t) {
-    case 'lancar': { const c = d.categorias.find(x => x.id === a.l.categoriaId); return `${c?.icone ?? (a.l.tipo === 'gasto' ? '💸' : '💰')} ${a.l.descricao} · ${brl(a.l.valor)} · ${c?.nome ?? 'Sem categoria'} · ${a.l.data === hoje ? 'hoje' : fmt(a.l.data)} · ${nomeConta(a.l.contaId)}` }
+    case 'lancar': { const c = d.categorias.find(x => x.id === a.l.categoriaId); return `${c?.icone ?? (a.l.tipo === 'gasto' ? '💸' : '💰')} ${a.l.descricao} · ${brl(a.l.valor)} · ${c?.nome ?? 'Sem categoria'} · ${a.l.data === hoje ? 'hoje' : fmt(a.l.data)} · ${nomeConta(a.l.contaId)}${a.l.vezes ? ` · em ${a.l.vezes}x de ${brl(Math.floor(a.l.valor / a.l.vezes))}` : ''}` }
+    case 'editar': { const l = d.lancamentos.find(x => x.id === a.id); return `✏️ ${l?.descricao ?? 'Lançamento'} (${l ? fmt(l.data) : ''}): ${[a.valor && `${brl(l?.valor ?? 0)} vira ${brl(a.valor)}`, a.categoriaId && `categoria ${d.categorias.find(c => c.id === a.categoriaId)?.nome}`].filter(Boolean).join(', ')}` }
+    case 'apagar': { const l = d.lancamentos.find(x => x.id === a.id); return l ? `🗑️ Apagar ${l.descricao} · ${brl(l.valor)} · ${fmt(l.data)}` : '🗑️ Lançamento apagado' }
+    case 'novoEnvelope': return `✉️ Envelope ${a.nome}${a.meta ? ` · meta de ${brl(a.meta)}` : ''}`
     case 'transferir': return `🔁 ${brl(a.valor)} de ${nomeConta(a.de)} para ${nomeConta(a.para)}`
-    case 'item': return `${a.lista === 'mercado' ? '🛒' : a.lista === 'desejos' ? '💫' : '⏰'} ${a.qtd ? `${String(a.qtd).replace('.', ',')} ${a.un} · ` : ''}${a.nome} · lista ${a.lista === 'desejos' ? 'de desejos' : a.lista === 'mercado' ? 'do mercado' : 'de urgentes'}`
+    case 'item': return `${a.lista === 'mercado' ? '🛒' : a.lista === 'desejos' ? '💫' : '⏰'} ${a.qtd ? `${String(a.qtd).replace('.', ',')} ${a.un} · ` : ''}${a.nome} · lista ${a.lista === 'desejos' ? 'de desejos' : a.lista === 'mercado' ? 'do mercado' : 'de urgentes'}${a.prazo ? ` · até ${fmt(a.prazo)}` : ''}`
     case 'pagar': return `${a.v.c.direcao === 'pagar' ? '✅ Pagar' : '💰 Receber'} ${a.v.c.nome} · ${brl(a.valor)} · ${a.v.ref < hoje ? 'venceu' : 'vence'} ${fmt(a.v.ref)}`
     case 'conta': return `📅 ${a.c.nome} · ${brl(a.c.valor)} · ${a.c.repete === 'mensal' ? `todo dia ${Number(a.c.inicio.slice(8))}` : fmt(a.c.inicio)}`
     case 'envelope': { const e = d.envelopes.find(x => x.id === a.id); return `${e?.icone ?? '✉️'} ${a.valor > 0 ? 'Guardar' : 'Tirar'} ${brl(Math.abs(a.valor))} ${a.valor > 0 ? 'em' : 'de'} ${e?.nome ?? ''}` }
@@ -51,9 +59,12 @@ export function aplicar(d: Data, acoes: Acao[], hoje = today()): Data {
   const agora = new Date().toISOString()
   return acoes.reduce((x, a): Data => {
     switch (a.t) {
-      case 'lancar': return { ...x, lancamentos: [...x.lancamentos, { ...a.l, id: uid(), criadoEm: agora, contaId: a.l.contaId ?? conta(x) } as Lancamento] }
+      case 'lancar': { const { vezes, ...l } = a.l; return { ...x, lancamentos: [...x.lancamentos, ...parcelar({ ...l, id: uid(), criadoEm: agora, contaId: l.contaId ?? conta(x) } as Lancamento, vezes ?? 1)] } }
+      case 'editar': return { ...x, lancamentos: x.lancamentos.map(l => l.id === a.id ? { ...l, valor: a.valor ?? l.valor, categoriaId: a.categoriaId ?? l.categoriaId } : l) }
+      case 'apagar': return remover(x, 'lancamentos', a.id)
+      case 'novoEnvelope': return { ...x, envelopes: [...x.envelopes, { id: uid(), nome: a.nome, icone: '🎯', cor: '#7fb4ff', meta: a.meta }] }
       case 'transferir': return { ...x, lancamentos: [...x.lancamentos, { id: uid(), criadoEm: agora, tipo: 'transferencia', valor: a.valor, data: hoje, descricao: 'Transferência', contaId: a.de, paraContaId: a.para }] }
-      case 'item': return { ...x, itens: [...x.itens, { id: uid(), lista: a.lista, nome: a.nome, qtd: a.qtd, un: a.un, criadoEm: agora, ...(a.lista === 'mercado' ? { secao: secaoDe(a.nome), preco: ultimaCompra(x.compras, a.nome)?.preco } : {}) } as ItemCompra] }
+      case 'item': return { ...x, itens: [...x.itens, { id: uid(), lista: a.lista, nome: a.nome, qtd: a.qtd, un: a.un, prazo: a.prazo, criadoEm: agora, ...(a.lista === 'mercado' ? { secao: secaoDe(a.nome), preco: ultimaCompra(x.compras, a.nome)?.preco } : {}) } as ItemCompra] }
       case 'pagar': return quitar(x, a.v, a.valor, a.v.c.contaId ?? conta(x), hoje)
       case 'conta': return { ...x, compromissos: [...x.compromissos, { ...a.c, id: uid() }] }
       case 'envelope': return { ...x, movs: [...x.movs, { id: uid(), envelopeId: a.id, valor: a.valor < 0 ? -Math.min(-a.valor, Math.max(0, noEnvelope(x, a.id))) : a.valor, data: hoje }] }
@@ -66,9 +77,12 @@ export function aplicar(d: Data, acoes: Acao[], hoje = today()): Data {
 
 export const AJUDA = `Escreva do seu jeito. Alguns exemplos:
 - **Anotar:** “gastei 32,50 no mercado ontem”, “recebi 200 de freela”
+- **Corrigir:** “muda o último gasto para 40”, “apaga o último gasto”
+- **Parcelado:** “comprei um tênis de 300 em 3x no cartão”
+- **Lembrar:** “me lembra de levar o lixo sexta”
 - **Contas:** “paguei a luz”, “conta de internet 99,90 todo dia 10”
 - **Listas:** “coloca leite e ovos na lista”, “quero comprar um fone”
-- **Envelopes:** “guarda 100 na reserva”
+- **Envelopes:** “cria um envelope viagem de 2000”, “guarda 100 na reserva”
 - **Perguntas:** “quanto gastei com mercado?”, “posso gastar 150?”, “o que vence essa semana?”, “como fecha o mês?”
 - **Casa:** “troquei o filtro”, “o que falta na casa?”
 - **App:** “tema oceano”, “esconde os valores”, “recibo do dia”, “dança!”`
@@ -90,7 +104,7 @@ const verbosItem = /\b(?:coloca|coloque|poe|ponha|adiciona|adicione|bota|bote|an
 
 /** Entende um pedido e monta a resposta. `brl` já respeita o modo de esconder valores. */
 export function conversar(d: Data, pedido: string, brl: (v: number) => string, hoje = today(), agora = new Date()): Resposta {
-  const s = pedido.normalize('NFC').trim(), n = plano(s), tem = (re: RegExp) => re.test(n), nome = d.settings.userName.split(' ')[0]
+  const s = numeros(pedido.normalize('NFC').trim()), n = plano(s), tem = (re: RegExp) => re.test(n), nome = d.settings.userName.split(' ')[0]
   const pergunta = /\?\s*$/.test(n) || tem(/^(quanto|qual|quais|como|o que|que|onde|quando|posso|da pra|sera|tem|tenho|falta|faltam|cade|mostra|me mostra|me fala|me diz)\b/)
 
   // ---- conversa ----
@@ -114,6 +128,28 @@ export function conversar(d: Data, pedido: string, brl: (v: number) => string, h
     const r = responder(d, n, brl, hoje); if (r) return r
   }
 
+  // ---- lembrete ----
+  if (tem(/\b(me )?(lembra|lembre|avisa|avise)\b/) || tem(/^nao (me )?deixa? (eu )?esquecer\b/)) {
+    const dt = acharData(n, hoje, true), semData = dt ? s.slice(0, dt.de) + ' ' + s.slice(dt.ate) : s, m = /\b(?:lembrar?|lembre|avisar?|avise|esquecer)\b(?:-me)?(?: eu)?(?: de| que| para| pra)?\b/i.exec(semData), t = limpar(m ? semData.slice(m.index + m[0].length) : semData), c = melhor(d.compromissos.filter(x => x.direcao === 'pagar'), n)
+    const extra = c ? ` ${c.nome} já está nas suas contas${d.settings.avisos ? ', e eu aviso antes de vencer' : '. Ligue os lembretes em Ajustes e eu aviso antes de vencer'}.` : ''
+    if (t) return { texto: `Deixo em Urgentes${dt ? ` com o prazo de ${diaTexto(dt.data, hoje)}` : ''}.${extra}`, acoes: [{ t: 'item', lista: 'urgentes', nome: t, prazo: dt?.data ?? hoje }] }
+  }
+  // ---- corrigir ou apagar o que já foi anotado ----
+  const troca = tem(/\b(muda|mude|altera|altere|corrige|corrija|troca|troque|era)\b/), some = tem(/\b(apaga|apague|apagar|remove|remova|exclui|exclua|deleta|cancela)\b/)
+  if ((troca || some) && !tem(/\b(lista|envelope|limite|conta)\b/)) {
+    const ls = [...d.lancamentos].filter(l => !l.investimentoId).sort((a, b) => b.criadoEm.localeCompare(a.criadoEm) || b.data.localeCompare(a.data)), dt = acharData(n, hoje), l = tem(/\bultim[oa]\b/) ? ls.find(x => tem(/\b(entrada|recebimento)\b/) ? x.tipo === 'entrada' : tem(/\bgasto\b/) ? x.tipo === 'gasto' : true) : ls.find(x => plano(x.descricao).split(/\s+/).some(p => p.length > 2 && new RegExp(`\\b${p.replace(/[^\w]/g, '.')}\\b`).test(n)) && (!dt || x.data === dt.data))
+    if (l && some) return { texto: 'Apago este?', acoes: [{ t: 'apagar', id: l.id }] }
+    const alvo = n.split(/\b(?:para|pra|por|era)\b/).at(-1)!, v = acharValor(alvo), cat = v ? undefined : melhor(d.categorias.filter(c => c.tipo === l?.tipo), alvo)
+    if (l && (v || cat)) return { texto: 'Corrijo assim?', acoes: [{ t: 'editar', id: l.id, ...(v ? { valor: v.valor } : { categoriaId: cat!.id }) }] }
+    if (l && troca) return { texto: `Mudo **${l.descricao}** para quanto? Escreva “muda o último gasto para 40”.` }
+    if (some || tem(/\bultim[oa]\b/)) return { texto: 'Não achei esse lançamento. Abra em Gastos para corrigir.', efeito: { e: 'ir', tela: 'gastos' } }
+  }
+  // ---- envelope novo ----
+  if (tem(/\b(cria|crie|criar|novo|nova|abre|faz)\b.*\b(envelope|meta|cofrinho|caixinha)\b/)) {
+    const v = acharValor(n), t = limpar((v ? s.slice(0, v.de) + ' ' + s.slice(v.ate) : s).replace(/\b(cria|crie|criar|novo|nova|abre|faz|envelope|meta|cofrinho|caixinha|chamad[oa]|com|de|para|pra)\b/gi, ' '))
+    if (t) return d.envelopes.some(e => plano(e.nome) === plano(t)) ? { texto: `Já existe o envelope ${t}.`, efeito: { e: 'ir', tela: 'envelopes' } } : { texto: 'Crio este envelope?', acoes: [{ t: 'novoEnvelope', nome: t, meta: v?.valor }] }
+  }
+
   // ---- limite de categoria ----
   if (tem(/\b(limite|orcamento)\b/)) {
     const v = acharValor(n), c = melhor(d.categorias.filter(x => x.tipo === 'gasto' && !x.pai), n)
@@ -135,7 +171,7 @@ export function conversar(d: Data, pedido: string, brl: (v: number) => string, h
   // ---- pagar ou receber algo que já está cadastrado ----
   if (tem(/\b(paguei|pagar|paga|quitei|recebi|caiu|entrou)\b/)) {
     const entra = tem(/\b(recebi|caiu|entrou)\b/), xs = emAberto(d, 40, hoje, entra ? 'receber' : 'pagar'), c = melhor(xs.map(x => x.c), n), v = c && xs.find(x => x.c.id === c.id), val = acharValor(n.replace(/\bdia \d{1,2}\b/, ''))
-    if (v) return { texto: entra ? 'Que bom! Confirma que caiu?' : 'Boa! Marco como paga?', acoes: [{ t: 'pagar', v, valor: val?.valor ?? v.c.valor }] }
+    if (v) return { texto: entra ? 'Que bom! Confirma que caiu?' : 'Boa! Marco como paga?', acoes: [{ t: 'pagar', v, valor: val?.valor ?? v.valor }] }
   }
   // ---- conta nova ----
   const fixa = tem(/\b(todo mes|todo dia \d|mensal|por mes|vence|vencimento|conta d[aeo]|boleto|assinatura)\b/)
@@ -155,7 +191,10 @@ export function conversar(d: Data, pedido: string, brl: (v: number) => string, h
   }
   // ---- anotar gasto ou entrada ----
   const naLista = tem(/\blista\b/) || (tem(verbosItem) && !tem(/\b(gastei|paguei|comprei|recebi)\b/))
-  if (!naLista) { const l = lerLancamento(d, s, hoje); if (l) return { texto: l.tipo === 'gasto' ? 'Anoto assim?' : 'Oba! Anoto assim?', acoes: [{ t: 'lancar', l }] } }
+  if (!naLista) {
+    const ps = separar(s), dt = acharData(n, hoje), sai = !tem(/\b(recebi|ganhei|entrou|caiu|vendi)\b/)
+    if (ps.length > 1) { const ls = ps.map(p => lerLancamento(d, sai && !/\b(gastei|paguei|comprei)\b/i.test(p) ? `gastei ${p}` : p, hoje)); if (ls.every(l => l)) return { texto: `São ${ls.length}. Anoto assim?`, acoes: ls.map(l => ({ t: 'lancar', l: dt && dt.data <= hoje ? { ...l!, data: dt.data } : l! })) } }
+    const l = lerLancamento(d, s, hoje); if (l) return { texto: l.tipo === 'gasto' ? 'Anoto assim?' : 'Oba! Anoto assim?', acoes: [{ t: 'lancar', l }] } }
   // ---- listas ----
   if (naLista) {
     const lista: Lista = tem(/\b(desejo|desejos|quero|sonho)\b/) ? 'desejos' : tem(/\burgente|urgentes\b/) ? 'urgentes' : 'mercado'
@@ -170,11 +209,23 @@ export function conversar(d: Data, pedido: string, brl: (v: number) => string, h
   return { texto: 'Essa eu não peguei 🤔 Tente de um destes jeitos:', naoEntendi: true, sugestoes: ['gastei 30 no mercado', 'quanto gastei este mês?', 'o que vence essa semana?', 'ajuda'] }
 }
 
+/** quanto sobra num mês comum: o que entra todo mês, menos as contas e o dia a dia dos últimos 30 dias */
+export function sobraDoMes(d: Data, hoje = today()) {
+  const fixo = (dir: Compromisso['direcao']) => d.compromissos.filter(c => c.direcao === dir && !c.pausado && !c.cartaoId && (!c.fim || c.fim > hoje)).reduce((s, c) => s + porMesDe(c), 0)
+  const solto = d.lancamentos.filter(l => l.tipo === 'gasto' && !l.compromissoId && l.data > mais(hoje, -30) && l.data <= hoje).reduce((s, l) => s + l.valor, 0)
+  return Math.round(fixo('receber') - fixo('pagar') - solto)
+}
 function responder(d: Data, n: string, brl: (v: number) => string, hoje: string): Resposta | null {
   const tem = (re: RegExp) => re.test(n), mes = mesDe(hoje), linhas = (xs: string[]) => xs.map(x => `- ${x}`).join('\n')
-  const venc = (v: Vencimento) => `**${v.c.nome}** ${brl(v.c.valor)}, ${v.ref < hoje ? `venceu ${diaTexto(v.ref, hoje)}` : diaTexto(v.ref, hoje)}`
+  const venc = (v: Vencimento) => `**${v.c.nome}** ${brl(v.valor)}, ${v.ref < hoje ? `venceu ${diaTexto(v.ref, hoje)}` : diaTexto(v.ref, hoje)}`
   // posso gastar X?
   if (tem(/\b(posso|da pra|da para|cabe|consigo)\b/) && tem(/\b(gastar|comprar|pagar|sair|cabe)\b/)) {
+    const px = acharVezes(n), vp = px && acharValor(n.slice(0, px.de) + ' '.repeat(px.ate - px.de) + n.slice(px.ate))
+    if (px && vp) {
+      const cada = px.cada ? vp.valor : Math.round(vp.valor / px.n), sobra = sobraDoMes(d, hoje), fica = sobra - cada
+      return { texto: `São ${px.n} parcelas de **${brl(cada)}**. ${sobra > 0 ? `Num mês comum sobram uns ${brl(sobra)}, então ${fica >= 0 ? `ficariam **${brl(fica)}** ✅` : `faltariam **${brl(-fica)}** 🫣`}` : 'Num mês comum não está sobrando dinheiro, melhor esperar 🫣'}` }
+    }
+    if (px) return { texto: `Me diga o valor junto: “posso comprar um celular de 1200 em ${px.n}x?”` }
     const v = acharValor(n), { livre, ate } = livreAgora(d, hoje), id = adivinharCategoria(d, n, 'gasto'), orc = orcamento(d, mes).itens.find(i => i.cat.id === raiz(d.categorias, id)?.id)
     if (!v) return { texto: livre > 0 ? `Você tem **${brl(livre)}** livres até ${fmt(ate)}, já tirando contas e envelopes.` : `Agora não sobra: faltam ${brl(-livre)} até ${fmt(ate)}.` }
     const resta = livre - v.valor, cat = orc && orc.resta < v.valor ? ` Mas **${orc.cat.nome}** tem só ${brl(Math.max(0, orc.resta))} no orçamento.` : ''
@@ -186,7 +237,7 @@ function responder(d: Data, n: string, brl: (v: number) => string, hoje: string)
   if (tem(/\b(venc\w*|contas?|boletos?|pagar|devo)\b/) && !tem(/\b(na conta|minha conta|gastei|saldo)\b/)) {
     const atras = emAberto(d, 0, hoje).filter(v => v.ref < hoje), dias = tem(/\bmes\b/) ? daysBetween(hoje, diaNoMes(mes, 31)) : tem(/\bhoje\b/) ? 0 : tem(/\bamanha\b/) ? 1 : 7, xs = emAberto(d, dias, hoje).filter(v => v.ref >= hoje)
     if (!xs.length && !atras.length) { const p = emAberto(d, 60, hoje)[0]; return { texto: `Nada vence ${dias === 0 ? 'hoje' : dias === 1 ? 'até amanhã' : tem(/\bmes\b/) ? 'até o fim do mês' : 'nos próximos 7 dias'} 🎉${p ? ` A próxima é ${venc(p)}.` : ''}` } }
-    const tot = [...atras, ...xs].reduce((s, v) => s + v.c.valor, 0); return { texto: `${atras.length ? `⚠️ ${atras.length === 1 ? 'Uma está vencida' : `${atras.length} estão vencidas`}. ` : ''}Ao todo **${brl(tot)}**:\n${linhas([...atras, ...xs].slice(0, 10).map(venc))}` } }
+    const tot = [...atras, ...xs].reduce((s, v) => s + v.valor, 0); return { texto: `${atras.length ? `⚠️ ${atras.length === 1 ? 'Uma está vencida' : `${atras.length} estão vencidas`}. ` : ''}Ao todo **${brl(tot)}**:\n${linhas([...atras, ...xs].slice(0, 10).map(venc))}` } }
   if (tem(/\bassinaturas?\b/)) { const a = assinaturas(d, hoje); return { texto: a.itens.length ? `São **${brl(a.mes)}** por mês (${brl(a.ano)} por ano):\n${linhas(a.itens.map(c => `${c.nome} ${brl(c.valor)}`))}` : 'Nenhuma assinatura cadastrada.' } }
   if (tem(/\b(orcamento|limites?)\b/)) { const o = orcamento(d, mes); return { texto: o.itens.length ? `Usou ${brl(o.usado)} de ${brl(o.limite)}:\n${linhas(o.itens.slice(0, 8).map(i => `${i.cat.icone} ${i.cat.nome}: ${i.resta >= 0 ? `resta ${brl(i.resta)}` : `**passou ${brl(-i.resta)}**`}`))}` : 'Você ainda não definiu limites. Escreva “limite de mercado 600”.' } }
   if (tem(/\b(envelopes?|guardado|guardei|separado|reserva|metas?)\b/) && tem(/\b(quanto|quais|como|envelopes?|metas?|falta)\b/)) return { texto: d.envelopes.length ? `Nos envelopes:\n${linhas(d.envelopes.map(e => { const v = noEnvelope(d, e.id); return `${e.icone} ${e.nome}: ${brl(v)}${e.meta ? ` de ${brl(e.meta)}` : ''}` }))}` : 'Você ainda não tem envelopes.' }
@@ -194,7 +245,27 @@ function responder(d: Data, n: string, brl: (v: number) => string, hoje: string)
   if (tem(/\bpatrimonio\b/)) return { texto: `Seu patrimônio é **${brl(patrimonio(d, hoje))}**: ${brl(saldoTotal(d, hoje))} nas contas, ${brl(totalInvestido(d, hoje))} investidos${dividaCartoes(d, hoje) > 0 ? ` e ${brl(dividaCartoes(d, hoje))} a pagar no cartão` : ''}.` }
   if (tem(/\bmaior(es)? (gasto|gastos|despesa)\b/)) { const p = quandoFoi(n, hoje), xs = d.lancamentos.filter(l => l.tipo === 'gasto' && l.data >= p.de && l.data <= p.ate).sort((a, b) => b.valor - a.valor).slice(0, 3); return { texto: xs.length ? `Os maiores ${p.nome}:\n${linhas(xs.map(l => `${l.descricao} **${brl(l.valor)}** em ${fmt(l.data)}`))}` : `Nenhum gasto ${p.nome}.` } }
   if (tem(/\b(economizar|cortar|dica)\b/)) { const c = porCategoria(d, mes).filter(x => x.cat && !/^(casa|saude)$/.test(x.id)).slice(0, 2), a = assinaturas(d, hoje); return { texto: c.length ? `Olhando ${nomeMes(mes)}:\n${linhas([...c.map(x => `${x.cat!.nome} levou ${brl(x.total)}. Cortar 10% devolve ${brl(Math.round(x.total * .1))}.`), ...(a.itens.length ? [`Assinaturas somam ${brl(a.ano)} por ano. Vale rever as que você não usa.`] : [])])}` : 'Anote alguns gastos e eu te digo onde dá para cortar.' } }
+  if (tem(/\bmedia\b/) || tem(/\bpor (dia|mes|semana)\b/) && tem(/\bgast/)) {
+    const ms = [1, 2, 3].map(k => somaMes(mes, -k)).filter(m => gastoAte(d, m) > 0), id = adivinharCategoria(d, n.replace(/\b(media|mes|dia|semana)\b/g, ''), 'gasto'), de = (m: string) => id ? porCategoria(d, m).find(x => x.id === raiz(d.categorias, id)?.id)?.total ?? 0 : gastoAte(d, m)
+    if (!ms.length) return { texto: 'Ainda não tenho um mês fechado para fazer a média.' }
+    const m = Math.round(ms.reduce((s, x) => s + de(x), 0) / ms.length); return { texto: `${id ? `Com ${raiz(d.categorias, id)!.nome.toLowerCase()}, sua` : 'Sua'} média é **${brl(m)}** por mês, uns ${brl(Math.round(m / 30.4))} por dia. Contei ${ms.length === 1 ? 'o último mês' : `os últimos ${ms.length} meses`}.` }
+  }
+  if (tem(/\b(compar\w+|mais que|menos que|em relacao)\b/)) {
+    const c = comparaMes(d, hoje), a = new Map(porCategoria(d, mes, hoje).map(x => [x.id, x.total])), ant = somaMes(mes, -1), b = new Map(porCategoria(d, ant, diaNoMes(ant, Number(hoje.slice(8)))).map(x => [x.id, x.total]))
+    const difs = [...new Set([...a.keys(), ...b.keys()])].map(k => ({ c: d.categorias.find(x => x.id === k), v: (a.get(k) ?? 0) - (b.get(k) ?? 0) })).filter(x => x.v).sort((x, y) => Math.abs(y.v) - Math.abs(x.v)).slice(0, 4)
+    return { texto: c.antes ? `Até hoje foram **${brl(c.agora)}**, ${c.dif >= 0 ? `${brl(c.dif)} a mais` : `${brl(-c.dif)} a menos`} que no mesmo ponto de ${nomeMes(ant)}:\n${linhas(difs.map(x => `${x.c?.icone ?? '💸'} ${x.c?.nome ?? 'Sem categoria'}: ${x.v > 0 ? '+' : '−'}${brl(Math.abs(x.v))}`))}` : 'Ainda não tenho o mês passado para comparar.' }
+  }
+  if (tem(/\b(economizei|economia|poupei|sobrou|guardei)\b/) && tem(/\b(mes|ano|quanto)\b/)) {
+    const p = quandoFoi(n, hoje), tot = (t: string) => d.lancamentos.filter(l => l.tipo === t && l.data >= p.de && l.data <= p.ate).reduce((s, l) => s + l.valor, 0), e = tot('entrada'), g = tot('gasto')
+    return { texto: `${p.nome[0].toUpperCase() + p.nome.slice(1)} entraram ${brl(e)} e saíram ${brl(g)}: ${e >= g ? `sobraram **${brl(e - g)}**` : `faltaram **${brl(g - e)}**`}${e > g ? `, ${Math.round((e - g) / e * 100)}% do que entrou` : ''}.` }
+  }
   if (tem(/\b(gastei|gasto|gastos|gastamos|saiu|gastando)\b/)) {
+    // lugar exato: "quanto gastei com uber?" soma só o Uber, e não todo o transporte
+    const lugar = /\b(?:com|n[ao]s?|em)\s+(?:[oa]s?\s+)?([a-z0-9][\w ]*?)\s*(?:(?:n?[eo]ss?e|neste|no|em|esta|essa|hoje|ontem|este|mes|semana|ano)\b.*)?\??$/.exec(n)?.[1]?.trim()
+    if (lugar && lugar.length > 2 && !d.categorias.some(c => plano(c.nome) === lugar) && !MONTHS.some(m => plano(m) === lugar)) {
+      const p = quandoFoi(n, hoje), re = new RegExp(`\\b${lugar.replace(/[^\w ]/g, '.')}`), ls = d.lancamentos.filter(l => l.tipo === 'gasto' && l.data >= p.de && l.data <= p.ate && re.test(plano(l.descricao)))
+      if (ls.length) return { texto: `Com **${ls[0].descricao}** você gastou **${brl(ls.reduce((s, l) => s + l.valor, 0))}** ${p.nome}, em ${ls.length} ${ls.length === 1 ? 'vez' : 'vezes'}.` }
+    }
     const p = quandoFoi(n, hoje), semPeriodo = n.replace(/\b(neste|nesse|este|esse|no|do) mes\b/g, ''), id = adivinharCategoria(d, semPeriodo, 'gasto'), cat: Categoria | undefined = id ? d.categorias.find(c => c.id === id) : undefined
     const ls = d.lancamentos.filter(l => l.tipo === 'gasto' && l.data >= p.de && l.data <= p.ate && (!cat || l.categoriaId === cat.id || d.categorias.find(c => c.id === l.categoriaId)?.pai === cat.id)), tot = ls.reduce((s, l) => s + l.valor, 0)
     const cmp = !cat && p.nome === 'neste mês' ? comparaMes(d, hoje) : null

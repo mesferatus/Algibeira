@@ -29,7 +29,7 @@
 .valor-in:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .valor-in i { font-style: normal; color: var(--muted); }
 .valor-in input { flex: 1; width: 100%; min-width: 0; border: 0; background: none; outline: none; font-variant-numeric: tabular-nums; }
-.valor-in.grande { height: 72px; border-radius: 20px; padding: 0 20px; } .valor-in.grande i { font-size: 20px; }
+.valor-in.grande { min-height: 72px; height: auto; border-radius: 20px; padding: 0 20px; } .valor-in.grande i { font-size: 20px; }
 .valor-in.grande input { font-family: var(--f-titulo); font-size: 34px; font-weight: 700; letter-spacing: -.03em; }
 .duas { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .tres-c { display: grid; grid-template-columns: 1fr 1fr 1.4fr; gap: 10px; }
 .nome-ico { display: grid; grid-template-columns: 72px 1fr; gap: 12px; } .nome-ico > :first-child .input { text-align: center; padding: 0; font-size: 20px; }
@@ -120,3 +120,28 @@ button.it { appearance: none; border-top: 0; border-right: 0; border-bottom: 0; 
 .pl-todas { width: 100%; margin-top: 6px; }
 @media (max-width: 899px) { .dash-org { align-items: center; gap: 8px; margin: 14px 0; } }
 .ini-cel .planner .pl-h { border-top: 0; padding-top: 0; }
+
+/* anotar: conta escolhida na tela rápida, soma de valores, histórico da conta */
+.contas-rap { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px; margin: -2px; } .contas-rap::-webkit-scrollbar { display: none; }
+.contas-rap .chip { flex: none; min-height: 40px; padding: 0 14px; cursor: pointer; } .contas-rap .chip.on { background: color-mix(in srgb, var(--accent) 22%, transparent); border-color: var(--accent); color: var(--text); font-weight: 600; }
+.valor-in.grande { flex-wrap: wrap; } .valor-mais { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); color: var(--text); font-size: 22px; cursor: pointer; } .valor-mais:disabled { opacity: .4; }
+.valor-in.grande .valor-conta { flex-basis: 100%; padding-bottom: 10px; font-size: 13px; color: var(--muted); font-family: var(--f-corpo, inherit); } .valor-conta b { color: var(--text); }
+.so-este { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; padding: 12px; border-radius: 16px; background: var(--panel); } .so-este .field { flex: 1; min-width: 180px; }
+.mais-op summary { cursor: pointer; padding: 10px 0; color: var(--muted); font-weight: 600; } .mais-op > .field { margin-top: 12px; }
+.hist-l { display: grid; grid-template-columns: 92px 1fr auto; align-items: center; gap: 10px; width: 100%; min-height: 40px; border: 0; background: none; color: inherit; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.hist-l i { height: 6px; border-radius: 6px; background: var(--panel); overflow: hidden; } .hist-l i b { display: block; height: 100%; background: var(--accent); }
+.soma-f { margin: 0 4px; font-size: 14px; color: var(--muted); } .soma-f b { color: var(--text); }
+.sel-l { display: flex; align-items: center; gap: 10px; cursor: pointer; } .sel-l > div { flex: 1; min-width: 0; } .sel-l input { width: 22px; height: 22px; flex: none; accent-color: var(--accent); }
+.total-barra .select { width: auto; max-width: 190px; }
+.mday.feriado > span { text-decoration: underline dotted 1.5px; text-underline-offset: 4px; } .cel-fer { font-size: 10.5px; color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* letra maior ou menor (Ajustes, Tema): amplia a página inteira, sem mexer em cada tela */
+.main, .modal, .sheet, .gibi-janela { zoom: var(--letra, 1); }
+.hero .split > div { cursor: pointer; }
+@media (max-width: 899px) {
+  .btn.sm { height: 40px; } .btn.icon.sm { width: 44px; height: 44px; } button.chip { min-height: 38px; }
+  .leque { grid-template-columns: repeat(4, 74px); }
+  .col-b .donut { flex-wrap: wrap; justify-content: center; } .col-b .donut > div { flex: 1 1 220px; }
+}
+
+/* filtros em duas colunas também no celular */
+@media (max-width: 640px) { .filtros-m { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .filtros-m > :first-child { grid-column: 1 / -1; } .filtros-m .field { min-width: 0; margin: 0; } .filtros-m .input { padding-inline: 10px; } }

@@ -1,31 +1,37 @@
 /* Todas as janelas de criar e editar. Qualquer tela abre com: const { abrir } = useEditores(); abrir({ k: 'lancar' }) */
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
-import type { Categoria, Compromisso, Conta, Envelope, Investimento, ItemCompra, Lancamento, Lista, TipoConta, TipoInvest } from '../lib/types'
+import type { Categoria, Compromisso, Conta, Envelope, Investimento, ItemCompra, Lancamento, Lista, Repete, TipoConta, TipoInvest } from '../lib/types'
 import { contaPadrao, useStore, useBrl } from '../lib/store'
+import { remover } from '../lib/remover'
+import { quitar } from '../lib/quitar'
+import { irmas, parcelar, seguintes } from '../lib/parcelas'
 import { uid } from '../lib/padrao'
-import { comAporte, comPonto, falta, noEnvelope, pontoEm, saldoConta, type Vencimento } from '../lib/contas'
+import { REPETE, agenda, cicloDe, comAporte, comPonto, comprasDaFatura, divisaoDe, falta, mais, mesmoVenc, noEnvelope, pagamentosDe, pontoEm, saldoConta, temFatura, usadoNoCartao, vencimentos, type Vencimento } from '../lib/contas'
 import { SECOES, lerItem, norm, secaoDe, totalLista, ultimaCompra } from '../lib/mercado'
-import { fmt, today } from '../lib/date'
+import { MONTHS, fmt, today } from '../lib/date'
 import { play } from '../lib/sound'
 import { Btn, Modal, Seg } from './ui'
 import { Campo, CampoValor, EscolheCategoria, EscolheConta, EscolheCor, CORES, emArvore } from './campos'
+import { Barra, LinhaLanc } from './linhas'
 import { gibiDo } from './Gibi'
 import { confirmar } from './Dialogo'
 import { TIPOS_CONTA, TIPOS_INVEST } from '../lib/nomes'
 
 export type Janela =
-  | { k: 'lancar'; tipo?: Lancamento['tipo']; lanc?: Lancamento; pre?: Partial<Lancamento>; /** desejo que vira gasto ao salvar */ item?: ItemCompra }
-  | { k: 'compromisso'; c?: Compromisso; pre?: Partial<Compromisso> }
+  | { k: 'lancar'; tipo?: Lancamento['tipo']; lanc?: Lancamento; pre?: Partial<Lancamento>; detalhes?: boolean; vezes?: number; /** desejo que vira gasto ao salvar */ item?: ItemCompra }
+  | { k: 'compromisso'; c?: Compromisso; /** aberto a partir deste vencimento */ v?: Vencimento; pre?: Partial<Compromisso> }
   | { k: 'pagar'; v: Vencimento }
+  | { k: 'lote'; vs: Vencimento[] }
+  | { k: 'fatura'; conta: Conta }
   | { k: 'envelope'; e?: Envelope }
   | { k: 'mover'; e: Envelope; tira?: boolean }
   | { k: 'dividir'; v: Vencimento }
-  | { k: 'item'; lista: Lista; i?: ItemCompra }
+  | { k: 'item'; lista: Lista; i?: ItemCompra; pre?: Partial<ItemCompra> }
   | { k: 'terminar' }
   | { k: 'invest'; i?: Investimento }
   | { k: 'aporte'; i: Investimento }
   | { k: 'conta'; c?: Conta }
-  | { k: 'categoria'; c?: Categoria; tipo?: Categoria['tipo'] }
+  | { k: 'categoria'; c?: Categoria; tipo?: Categoria['tipo']; mes?: string }
 const Ctx = createContext<{ abrir: (j: Janela) => void }>(null!)
 export const useEditores = () => useContext(Ctx)
 
@@ -39,15 +45,17 @@ export function EditoresProvider({ children }: { children: ReactNode }) {
     {j?.k === 'lancar' && <Lancar key={n} {...p} j={j} />}
     {j?.k === 'compromisso' && <EdCompromisso key={n} {...p} j={j} />}
     {j?.k === 'pagar' && <Pagar key={n} {...p} v={j.v} />}
+    {j?.k === 'lote' && <Lote key={n} {...p} vs={j.vs} />}
+    {j?.k === 'fatura' && <Fatura key={n} {...p} conta={j.conta} />}
     {j?.k === 'envelope' && <EdEnvelope key={n} {...p} e={j.e} />}
     {j?.k === 'mover' && <Mover key={n} {...p} e={j.e} tira={j.tira} />}
     {j?.k === 'dividir' && <Dividir key={n} {...p} v={j.v} />}
-    {j?.k === 'item' && <EdItem key={n} {...p} lista={j.lista} i={j.i} />}
+    {j?.k === 'item' && <EdItem key={n} {...p} lista={j.lista} i={j.i} pre={j.pre} />}
     {j?.k === 'terminar' && <Terminar key={n} {...p} />}
     {j?.k === 'invest' && <EdInvest key={n} {...p} i={j.i} />}
     {j?.k === 'aporte' && <Aporte key={n} {...p} i={j.i} />}
     {j?.k === 'conta' && <EdConta key={n} {...p} c={j.c} />}
-    {j?.k === 'categoria' && <EdCategoria key={n} {...p} c={j.c} tipo={j.tipo} />}
+    {j?.k === 'categoria' && <EdCategoria key={n} {...p} c={j.c} tipo={j.tipo} mes={j.mes} />}
   </Ctx.Provider>
 }
 type P = { aberto: boolean; fechar: () => void }
@@ -57,87 +65,157 @@ const Pe = ({ apagar, ok = 'Salvar', pode = true, onOk }: { apagar?: () => void;
 
 /** Lançar em 2 toques: valor → categoria, e já salvou. Os detalhes são opcionais. */
 function Lancar({ aberto, fechar, j }: P & { j: Extract<Janela, { k: 'lancar' }> }) {
-  const { data, salvar, mudar, apagar, toast } = useStore(), l = j.lanc, base = { ...j.pre, ...l }
+  const { data, mudar, toast } = useStore(), { abrir } = useEditores(), brl = useBrl(), l = j.lanc, base = { ...j.pre, ...l }
   const [tipo, setTipo] = useState<Lancamento['tipo']>(base.tipo ?? j.tipo ?? 'gasto')
   const [valor, setValor] = useState(base.valor ?? 0), [desc, setDesc] = useState(base.descricao ?? ''), [dia, setDia] = useState(base.data ?? today())
   const [conta, setConta] = useState(base.contaId ?? contaPadrao(data)), [para, setPara] = useState(base.paraContaId ?? '')
-  const [cat, setCat] = useState<string | undefined>(base.categoriaId)
-  const [mais, setMais] = useState(!!l || !!j.item)
-  const rapido = !mais && tipo !== 'transferencia'
+  const [cat, setCat] = useState<string | undefined>(base.categoriaId), [obs, setObs] = useState(base.obs ?? ''), [vezes, setVezes] = useState(j.vezes ?? 1), [todas, setTodas] = useState(true)
+  const [mais, setMais] = useState(!!l || !!j.item || !!j.detalhes)
+  const rapido = !mais && tipo !== 'transferencia', vivas = data.contas.filter(c => !c.arquivada), noCartao = vivas.some(c => c.id === conta && c.tipo === 'cartao')
   // as que você mais usa vêm primeiro
   const cats = useMemo(() => {
     const uso = new Map<string, number>(); data.lancamentos.slice(-200).forEach(x => x.categoriaId && uso.set(x.categoriaId, (uso.get(x.categoriaId) ?? 0) + 1))
     return emArvore(data.categorias, tipo === 'entrada' ? 'entrada' : 'gasto').map((c, i) => ({ c, i })).sort((a, b) => (uso.get(b.c.id) ?? 0) - (uso.get(a.c.id) ?? 0) || a.i - b.i).map(x => x.c)
   }, [data.categorias, data.lancamentos, tipo])
   const pode = valor > 0 && (tipo !== 'transferencia' || (!!para && para !== conta))
-  const gravar = (categoriaId = cat) => {
+  const n = tipo === 'gasto' && noCartao && !l ? vezes : 1, junto = l?.parcela && l.parcela.i < l.parcela.n && todas ? seguintes(data, l).map(x => x.id) : []
+  const gravar = async (categoriaId = cat) => {
     if (!pode) { toast(valor ? 'Escolha para qual conta vai' : 'Digite o valor primeiro'); return }
     const nome = data.categorias.find(c => c.id === categoriaId)?.nome
     const novo: Lancamento = { id: uid(), criadoEm: new Date().toISOString(), ...l, tipo, valor, data: dia, contaId: conta, descricao: desc.trim() || nome || (tipo === 'entrada' ? 'Entrada' : tipo === 'gasto' ? 'Gasto' : 'Transferência'),
-      categoriaId: tipo === 'transferencia' ? undefined : categoriaId, paraContaId: tipo === 'transferencia' ? para : undefined }
-    if (l) { salvar('lancamentos', novo); toast('Salvo ✓') }
-    else mudar(d => ({ ...d, lancamentos: [...d.lancamentos, novo], ...(j.item ? { itens: d.itens.filter(x => x.id !== j.item!.id), compras: [...d.compras, { id: uid(), nome: j.item.nome, data: dia, preco: valor }] } : {}) }), tipo === 'gasto' ? 'Gasto anotado ✓' : tipo === 'entrada' ? 'Entrada anotada ✓' : 'Transferência anotada ✓')
+      categoriaId: tipo === 'transferencia' ? undefined : categoriaId, paraContaId: tipo === 'transferencia' ? para : undefined, obs: obs.trim() || undefined }
+    if (l) mudar(d => ({ ...d, lancamentos: d.lancamentos.map(x => x.id === l.id ? novo : junto.includes(x.id) ? { ...x, descricao: novo.descricao, categoriaId: novo.categoriaId, contaId: novo.contaId, obs: novo.obs } : x) }), 'Salvo ✓')
+    else {
+      const igual = data.lancamentos.find(x => x.tipo === tipo && x.valor === valor && x.data === dia && x.categoriaId === novo.categoriaId && x.descricao === novo.descricao && !x.compromissoId)
+      if (igual && !await confirmar(`Você já anotou ${brl(valor)} em "${igual.descricao}" neste dia. Anotar de novo?`, { ok: 'Anotar de novo' })) return
+      mudar(d => ({ ...d, lancamentos: [...d.lancamentos, ...parcelar(novo, n)], ...(j.item ? { itens: d.itens.filter(x => x.id !== j.item!.id), compras: [...d.compras, { id: uid(), nome: j.item.nome, data: dia, preco: Math.round(valor / (j.item.qtd ?? 1)), lista: j.item.lista, un: j.item.un }] } : {}) }), n > 1 ? `Anotado em ${n} vezes ✓` : tipo === 'gasto' ? 'Gasto anotado ✓' : tipo === 'entrada' ? 'Entrada anotada ✓' : 'Transferência anotada ✓')
+    }
     if (!l && tipo !== 'transferencia') gibiDo(tipo === 'gasto' ? 'gastar' : 'guardar')
     fechar()
   }
+  const tirar = () => { const ids = new Set([l!.id, ...junto]); mudar(d => [...ids].reduce((x, id) => remover(x, 'lancamentos', id), d), ids.size > 1 ? `${ids.size} parcelas de "${l!.descricao}" apagadas` : `"${l!.descricao}" apagado`); fechar() }
   // pagamento de conta, compra da carteira: tipo e destino ficam presos, senão a conta perde o par
   const preso = !!(l?.compromissoId || l?.investimentoId)
+  const Vezes = tipo === 'gasto' && noCartao && !l && <Campo rotulo="Em quantas vezes?" dica={vezes > 1 && valor ? `${vezes} de ${brl(Math.floor(valor / vezes))}, uma por mês. Digite acima o total da compra.` : undefined}>{id => <select id={id} className="select" value={vezes} onChange={e => setVezes(Number(e.target.value))}><option value={1}>À vista</option>{Array.from({ length: 23 }, (_, i) => <option key={i} value={i + 2}>{i + 2}x</option>)}</select>}</Campo>
   return <Modal open={aberto} onClose={fechar} title={l ? 'Editar lançamento' : j.item ? `Comprei: ${j.item.nome}` : 'Novo lançamento'}
-    footer={rapido ? undefined : <Pe pode={pode} onOk={() => gravar()} apagar={l && (() => { apagar('lancamentos', l.id, `"${l.descricao}" apagado`); fechar() })} />}>
+    footer={rapido ? undefined : <Pe pode={pode} onOk={() => void gravar()} apagar={l && tirar} />}>
     {!preso && !j.item && <Seg value={tipo} onChange={v => { setTipo(v); setCat(undefined) }} options={[{ v: 'gasto', l: 'Gasto' }, { v: 'entrada', l: 'Entrada' }, { v: 'transferencia', l: 'Transferência' }]} />}
     {l?.investimentoId ? <p className="muted">Movimento da carteira. Para mudar o valor, apague este e lance de novo: o investimento se ajusta junto.</p>
       : <CampoValor grande autoFocus valor={valor} onChange={setValor} rotulo="Valor" />}
+    {rapido && vivas.length > 1 && <div className="contas-rap" role="group" aria-label={tipo === 'entrada' ? 'Entrou em' : 'Saiu de'}>{vivas.map(c => <button type="button" key={c.id} className={`chip ${c.id === conta ? 'on' : ''}`} aria-pressed={c.id === conta} onClick={() => setConta(c.id)}>{c.icone} {c.nome}</button>)}</div>}
+    {rapido && Vezes}
     {tipo !== 'transferencia' && <div><div className="qa-sec">{rapido ? 'Toque na categoria para salvar' : 'Categoria'}</div>
-      <div className="cats">{cats.map(c => <button type="button" key={c.id} className={`cat-b ${cat === c.id && !rapido ? 'on' : ''}`} aria-pressed={rapido ? undefined : cat === c.id} style={{ '--c': c.cor } as React.CSSProperties} onClick={() => rapido ? gravar(c.id) : setCat(c.id)}><span aria-hidden>{c.icone}</span>{c.nome}</button>)}</div></div>}
-    {rapido ? <button type="button" className="btn ghost sm" onClick={() => setMais(true)}>Hoje · {data.contas.find(c => c.id === conta)?.nome} · mudar detalhes</button> : !l?.investimentoId && <>
+      <div className="cats">{cats.map(c => <button type="button" key={c.id} className={`cat-b ${cat === c.id && !rapido ? 'on' : ''}`} aria-pressed={rapido ? undefined : cat === c.id} style={{ '--c': c.cor } as React.CSSProperties} onClick={() => rapido ? void gravar(c.id) : setCat(c.id)}><span aria-hidden>{c.icone}</span>{c.nome}</button>)}</div></div>}
+    {rapido ? <button type="button" className="btn ghost sm" onClick={() => setMais(true)}>{dia === today() ? 'Hoje' : fmt(dia)} · {data.contas.find(c => c.id === conta)?.nome} · mudar detalhes</button> : !l?.investimentoId && <>
       <Campo rotulo="Descrição">{id => <input id={id} className="input" value={desc} onChange={e => setDesc(e.target.value)} placeholder="Opcional" />}</Campo>
       <div className="duas">
         <Campo rotulo="Data">{id => <input id={id} type="date" className="input" value={dia} onChange={e => setDia(e.target.value || today())} />}</Campo>
         <Campo rotulo={tipo === 'entrada' ? 'Entrou em' : tipo === 'gasto' ? 'Saiu de' : 'De'}>{id => <EscolheConta id={id} d={data} valor={conta} onChange={setConta} />}</Campo>
       </div>
+      {Vezes}
       {tipo === 'transferencia' && <Campo rotulo="Para" dica="Pagar a fatura do cartão também é transferência: da conta para o cartão.">{id => <EscolheConta id={id} d={data} valor={para} onChange={setPara} vazio="Escolha…" filtro={c => c.id !== conta} />}</Campo>}
+      <Campo rotulo="Observação">{id => <input id={id} className="input" value={obs} onChange={e => setObs(e.target.value)} placeholder="Opcional" />}</Campo>
+      {l?.parcela && <p className="muted" style={{ margin: 0 }}>Parcela {l.parcela.i} de {l.parcela.n}, compra de {brl(irmas(data, l).reduce((s, x) => s + x.valor, 0))}.</p>}
+      {l?.parcela && l.parcela.i < l.parcela.n && <label className="marca"><input type="checkbox" checked={todas} onChange={e => setTodas(e.target.checked)} /> Mudar ou apagar também as próximas parcelas</label>}
+      {l && !preso && <button type="button" className="btn ghost sm" onClick={() => abrir({ k: 'lancar', pre: { tipo, valor, descricao: desc, contaId: conta, paraContaId: para || undefined, categoriaId: cat, obs }, detalhes: true })}>⧉ Repetir hoje</button>}
     </>}
   </Modal>
 }
 
 function EdCompromisso({ aberto, fechar, j }: P & { j: Extract<Janela, { k: 'compromisso' }> }) {
-  const { data, salvar, apagar, toast } = useStore(), c = j.c
-  const [f, setF] = useState<Partial<Compromisso>>({ direcao: 'pagar', repete: 'mensal', inicio: today(), valor: 0, nome: '', contaId: contaPadrao(data), ...j.pre, ...c })
-  const m = (x: Partial<Compromisso>) => setF(v => ({ ...v, ...x })), pagar = f.direcao === 'pagar'
-  const cartoes = data.contas.filter(x => x.tipo === 'cartao' && !x.arquivada)
-  const ok = () => { salvar('compromissos', { ...f, nome: f.nome!.trim(), envelopeId: f.envelopeId || undefined, cartaoId: (pagar && f.cartaoId) || undefined, categoriaId: f.categoriaId || undefined, fim: f.fim || undefined }); toast(c ? 'Salvo ✓' : pagar ? 'Conta criada ✓' : 'Recebimento criado ✓'); fechar() }
+  const { data, mudar, apagar, toast } = useStore(), { abrir } = useEditores(), brl = useBrl(), hoje = today(), c = j.c, v = j.v
+  const [f, setF] = useState<Partial<Compromisso>>({ direcao: 'pagar', repete: 'mensal', inicio: hoje, valor: 0, nome: '', contaId: contaPadrao(data), ...j.pre, ...c })
+  const m = (x: Partial<Compromisso>) => setF(o => ({ ...o, ...x })), pagar = f.direcao === 'pagar'
+  const cartoes = data.contas.filter(x => x.tipo === 'cartao' && !x.arquivada), [soEste, setSoEste] = useState(v && !v.pago ? v.total : 0), [antigas, setAntigas] = useState(true)
+  // conta que já existia antes do app: os vencimentos passados não viram atraso
+  const passadas = !c && f.repete !== 'unica' && f.inicio! < mais(hoje, -3) ? vencimentos({ ...f, id: '', nome: '' } as Compromisso, f.inicio!, mais(hoje, -4)) : []
+  const ok = () => {
+    const id = c?.id ?? uid(), valores = { ...f.valores }
+    if (v && !v.pago && soEste > 0 && soEste !== v.total) { for (const k of Object.keys(valores)) if (mesmoVenc(v.c, k, v.chave)) delete valores[k]; valores[v.chave] = soEste }
+    const n = { ...f, id, nome: f.nome!.trim(), envelopeId: f.envelopeId || undefined, cartaoId: (pagar && f.cartaoId) || undefined, categoriaId: f.categoriaId || undefined, fim: f.fim || undefined, ajuste: f.ajuste || undefined, diaUtil: f.repete === 'mensal' ? f.diaUtil : undefined,
+      valores: Object.keys(valores).length ? valores : undefined, pulados: passadas.length && antigas ? passadas : f.pulados } as Compromisso
+    mudar(d => ({ ...d, compromissos: c ? d.compromissos.map(x => x.id === id ? n : x) : [...d.compromissos, n] })); toast(c ? 'Salvo ✓' : pagar ? 'Conta criada ✓' : 'Recebimento criado ✓'); fechar()
+  }
+  const pular = () => { mudar(d => ({ ...d, compromissos: d.compromissos.map(x => x.id === c!.id ? { ...x, pulados: [...(x.pulados ?? []), v!.chave] } : x) }), `${c!.nome}: ${fmt(v!.ref)} não conta mais`); fechar() }
   return <Modal open={aberto} onClose={fechar} title={c ? 'Editar' : pagar ? 'Nova conta a pagar' : 'Novo recebimento'}
     footer={<Pe pode={!!f.nome?.trim() && !!f.valor} onOk={ok} apagar={c && (() => { apagar('compromissos', c.id, `"${c.nome}" apagado (os pagamentos já feitos continuam)`); fechar() })} />}>
+    {v && c && !v.pago && c.repete !== 'unica' && <div className="so-este"><Campo rotulo={`Valor só de ${fmt(v.ref)}`} dica="Os outros vencimentos continuam com o valor de baixo.">{id => <CampoValor id={id} valor={soEste} onChange={setSoEste} />}</Campo>
+      <button type="button" className="btn sm ghost" onClick={pular}>Pular este</button></div>}
     <Campo rotulo="Nome">{id => <input id={id} className="input" autoFocus={!c} value={f.nome} onChange={e => m({ nome: e.target.value })} placeholder={pagar ? 'ex.: Internet' : 'ex.: Salário'} />}</Campo>
     <div className="duas">
       <Campo rotulo="Valor">{id => <CampoValor id={id} valor={f.valor ?? 0} onChange={valor => m({ valor })} />}</Campo>
-      <Campo rotulo={f.repete === 'unica' ? 'Data' : pagar ? 'Primeiro vencimento' : 'Primeira data'}>{id => <input id={id} type="date" className="input" value={f.inicio} onChange={e => m({ inicio: e.target.value || today() })} />}</Campo>
+      <Campo rotulo={f.repete === 'unica' ? 'Data' : pagar ? 'Primeiro vencimento' : 'Primeira data'}>{id => <input id={id} type="date" className="input" value={f.inicio} onChange={e => m({ inicio: e.target.value || hoje })} />}</Campo>
     </div>
     <div className="duas">
-      <Campo rotulo="Repete">{id => <select id={id} className="select" value={f.repete} onChange={e => m({ repete: e.target.value as Compromisso['repete'] })}><option value="mensal">Todo mês</option><option value="anual">Todo ano</option><option value="unica">Só uma vez</option></select>}</Campo>
+      <Campo rotulo="Repete">{id => <select id={id} className="select" value={f.repete === 'mensal' && f.diaUtil ? 'util' : f.repete} onChange={e => m(e.target.value === 'util' ? { repete: 'mensal', diaUtil: f.diaUtil ?? 5 } : { repete: e.target.value as Repete, diaUtil: undefined })}>{Object.entries(REPETE).map(([k, r]) => <option key={k} value={k}>{r.nome}</option>)}<option value="util">Num dia útil do mês</option></select>}</Campo>
       <Campo rotulo={pagar ? 'Sai de' : 'Entra em'}>{id => <EscolheConta id={id} d={data} valor={f.contaId} onChange={contaId => m({ contaId })} filtro={x => x.id !== f.cartaoId} />}</Campo>
     </div>
+    {!!f.diaUtil && f.repete === 'mensal' && <Campo rotulo="Qual dia útil?">{id => <select id={id} className="select" value={f.diaUtil} onChange={e => m({ diaUtil: Number(e.target.value) })}>{[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20].map(n => <option key={n} value={n}>{n}º dia útil</option>)}<option value={31}>Último dia útil</option></select>}</Campo>}
+    {passadas.length > 0 && <label className="marca"><input type="checkbox" checked={antigas} onChange={e => setAntigas(e.target.checked)} /> {passadas.length === 1 ? 'O vencimento anterior já foi resolvido' : `Os ${passadas.length} vencimentos anteriores já foram resolvidos`}</label>}
     {!(pagar && f.cartaoId) && <Campo rotulo="Categoria">{id => <EscolheCategoria id={id} d={data} tipo={pagar ? 'gasto' : 'entrada'} valor={f.categoriaId} onChange={categoriaId => m({ categoriaId })} />}</Campo>}
-    {pagar && cartoes.length > 0 && <Campo rotulo="É a fatura de um cartão?" dica={f.cartaoId ? 'Ao pagar, o dinheiro vai da conta para o cartão e não conta como gasto de novo.' : undefined}>{id => <EscolheConta id={id} d={data} valor={f.cartaoId} onChange={cartaoId => m({ cartaoId })} vazio="Não" filtro={x => x.tipo === 'cartao'} />}</Campo>}
-    {pagar && data.envelopes.length > 0 && <Campo rotulo="Já separo dinheiro num envelope" dica={f.envelopeId ? 'A conta mostra quanto falta separar e, ao pagar, usa o envelope.' : undefined}>{id => <select id={id} className="select" value={f.envelopeId ?? ''} onChange={e => m({ envelopeId: e.target.value })}><option value="">Não</option>{data.envelopes.map(e => <option key={e.id} value={e.id}>{e.icone} {e.nome}</option>)}</select>}</Campo>}
+    {f.repete !== 'unica' && <label className="marca"><input type="checkbox" checked={!!f.varia} onChange={e => m({ varia: e.target.checked || undefined })} /> O valor muda todo mês (uso a média dos últimos 3)</label>}
     {pagar && f.repete !== 'unica' && <label className="marca"><input type="checkbox" checked={!!f.assinatura} onChange={e => m({ assinatura: e.target.checked })} /> É uma assinatura (entra na soma por mês e por ano)</label>}
-    {f.repete !== 'unica' && <Campo rotulo="Termina em (opcional)">{id => <input id={id} type="date" className="input" value={f.fim ?? ''} onChange={e => m({ fim: e.target.value })} />}</Campo>}
+    {c && f.repete !== 'unica' && <label className="marca"><input type="checkbox" checked={!!f.pausado} onChange={e => m({ pausado: e.target.checked || undefined })} /> Pausada por enquanto (não aparece nem é descontada)</label>}
+    <details className="mais-op" open={!!(f.cartaoId || f.envelopeId || f.fim || f.ajuste)}><summary>Mais opções</summary>
+      {!f.diaUtil && <Campo rotulo="Se cair em fim de semana ou feriado">{id => <select id={id} className="select" value={f.ajuste ?? ''} onChange={e => m({ ajuste: (e.target.value || undefined) as Compromisso['ajuste'] })}><option value="">Fica no mesmo dia</option><option value="depois">Vai para o próximo dia útil</option><option value="antes">Vem para o dia útil anterior</option></select>}</Campo>}
+      {pagar && cartoes.length > 0 && <Campo rotulo="É a fatura de um cartão?" dica={f.cartaoId ? 'Ao pagar, o dinheiro vai da conta para o cartão e não conta como gasto de novo.' : undefined}>{id => <EscolheConta id={id} d={data} valor={f.cartaoId} onChange={cartaoId => m({ cartaoId })} vazio="Não" filtro={x => x.tipo === 'cartao'} />}</Campo>}
+      {pagar && data.envelopes.length > 0 && <Campo rotulo="Já separo dinheiro num envelope" dica={f.envelopeId ? 'A conta mostra quanto falta separar e, ao pagar, usa o envelope.' : undefined}>{id => <select id={id} className="select" value={f.envelopeId ?? ''} onChange={e => m({ envelopeId: e.target.value })}><option value="">Não</option>{data.envelopes.map(e => <option key={e.id} value={e.id}>{e.icone} {e.nome}</option>)}</select>}</Campo>}
+      {f.repete !== 'unica' && <Campo rotulo="Termina em (opcional)">{id => <input id={id} type="date" className="input" value={f.fim ?? ''} onChange={e => m({ fim: e.target.value })} />}</Campo>}</details>
+    {c && <Historico c={c} brl={brl} ver={l => abrir({ k: 'lancar', lanc: l })} />}
   </Modal>
+}
+/** o que já foi pago desta conta e se ela está subindo */
+function Historico({ c, brl, ver }: { c: Compromisso; brl: (v: number) => string; ver: (l: Lancamento) => void }) {
+  const { data } = useStore(), xs = pagamentosDe(data, c.id).filter(l => l.ref).sort((a, b) => b.data.localeCompare(a.data)), [tudo, setTudo] = useState(false)
+  if (!xs.length) return null
+  const cheios = xs.filter(l => !l.parcial), antes = cheios.slice(1, 4), media = antes.length ? antes.reduce((s, l) => s + l.valor, 0) / antes.length : 0, dif = media ? Math.round((cheios[0].valor - media) / media * 100) : 0, topo = Math.max(...xs.map(l => l.valor))
+  return <div className="hist"><div className="qa-sec">{c.direcao === 'pagar' ? 'Pagamentos' : 'Recebimentos'}{media > 0 && <> · {Math.abs(dif) < 3 ? 'estável' : <b style={{ color: (dif > 0) === (c.direcao === 'pagar') ? 'var(--bad)' : 'var(--ok)' }}>{dif > 0 ? 'subiu' : 'caiu'} {Math.abs(dif)}%</b>}</>}</div>
+    {xs.slice(0, tudo ? 60 : 4).map(l => <button type="button" key={l.id} className="hist-l" onClick={() => ver(l)}><span>{fmt(l.data)}/{l.data.slice(2, 4)}{l.parcial ? ' · parte' : ''}</span><i aria-hidden><b style={{ width: `${l.valor / topo * 100}%` }} /></i><span className="num">{brl(l.valor)}</span></button>)}
+    {xs.length > 4 && !tudo && <button type="button" className="btn ghost sm" onClick={() => setTudo(true)}>Ver todos ({xs.length})</button>}</div>
 }
 
 function Pagar({ aberto, fechar, v }: P & { v: Vencimento }) {
   const { data, pagar } = useStore(), brl = useBrl(), c = v.c, paga = c.direcao === 'pagar'
-  const [valor, setValor] = useState(c.valor), [dia, setDia] = useState(today()), [conta, setConta] = useState(c.contaId ?? contaPadrao(data))
-  const guardado = c.envelopeId ? Math.max(0, noEnvelope(data, c.envelopeId)) : 0, env = data.envelopes.find(e => e.id === c.envelopeId)
-  const div = paga ? [] : data.divisoes.find(x => x.id === `${c.id}:${v.ref}`)?.itens.filter(i => i.valor) ?? []
-  return <Modal open={aberto} onClose={fechar} title={`${paga ? 'Pagar' : 'Receber'} ${c.nome}`} footer={<Pe ok={paga ? 'Marcar como paga' : 'Já recebi'} pode={valor > 0} onOk={() => { pagar(v, valor, conta, dia); play('chime'); gibiDo(paga ? 'gastar' : 'guardar'); fechar() }} />}>
+  const [valor, setValor] = useState(v.valor), [dia, setDia] = useState(today()), [conta, setConta] = useState(c.contaId ?? contaPadrao(data)), [escolha, setResto] = useState<'parte' | 'fim'>()
+  const guardado = c.envelopeId ? Math.max(0, noEnvelope(data, c.envelopeId)) : 0, env = data.envelopes.find(e => e.id === c.envelopeId), dif = valor - v.valor,
+    // diferença pequena costuma ser desconto; grande (ou fatura) é pagamento de uma parte
+    resto = escolha ?? (!c.varia && (c.auto || valor < v.valor * .8) ? 'parte' : 'fim'), compras = c.auto ? comprasDaFatura(data, c.cartaoId!, v.chave) : []
+  const div = paga ? [] : divisaoDe(data, v)?.itens.filter(i => i.valor) ?? []
+  return <Modal open={aberto} onClose={fechar} title={`${paga ? 'Pagar' : 'Receber'} ${c.nome}`} footer={<Pe ok={dif < 0 && resto === 'parte' ? 'Anotar esta parte' : paga ? 'Marcar como paga' : 'Já recebi'} pode={valor > 0} onOk={() => { const parcial = dif < 0 && resto === 'parte'; pagar(v, valor, conta, dia, { parcial, extra: parcial || c.varia || c.auto ? undefined : dif || undefined }); play('chime'); gibiDo(paga ? 'gastar' : 'guardar'); fechar() }} />}>
     <CampoValor grande autoFocus valor={valor} onChange={setValor} rotulo="Valor" />
+    {v.partes > 0 && <p className="muted" style={{ margin: 0 }}>Já {paga ? 'pagou' : 'recebeu'} {brl(v.partes)} de {brl(v.total)}.</p>}
+    {dif > 0 && !c.varia && <p className="muted" style={{ margin: 0 }}>{brl(dif)} a mais que o combinado: anoto como {paga ? 'juros ou multa' : 'extra'}.</p>}
+    {dif < 0 && valor > 0 && !c.varia && <Seg value={resto} onChange={setResto} options={[{ v: 'fim', l: paga ? `Desconto de ${brl(-dif)}` : 'Veio menos' }, { v: 'parte', l: `Falta ${brl(-dif)}` }]} />}
     <div className="duas">
       <Campo rotulo={paga ? 'Paga em' : 'Recebido em'}>{id => <input id={id} type="date" className="input" value={dia} onChange={e => setDia(e.target.value || today())} />}</Campo>
       <Campo rotulo={paga ? 'Saiu de' : 'Entrou em'}>{id => <EscolheConta id={id} d={data} valor={conta} onChange={setConta} filtro={x => x.id !== c.cartaoId} />}</Campo>
     </div>
     {env && <p className="muted">{env.icone} O envelope {env.nome} tem {brl(guardado)}.{guardado < valor ? ` Os outros ${brl(valor - guardado)} saem do dinheiro livre.` : ' Dá para cobrir tudo.'}</p>}
-    {div.length > 0 && <p className="muted">Ao confirmar, já separo: {div.map(i => `${brl(i.valor)} em ${data.envelopes.find(e => e.id === i.envelopeId)?.nome}`).join(', ')}.</p>}
+    {div.length > 0 && !v.partes && <p className="muted">Ao confirmar, já separo: {div.map(i => `${brl(i.valor)} em ${data.envelopes.find(e => e.id === i.envelopeId)?.nome}`).join(', ')}.</p>}
+    {compras.length > 0 && <Compras xs={compras} />}
+  </Modal>
+}
+const Compras = ({ xs }: { xs: Lancamento[] }) => { const { data } = useStore(); return <div><div className="qa-sec">Compras desta fatura</div>{[...xs].sort((a, b) => b.data.localeCompare(a.data)).map(l => <LinhaLanc key={l.id} l={l} d={data} comData />)}</div> }
+/** Fatura de um cartão: a atual, as próximas e o que tem em cada uma. */
+function Fatura({ aberto, fechar, conta }: P & { conta: Conta }) {
+  const { data } = useStore(), { abrir } = useEditores(), brl = useBrl(), hoje = today(), c = data.contas.find(x => x.id === conta.id) ?? conta, liga = temFatura(c), atual = liga ? cicloDe(c, hoje) : undefined
+  const vs = liga ? agenda(data, mais(hoje, -40), mais(hoje, 400), 'pagar').filter(v => v.c.auto && v.c.cartaoId === c.id && (!v.pago || v.ref >= hoje)) : [], [i, setI] = useState(0), v = vs[Math.min(i, vs.length - 1)]
+  const usado = usadoNoCartao(data, c.id)
+  return <Modal open={aberto} onClose={fechar} title={`${c.icone} ${c.nome}`} footer={<><Btn variant="ghost" style={{ marginRight: 'auto' }} onClick={() => abrir({ k: 'conta', c })}>Editar cartão</Btn>{v && !v.pago && <Btn variant="primary" onClick={() => abrir({ k: 'pagar', v })}>Pagar fatura</Btn>}</>}>
+    {!liga ? <p className="muted">Diga em “Editar cartão” o dia em que a fatura fecha e o dia em que ela vence, e eu somo as compras sozinho.</p> : <>
+      {vs.length > 1 && <div className="contas-rap" role="group" aria-label="Fatura">{vs.map((x, k) => <button type="button" key={x.chave} className={`chip ${x === v ? 'on' : ''}`} aria-pressed={x === v} onClick={() => setI(k)}>{fmt(x.ref)} · {brl(x.valor)}</button>)}</div>}
+      {v ? <><div className="prev-v">{brl(v.pago ? v.pago.valor : v.valor)}</div><p className="muted" style={{ margin: 0 }}>{v.pago ? `paga em ${fmt(v.pago.data)}` : `vence ${fmt(v.ref)}`}{atual && mesmoVenc(v.c, atual.vence, v.chave) ? ` · fecha ${fmt(atual.fecha)}` : ''}</p><Compras xs={comprasDaFatura(data, c.id, v.chave)} /></> : <p className="muted">Nenhuma compra nas próximas faturas.</p>}
+      <p className="muted" style={{ margin: 0 }}>Melhor dia para comprar: {c.fecha}. A compra desse dia em diante só vence na fatura seguinte.</p></>}
+    {!!c.limite && <div><div className="row"><span className="muted">Limite usado</span><b>{brl(usado)} de {brl(c.limite)}</b></div><Barra pct={usado / c.limite * 100} cor={usado > c.limite * .8 ? 'var(--warn)' : c.cor} /><small className="muted">Sobram {brl(Math.max(0, c.limite - usado))}. As parcelas que ainda vão cair já contam.</small></div>}
+  </Modal>
+}
+/** Várias contas pagas de uma vez, pelo valor combinado. */
+function Lote({ aberto, fechar, vs }: P & { vs: Vencimento[] }) {
+  const { mudar } = useStore(), brl = useBrl(), [fora, setFora] = useState<string[]>([]), [noDia, setNoDia] = useState(true), k = (v: Vencimento) => `${v.c.id}:${v.chave}`, xs = vs.filter(v => !fora.includes(k(v))), hoje = today()
+  return <Modal open={aberto} onClose={fechar} title="Marcar várias como pagas" footer={<Pe ok={`Marcar ${xs.length}`} pode={xs.length > 0} onOk={() => { mudar(d => xs.reduce((a, v) => quitar(a, v, v.valor, v.c.contaId ?? contaPadrao(a), noDia && v.ref <= hoje ? v.ref : hoje), d), `${xs.length} ${xs.length === 1 ? 'conta paga' : 'contas pagas'} ✓`); play('chime'); fechar() }} />}>
+    <div>{vs.map(v => <label key={k(v)} className="list-row marca"><input type="checkbox" checked={!fora.includes(k(v))} onChange={e => setFora(e.target.checked ? fora.filter(x => x !== k(v)) : [...fora, k(v)])} /><span style={{ flex: 1 }}>{v.c.nome} <small className="muted">{fmt(v.ref)}</small></span><b className="num">{brl(v.valor)}</b></label>)}</div>
+    <label className="marca"><input type="checkbox" checked={noDia} onChange={e => setNoDia(e.target.checked)} /> As vencidas foram pagas no dia do vencimento</label>
+    <p style={{ margin: 0 }}><b>Total {brl(xs.reduce((s, v) => s + v.valor, 0))}</b></p>
   </Modal>
 }
 
@@ -171,20 +249,20 @@ function Mover({ aberto, fechar, e, tira }: P & { e: Envelope; tira?: boolean })
 
 /** Divide um recebimento entre os envelopes; o que sobrar é livre. */
 function Dividir({ aberto, fechar, v }: P & { v: Vencimento }) {
-  const { data, mudar, toast } = useStore(), brl = useBrl(), id = `${v.c.id}:${v.ref}`
-  const [q, setQ] = useState<Record<string, number>>(() => Object.fromEntries((data.divisoes.find(x => x.id === id)?.itens ?? []).map(i => [i.envelopeId, i.valor])))
+  const { data, mudar, toast } = useStore(), brl = useBrl()
+  const [q, setQ] = useState<Record<string, number>>(() => Object.fromEntries((divisaoDe(data, v)?.itens ?? []).map(i => [i.envelopeId, i.valor])))
   const [todos, setTodos] = useState(false)
-  const total = Object.values(q).reduce((a, b) => a + b, 0), sobra = v.c.valor - total
+  const total = Object.values(q).reduce((a, b) => a + b, 0), sobra = v.valor - total
   const ok = () => {
     const itens = Object.entries(q).filter(([, x]) => x > 0).map(([envelopeId, valor]) => ({ envelopeId, valor }))
     mudar(d => {
       // "repetir": vale para este recebimento e para os próximos 11 meses do mesmo compromisso
-      const refs = todos && v.c.repete === 'mensal' ? proximas(v.ref, Number(v.c.inicio.slice(8))) : [v.ref], ids = refs.map(r => `${v.c.id}:${r}`)
+      const refs = todos && v.c.repete === 'mensal' ? proximas(v.chave, Number(v.c.inicio.slice(8))) : [v.chave], ids = refs.map(r => `${v.c.id}:${r}`)
       return { ...d, divisoes: [...d.divisoes.filter(x => !ids.includes(x.id)), ...ids.map(i => ({ id: i, itens }))] }
     }); toast('Divisão salva ✓'); fechar()
   }
   return <Modal open={aberto} onClose={fechar} title={`Dividir ${v.c.nome} · ${fmt(v.ref)}`} footer={<Pe onOk={ok} />}>
-    <p className="muted" style={{ margin: 0 }}>Recebe {brl(v.c.valor)}. As contas do período já são descontadas no plano; aqui você escolhe quanto vai para cada envelope.</p>
+    <p className="muted" style={{ margin: 0 }}>Recebe {brl(v.valor)}. As contas do período já são descontadas no plano; aqui você escolhe quanto vai para cada envelope.</p>
     {data.envelopes.map(e => { const c = data.compromissos.find(x => x.envelopeId === e.id && x.direcao === 'pagar'), f = c ? falta(data, c) : 0
       return <Campo key={e.id} rotulo={`${e.icone} ${e.nome}${f ? ` · falta ${brl(f)}` : ''}`}>{i => <CampoValor id={i} valor={q[e.id] ?? 0} onChange={x => setQ(o => ({ ...o, [e.id]: x }))} />}</Campo> })}
     {v.c.repete === 'mensal' && <label className="marca"><input type="checkbox" checked={todos} onChange={e => setTodos(e.target.checked)} /> Repetir esta divisão nos próximos 12 meses</label>}
@@ -194,9 +272,9 @@ function Dividir({ aberto, fechar, v }: P & { v: Vencimento }) {
 const proximas = (ref: string, dia: number) => Array.from({ length: 12 }, (_, i) => { const [y, m] = ref.split('-').map(Number), u = new Date(y, m + i, 0); return `${u.getFullYear()}-${String(u.getMonth() + 1).padStart(2, '0')}-${String(Math.min(dia, u.getDate())).padStart(2, '0')}` })
 
 const NOMES_LISTA: Record<Lista, string> = { urgentes: 'Urgentes', mercado: 'Mercado', desejos: 'Desejos' }
-function EdItem({ aberto, fechar, lista, i }: P & { lista: Lista; i?: ItemCompra }) {
+function EdItem({ aberto, fechar, lista, i, pre }: P & { lista: Lista; i?: ItemCompra; pre?: Partial<ItemCompra> }) {
   const { data, salvar, apagar, toast } = useStore(), brl = useBrl()
-  const [f, setF] = useState<Partial<ItemCompra>>({ lista, nome: '', ...i }), m = (x: Partial<ItemCompra>) => setF(v => ({ ...v, ...x }))
+  const [f, setF] = useState<Partial<ItemCompra>>({ lista, nome: '', ...pre, ...i }), m = (x: Partial<ItemCompra>) => setF(v => ({ ...v, ...x }))
   const ult = f.nome ? ultimaCompra(data.compras, f.nome) : undefined, l = f.lista!
   const ok = () => {
     const lido = i ? { nome: f.nome!.trim() } : lerItem(f.nome!), link = f.link?.trim()
@@ -282,7 +360,7 @@ function EdConta({ aberto, fechar, c }: P & { c?: Conta }) {
   const usos = c ? data.lancamentos.filter(l => l.contaId === c.id || l.paraContaId === c.id).length + data.compromissos.filter(x => x.contaId === c.id || x.cartaoId === c.id).length : 0
   const ok = () => {
     // o saldo digitado é o de agora: ajusta o inicial para a conta bater, sem mexer nos lançamentos
-    const quer = cartao ? -atual : atual, id = c?.id ?? uid(), n = { ...f, id, nome: f.nome!.trim(), saldoInicial: (c?.saldoInicial ?? 0) + quer - saldo } as Conta
+    const quer = cartao ? -atual : atual, id = c?.id ?? uid(), n = { ...f, id, nome: f.nome!.trim(), saldoInicial: (c?.saldoInicial ?? 0) + quer - saldo, ...(cartao && f.fecha && f.vence ? { desde: f.desde ?? today() } : { desde: undefined }) } as Conta
     mudar(d => ({ ...d, contas: c ? d.contas.map(x => x.id === id ? n : x) : [...d.contas, n] })); toast('Conta salva ✓'); fechar()
   }
   return <Modal open={aberto} onClose={fechar} title={c ? 'Editar conta' : 'Nova conta'} footer={<Pe pode={!!f.nome?.trim()} onOk={ok} apagar={c && !usos && data.contas.length > 1 ? () => { apagar('contas', c.id, 'Conta apagada'); fechar() } : undefined} />}>
@@ -290,12 +368,17 @@ function EdConta({ aberto, fechar, c }: P & { c?: Conta }) {
       <Campo rotulo="Nome">{id => <input id={id} className="input" autoFocus={!c} value={f.nome} onChange={e => m({ nome: e.target.value })} placeholder="ex.: Conta corrente" />}</Campo></div>
     <Campo rotulo="Tipo">{id => <select id={id} className="select" value={f.tipo} disabled={!!usos} onChange={e => { const tipo = e.target.value as TipoConta; m({ tipo, icone: TIPOS_CONTA[tipo].icone }) }}>{Object.entries(TIPOS_CONTA).map(([k, t]) => <option key={k} value={k}>{t.nome}</option>)}</select>}</Campo>
     <Campo rotulo={cartao ? 'Quanto deve no cartão hoje' : 'Saldo de hoje'} dica={cartao ? 'Some as faturas em aberto. O cartão não entra no saldo total, só desconta do patrimônio.' : 'Igual ao do app do banco. Conta no vermelho: comece com o sinal de menos.'}>{id => <CampoValor id={id} valor={atual} onChange={setAtual} negativo={!cartao} />}</Campo>
+    {cartao && <><div className="duas"><Campo rotulo="Fecha no dia">{id => <input id={id} className="input" type="number" min={1} max={28} inputMode="numeric" placeholder="ex.: 3" value={f.fecha ?? ''} onChange={e => m({ fecha: Math.min(28, Number(e.target.value)) || undefined })} />}</Campo>
+      <Campo rotulo="Vence no dia">{id => <input id={id} className="input" type="number" min={1} max={31} inputMode="numeric" placeholder="ex.: 10" value={f.vence ?? ''} onChange={e => m({ vence: Math.min(31, Number(e.target.value)) || undefined })} />}</Campo></div>
+      <p className="muted" style={{ margin: 0 }}>Com os dois dias, a fatura se soma sozinha com as compras que você anotar.</p>
+      <div className="duas"><Campo rotulo="Limite (opcional)">{id => <CampoValor id={id} valor={f.limite ?? 0} onChange={limite => m({ limite: limite || undefined })} />}</Campo>
+        <Campo rotulo="Pago pela conta">{id => <EscolheConta id={id} d={data} valor={f.pagaCom ?? contaPadrao(data)} onChange={pagaCom => m({ pagaCom })} filtro={x => x.tipo !== 'cartao'} />}</Campo></div></>}
     <EscolheCor valor={f.cor!} onChange={cor => m({ cor })} />
     {c && usos > 0 && <label className="marca"><input type="checkbox" checked={!!f.arquivada} onChange={e => m({ arquivada: e.target.checked })} /> Arquivar (some das escolhas; o histórico e o saldo continuam)</label>}
   </Modal>
 }
 
-function EdCategoria({ aberto, fechar, c, tipo }: P & { c?: Categoria; tipo?: Categoria['tipo'] }) {
+function EdCategoria({ aberto, fechar, c, tipo, mes = today().slice(0, 7) }: P & { c?: Categoria; tipo?: Categoria['tipo']; mes?: string }) {
   const { data, salvar, apagar, toast } = useStore()
   const [f, setF] = useState<Partial<Categoria>>({ nome: '', icone: '🏷️', cor: CORES[data.categorias.length % CORES.length], tipo: tipo ?? 'gasto', ...c }), m = (x: Partial<Categoria>) => setF(v => ({ ...v, ...x }))
   const temFilhas = !!c && data.categorias.some(x => x.pai === c.id), usos = c ? data.lancamentos.filter(l => l.categoriaId === c.id).length : 0
@@ -306,5 +389,6 @@ function EdCategoria({ aberto, fechar, c, tipo }: P & { c?: Categoria; tipo?: Ca
     <EscolheCor valor={f.cor!} onChange={cor => m({ cor })} />
     {!temFilhas && <Campo rotulo="Fica dentro de">{id => <select id={id} className="select" value={f.pai ?? ''} onChange={e => m({ pai: e.target.value })}><option value="">Nenhuma (é principal)</option>{data.categorias.filter(x => x.tipo === f.tipo && !x.pai && x.id !== c?.id).map(x => <option key={x.id} value={x.id}>{x.icone} {x.nome}</option>)}</select>}</Campo>}
     {f.tipo === 'gasto' && !f.pai && <Campo rotulo="Limite por mês (opcional)" dica="Aviso em 80% e quando passar.">{id => <CampoValor id={id} valor={f.orcamento ?? 0} onChange={orcamento => m({ orcamento })} />}</Campo>}
+    {f.tipo === 'gasto' && !f.pai && c && <Campo rotulo={`Limite só de ${MONTHS[Number(mes.slice(5)) - 1].toLowerCase()} (opcional)`} dica="Para um mês fora do comum, como dezembro.">{id => <CampoValor id={id} valor={f.limites?.[mes] ?? 0} onChange={v => { const l = Object.fromEntries([...Object.entries(f.limites ?? {}).filter(([k]) => k !== mes), ...(v ? [[mes, v] as const] : [])]); m({ limites: Object.keys(l).length ? l : undefined }) }} />}</Campo>}
   </Modal>
 }

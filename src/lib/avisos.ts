@@ -16,9 +16,9 @@ export function planejarAvisos(d: Data, agora = new Date(), dias = 45): Aviso[] 
   const quieto = !!(d.settings.pinHash || d.settings.discreto), v = (c: number) => quieto ? '' : ` · ${brl(c)}`, hoje = iso(agora), [h, m] = a.hora.split(':').map(Number), out: Aviso[] = []
   const por = (dia: string, chave: string, titulo: string, texto: string) => { const q = parse(dia); q.setHours(h, m, 0, 0); if (q > agora) out.push({ id: numero(chave), chave, quando: q, titulo, texto }) }
   for (const x of agenda(d, hoje, mais(hoje, dias)).filter(x => !x.pago)) {
-    const paga = x.c.direcao === 'pagar', k = `${x.c.id}:${x.ref}`
-    if (paga && a.antes > 0) por(mais(x.ref, -a.antes), `${k}:antes`, `${x.c.nome} vence ${a.antes === 1 ? 'amanhã' : `em ${a.antes} dias`}`, `Dia ${fmt(x.ref)}${v(x.c.valor)}`)
-    por(x.ref, k, paga ? `${x.c.nome} vence hoje` : `Hoje entra ${x.c.nome}`, paga ? `Pague e marque no app${v(x.c.valor)}` : `Confira se caiu${v(x.c.valor)}`)
+    const paga = x.c.direcao === 'pagar', k = `${x.c.id}:${x.chave}`
+    if (paga && a.antes > 0) por(mais(x.ref, -a.antes), `${k}:antes`, `${x.c.nome} vence ${a.antes === 1 ? 'amanhã' : `em ${a.antes} dias`}`, `Dia ${fmt(x.ref)}${v(x.valor)}`)
+    por(x.ref, k, paga ? `${x.c.nome} vence hoje` : `Hoje entra ${x.c.nome}`, paga ? `Pague e marque no app${v(x.valor)}` : `Confira se caiu${v(x.valor)}`)
   }
   for (const { c, quando } of daCasa(d, hoje)) por(quando < hoje ? hoje : quando, `casa:${c.id}:${quando}`, `${c.icone} ${c.nome}`, 'Está na hora de cuidar disso')
   for (const i of d.itens) if (i.prazo && !i.feito && i.lista !== 'desejos') por(i.prazo, `item:${i.id}`, `Comprar ${i.nome}`, 'O prazo é hoje')

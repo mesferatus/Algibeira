@@ -15,6 +15,12 @@ abrir 20; T=150 conferir
 timeout 40 adb exec-out screencap -p > saida/tela.png
 abrir 15; conferir reaberto
 sleep 5; timeout 40 adb exec-out screencap -p > saida/reaberto.png
+echo "== atalho e compartilhar de outro app"
+timeout 60 adb shell am start -W -n $P/.MainActivity --es atalho gasto; conferir janela 'Novo lançamento'
+timeout 20 adb shell am force-stop $P; adb shell "am start -W -n $P/.MainActivity -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'Comprovante de Pix R\$ 45,90 para Padaria Exemplo'"; sleep 12
+adb forward tcp:9222 localabstract:webview_devtools_remote_$(adb shell pidof $P | tr -d '\r'); conferir janela '45,90'
+adb shell dumpsys appwidget | grep -q WidgetSaldo || falhou "widget não registrado"
+adb shell dumpsys shortcut $P | grep -q "id=gibi" || falhou "atalhos do ícone"
 echo "== atualização sozinha"
 servir boa; abrir; T=90 conferir pronta $((N + 1))
 # sai do app: ele troca sozinho em segundo plano; ao voltar, já é a versão nova com os mesmos dados

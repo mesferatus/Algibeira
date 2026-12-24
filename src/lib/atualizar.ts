@@ -10,7 +10,7 @@ import { logErro } from './diag'
 const env = import.meta.env as Record<string, string | undefined>
 export const VERSAO = Number(env.VITE_VERSAO ?? 0)
 const CHAVE = env.VITE_ATUALIZA_CHAVE ?? 'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEKkTBmNEtfUr0WRnmsIH/Rv1FpFPlIBTnDa2geUCdjrB0enDKmuVmAmgARTOXFSqUB0vNoN7UYKhB2gaVfDflYQ=='
-const FONTES = env.VITE_ATUALIZA_URL ? [env.VITE_ATUALIZA_URL] : ['https://raw.githubusercontent.com/mesferatus/algibeira-app/main/']
+const FONTES = env.VITE_ATUALIZA_URL ? [env.VITE_ATUALIZA_URL] : ['https://raw.githubusercontent.com/mesferatus/Algibeira/publicado/']
 const PRONTA = 'algibeira:versao-pronta'
 
 export interface Pacote { v: number; nativo: number; arquivos: { n: string; h: string }[] }

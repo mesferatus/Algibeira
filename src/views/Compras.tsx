@@ -5,9 +5,10 @@ import { useBrl, useStore } from '../lib/store'
 import { useEditores } from '../components/editores'
 import { Btn, Card, DoneToggle, Empty, Icon, Page, Seg } from '../components/ui'
 import { Barra, quando } from '../components/linhas'
-import { SECOES, esfriando, lerItem, norm, secaoDe, sugestoes, totalLista, ultimaCompra } from '../lib/mercado'
+import { SECOES, compraDe, esfriando, lerItem, norm, secaoDe, sugestoes, totalLista, ultimaCompra } from '../lib/mercado'
 import { noEnvelope } from '../lib/contas'
 import { daysBetween, today } from '../lib/date'
+import { telaAcesa } from '../lib/aparelho'
 import { clicavel } from '../lib/clicavel'
 import { play } from '../lib/sound'
 
@@ -22,6 +23,9 @@ export default function Compras() {
   const [aba, setAba] = useState<Lista>(() => { try { return (localStorage.getItem('algibeira:lista') as Lista) || 'mercado' } catch { return 'mercado' } }), [txt, setTxt] = useState('')
   useEffect(() => { try { localStorage.setItem('algibeira:lista', aba) } catch { /* sem acesso */ } }, [aba])
   useEffect(() => { const h = () => abrir({ k: 'item', lista: aba }); window.addEventListener('algibeira:novo-item', h); return () => window.removeEventListener('algibeira:novo-item', h) }, [aba, abrir])
+  // mercado aberto com itens: a tela não apaga no meio da compra
+  const comprando = aba === 'mercado' && data.itens.some(i => i.lista === 'mercado' && !i.feito)
+  useEffect(() => { telaAcesa(comprando); return () => telaAcesa(false) }, [comprando])
   const info = LISTAS.find(l => l.v === aba)!, itens = data.itens.filter(i => i.lista === aba), feitos = itens.filter(i => i.feito), sug = aba === 'mercado' ? sugestoes(data.compras, data.itens) : []
   const por = (t: string) => {
     const x = lerItem(t); if (!x.nome) return
@@ -30,7 +34,7 @@ export default function Compras() {
   }
   const marcar = (i: ItemCompra) => mudar(d => ({ ...d, itens: d.itens.map(x => x.id === i.id ? { ...x, feito: !x.feito } : x) }))
   const mover = (i: ItemCompra, para: Lista) => mudar(d => ({ ...d, itens: d.itens.map(x => x.id === i.id ? { ...x, lista: para, feito: false, secao: para === 'mercado' ? x.secao ?? secaoDe(x.nome) : x.secao } : x) }), `${i.nome} foi para ${LISTAS.find(l => l.v === para)!.l} ✓`)
-  const comprar = (i: ItemCompra) => abrir({ k: 'lancar', item: i, pre: { tipo: 'gasto', valor: i.preco, descricao: i.nome, categoriaId: data.categorias.some(c => c.id === 'compras') ? 'compras' : undefined } })
+  const comprar = (i: ItemCompra) => abrir({ k: 'lancar', item: i, pre: compraDe(data, i) })
   const Mover = ({ i }: { i: ItemCompra }) => <select className="mover" aria-label={`Mover ${i.nome}`} value="" onChange={e => mover(i, e.target.value as Lista)}><option value="" disabled>⇄</option>{LISTAS.filter(l => l.v !== i.lista).map(l => <option key={l.v} value={l.v}>Mover para {l.l}</option>)}</select>
   return <Page>
     <div className="head"><div><h1>Compras</h1><p>{aba === 'mercado' ? 'Marque enquanto coloca no carrinho' : aba === 'urgentes' ? 'O que não dá para esperar' : 'O que eu quero, sem pressa'}</p></div>

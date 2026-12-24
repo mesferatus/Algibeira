@@ -6,13 +6,15 @@ import { Btn, Card, Empty, Icon, Page, Seg, useIsMobile } from '../components/ui
 import { LinhaLanc, LinhaVenc } from '../components/linhas'
 import { agenda, mesDe, type Vencimento } from '../lib/contas'
 import type { Lancamento } from '../lib/types'
+import { useLembrado } from '../lib/lembrar'
+import { feriado } from '../lib/feriados'
 import { MONTHS, WD, fmt, iso, monthGrid, parse, today } from '../lib/date'
 
 type Ver = 'tudo' | 'contas' | 'gastos'
 /** Mês inteiro: o que vence, o que entra e o que saiu. */
 export default function Calendario() {
   const { data } = useStore(), { abrir } = useEditores(), brl = useBrl(), mob = useIsMobile(), hoje = today(), ws = data.settings.weekStart
-  const [cur, setCur] = useState(() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() } }), [ver, setVer] = useState<Ver>('tudo'), [sel, setSel] = useState(hoje), [dir, setDir] = useState(0)
+  const [cur, setCur] = useLembrado('cal.mes', () => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() } }), [ver, setVer] = useLembrado<Ver>('cal.ver', 'tudo'), [sel, setSel] = useState(hoje), [dir, setDir] = useState(0)
   const go = (n: number) => { setDir(n); setCur(c => { const d = new Date(c.y, c.m + n, 1); return { y: d.getFullYear(), m: d.getMonth() } }) }
   const grid = useMemo(() => monthGrid(cur.y, cur.m, ws).map(d => ({ d, ds: iso(d) })), [cur, ws]), ordem = ws === 1 ? [1, 2, 3, 4, 5, 6, 0] : [0, 1, 2, 3, 4, 5, 6]
   const porDia = useMemo(() => {
@@ -22,7 +24,7 @@ export default function Calendario() {
     if (ver !== 'contas') for (const l of data.lancamentos) if (l.data >= a && l.data <= b && l.tipo !== 'transferencia' && (ver === 'gastos' || !l.compromissoId)) { const x = em(l.data); x.ls.push(l); if (l.tipo === 'gasto') x.saiu += l.valor }
     return m
   }, [data, grid, ver])
-  const mes = mesDe(iso(new Date(cur.y, cur.m, 1))), vsMes = [...porDia].filter(([ds]) => mesDe(ds) === mes).flatMap(([, x]) => x.vs), aPagar = vsMes.filter(v => v.c.direcao === 'pagar' && !v.pago).reduce((s, v) => s + v.c.valor, 0)
+  const mes = mesDe(iso(new Date(cur.y, cur.m, 1))), vsMes = [...porDia].filter(([ds]) => mesDe(ds) === mes).flatMap(([, x]) => x.vs), aPagar = vsMes.filter(v => v.c.direcao === 'pagar' && !v.pago).reduce((s, v) => s + v.valor, 0)
   const toque = useRef<{ x: number; y: number } | null>(null), duplo = useRef({ ds: '', t: 0 }), nova = (ds: string) => ds > hoje ? abrir({ k: 'compromisso', pre: { inicio: ds } }) : abrir({ k: 'lancar', pre: { data: ds } })
   const gesto = { onTouchStart: (e: React.TouchEvent) => { toque.current = { x: e.touches[0].clientX, y: e.touches[0].clientY } }, onTouchEnd: (e: React.TouchEvent) => { const a = toque.current; if (!a) return; const dx = e.changedTouches[0].clientX - a.x, dy = e.changedTouches[0].clientY - a.y; if (Math.abs(dx) > 60 && Math.abs(dy) < Math.abs(dx) * .6) go(dx < 0 ? 1 : -1) } }
   const seg = <Seg value={ver} onChange={setVer} options={[{ v: 'tudo', l: 'Tudo' }, { v: 'contas', l: 'Contas' }, { v: 'gastos', l: 'Gastos' }]} />
@@ -33,10 +35,10 @@ export default function Calendario() {
   if (mob) return <Page>{cab}
     <div className="card mcal noswipe" {...gesto}><div className="mcal-h">{ordem.map(i => <span key={i}>{WD[i][0]}</span>)}</div>
       <motion.div key={`${cur.y}-${cur.m}`} className="mcal-g" initial={{ opacity: 0, x: dir * 20 }} animate={{ opacity: 1, x: 0 }}>{grid.map(({ d, ds }) => { const y = porDia.get(ds), dev = y?.vs.some(v => v.c.direcao === 'pagar' && !v.pago), rec = y?.vs.some(v => v.c.direcao === 'receber')
-        return <motion.button whileTap={{ scale: .9 }} key={ds} className={`mday ${d.getMonth() !== cur.m ? 'out' : ''} ${ds === hoje ? 'today' : ''} ${ds === sel ? 'sel' : ''}`} aria-pressed={ds === sel} aria-label={`${fmt(ds)}${y?.vs.length ? `, ${y.vs.length} ${y.vs.length === 1 ? 'conta' : 'contas'}` : ''}${y?.saiu ? `, gastou ${brl(y.saiu)}` : ''}`}
+        return <motion.button whileTap={{ scale: .9 }} key={ds} className={`mday ${d.getMonth() !== cur.m ? 'out' : ''} ${ds === hoje ? 'today' : ''} ${ds === sel ? 'sel' : ''} ${feriado(ds) ? 'feriado' : ''}`} aria-pressed={ds === sel} aria-label={`${fmt(ds)}${feriado(ds) ? `, ${feriado(ds)}` : ''}${y?.vs.length ? `, ${y.vs.length} ${y.vs.length === 1 ? 'conta' : 'contas'}` : ''}${y?.saiu ? `, gastou ${brl(y.saiu)}` : ''}`}
           onClick={() => { const a = duplo.current; duplo.current = { ds, t: Date.now() }; if (a.ds === ds && Date.now() - a.t < 380) { duplo.current = { ds: '', t: 0 }; nova(ds) } else setSel(ds) }}><span>{d.getDate()}</span><i>{dev && <b style={{ background: ds < hoje ? 'var(--bad)' : 'var(--accent)' }} />}{rec && <b style={{ background: 'var(--ok)' }} />}{!!y?.ls.length && <b style={{ background: 'var(--c4)' }} />}</i></motion.button> })}</motion.div></div>
     <div className="cal-leg muted"><span><i style={{ background: 'var(--accent)' }} />vence</span><span><i style={{ background: 'var(--ok)' }} />entra</span><span><i style={{ background: 'var(--c4)' }} />gastou</span></div>
-    <div className="mday-list"><div className="qa-sec" style={{ margin: '14px 4px 8px' }}>{WD[parse(sel).getDay()]}, {parse(sel).getDate()} de {MONTHS[parse(sel).getMonth()].toLowerCase()}{x?.saiu ? ` · gastou ${brl(x.saiu)}` : ''}</div>
+    <div className="mday-list"><div className="qa-sec" style={{ margin: '14px 4px 8px' }}>{WD[parse(sel).getDay()]}, {parse(sel).getDate()} de {MONTHS[parse(sel).getMonth()].toLowerCase()}{x?.saiu ? ` · gastou ${brl(x.saiu)}` : ''}{feriado(sel) ? ` · 🎉 ${feriado(sel)}` : ''}</div>
       {x ? <Card>{x.vs.map(v => <LinhaVenc key={v.c.id + v.ref} v={v} />)}{x.ls.map(l => <LinhaLanc key={l.id} l={l} d={data} />)}<button className="btn sm soft" style={{ marginTop: 10 }} onClick={() => nova(sel)}>+ {sel > hoje ? 'Conta' : 'Lançamento'}</button></Card>
         : <Empty icon="cal" text="Nada neste dia" action={sel > hoje ? 'Conta' : 'Lançamento'} onAction={() => nova(sel)} />}</div></Page>
   return <Page>{cab}
@@ -44,8 +46,8 @@ export default function Calendario() {
       <thead><tr>{ordem.map(i => <th key={i}>{WD[i]}</th>)}</tr></thead>
       <tbody>{Array.from({ length: 6 }, (_, w) => <tr key={w}>{grid.slice(w * 7, w * 7 + 7).map(({ d, ds }) => { const y = porDia.get(ds), n = (y?.vs.length ?? 0) + (y?.ls.length ?? 0), cabe = n > 3 ? 2 : 3, vs = (y?.vs ?? []).slice(0, cabe), ls = (y?.ls ?? []).slice(0, cabe - vs.length)
         return <td key={ds} className={`${d.getMonth() !== cur.m ? 'out' : ''} ${d.getDay() % 6 ? '' : 'we'}`} onDoubleClick={() => nova(ds)}><div className="cellwrap">
-          <div className="n"><span className={ds === hoje ? 'today' : ''}>{d.getDate()}</span>{!!y?.saiu && <small className="cel-saiu">−{brl(y.saiu)}</small>}<span className="row" style={{ gap: 2 }}><button className="cellbtn" title="Nova conta neste dia" aria-label={`Nova conta em ${fmt(ds)}`} onClick={() => abrir({ k: 'compromisso', pre: { inicio: ds } })}>◆</button><button className="cellbtn" title="Novo lançamento neste dia" aria-label={`Novo lançamento em ${fmt(ds)}`} onClick={() => abrir({ k: 'lancar', pre: { data: ds } })}>+</button></span></div>
-          {vs.map(v => <button key={v.c.id} className="it" title={`${v.c.nome} · ${brl(v.c.valor)}`} style={{ borderColor: v.c.direcao === 'receber' ? 'var(--ok)' : 'var(--accent)', textDecoration: v.pago ? 'line-through' : undefined, color: !v.pago && ds < hoje && v.c.direcao === 'pagar' ? 'var(--bad)' : undefined }} onClick={() => v.pago ? abrir({ k: 'lancar', lanc: v.pago }) : abrir({ k: 'pagar', v })}>{v.pago ? '✓' : v.c.direcao === 'receber' ? '+' : '◆'} {v.c.nome}</button>)}
+          <div className="n"><span className={ds === hoje ? 'today' : ''} title={feriado(ds)}>{d.getDate()}</span>{feriado(ds) && <small className="cel-fer" title={feriado(ds)}>{feriado(ds)}</small>}{!!y?.saiu && <small className="cel-saiu">−{brl(y.saiu)}</small>}<span className="row" style={{ gap: 2 }}><button className="cellbtn" title="Nova conta neste dia" aria-label={`Nova conta em ${fmt(ds)}`} onClick={() => abrir({ k: 'compromisso', pre: { inicio: ds } })}>◆</button><button className="cellbtn" title="Novo lançamento neste dia" aria-label={`Novo lançamento em ${fmt(ds)}`} onClick={() => abrir({ k: 'lancar', pre: { data: ds } })}>+</button></span></div>
+          {vs.map(v => <button key={v.c.id} className="it" title={`${v.c.nome} · ${brl(v.pago?.valor ?? v.valor)}`} style={{ borderColor: v.c.direcao === 'receber' ? 'var(--ok)' : 'var(--accent)', textDecoration: v.pago ? 'line-through' : undefined, color: !v.pago && ds < hoje && v.c.direcao === 'pagar' ? 'var(--bad)' : undefined }} onClick={() => v.pago ? abrir({ k: 'lancar', lanc: v.pago }) : abrir({ k: 'pagar', v })}>{v.pago ? '✓' : v.c.direcao === 'receber' ? '+' : '◆'} {v.c.nome}</button>)}
           {ls.map(l => <button key={l.id} className="it" title={`${l.descricao} · ${brl(l.valor)}`} style={{ borderColor: corDe(l) }} onClick={() => abrir({ k: 'lancar', lanc: l })}>{l.descricao}</button>)}
           {n > cabe && <div className="muted cel-mais">+{n - cabe} mais</div>}</div></td> })}</tr>)}</tbody></motion.table></AnimatePresence></div></Page>
 }

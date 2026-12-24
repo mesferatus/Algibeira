@@ -12,7 +12,7 @@ export default function Gibi() {
   const { data, setSettings, toast } = useStore(), brl = useBrl(), s = data.settings, xp = s.gibiXp ?? 0, lv = gibiLevel(xp), cs = conquistas(data)
   const vestir = (roupa?: string) => { setSettings({ gibiRoupa: roupa }); play('pop'); gibiDo('spin') }
   const comTema = (roupa: string) => { const t = temaDaRoupa(roupa); if (t) { setSettings({ theme: t.id, gibiRoupa: roupa, temaAuto: undefined }); play('chime') } }
-  const dica = chipsDaHora(data).filter(x => /\?$/.test(x)).slice(0, 2).map(q => ({ q, r: conversar(data, q, brl).texto.split('\n')[0].replace(/\*\*/g, '') }))
+  const dica = chipsDaHora(data).filter(x => /\?$/.test(x)).slice(0, 2).map(q => ({ q, r: conversar(data, q, brl).texto.replace(/:\n- /g, ': ').replace(/\n- /g, ' · ').replace(/\*\*/g, '') }))
   return <Page>
     <div className="head"><div><h1>Gibi</h1><p>Entende pedidos do dia a dia e cuida das suas moedas. Tudo aqui no aparelho.</p></div><div className="sp" />
       <button className="btn ghost sm" onClick={() => { gibiDo('special'); play('danca') }}>💃 Dançar</button></div>

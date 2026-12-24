@@ -9,10 +9,13 @@ export function Campo({ rotulo, children, dica }: { rotulo: string; dica?: strin
 }
 /** Digita como na maquininha: os números entram pela direita e a vírgula se ajeita sozinha. */
 export function CampoValor({ id, valor, onChange, grande, autoFocus, rotulo, negativo }: { id?: string; valor: number; onChange: (v: number) => void; grande?: boolean; autoFocus?: boolean; rotulo?: string; /** aceita valor negativo (tecla −) */ negativo?: boolean }) {
-  const [neg, setNeg] = useState(valor < 0)
+  const [neg, setNeg] = useState(valor < 0), [contas, setContas] = useState<number[]>([]), somado = contas.reduce((a, b) => a + b, 0), atual = valor - somado
+  const mais = () => { if (atual > 0) setContas([...contas, atual]) }
   return <span className={`valor-in ${grande ? 'grande' : ''}`}><i aria-hidden>R$</i>
-    <input id={id} aria-label={rotulo} autoFocus={autoFocus} inputMode={negativo ? 'text' : 'numeric'} autoComplete="off" placeholder="0,00" value={valor ? soNumero(valor) : neg ? '-' : ''}
-      onChange={e => { const v = lerDigitos(e.target.value), n = !!negativo && /[-−]/.test(e.target.value); setNeg(n); onChange(n ? -v : v) }} /></span>
+    <input id={id} aria-label={rotulo} autoFocus={autoFocus} inputMode={negativo ? 'text' : 'numeric'} autoComplete="off" placeholder="0,00" value={atual ? soNumero(atual) : neg ? '-' : ''} onKeyDown={e => { if (e.key === '+') { e.preventDefault(); mais() } }}
+      onChange={e => { const v = lerDigitos(e.target.value), n = !!negativo && /[-−]/.test(e.target.value); setNeg(n); onChange(somado + (n ? -v : v)) }} />
+    {grande && <button type="button" className="valor-mais" aria-label="Somar outro valor" title="Somar outro valor (+)" disabled={atual <= 0} onClick={e => { mais(); e.currentTarget.parentElement?.querySelector('input')?.focus() }}>+</button>}
+    {contas.length > 0 && <small className="valor-conta" aria-live="polite">{contas.map(soNumero).join(' + ')} + {soNumero(atual)} = <b>R$ {soNumero(valor)}</b> <button type="button" className="link" onClick={() => { setContas([]); onChange(0) }}>limpar</button></small>}</span>
 }
 export function EscolheConta({ id, d, valor, onChange, vazio, filtro, rotulo }: { id?: string; rotulo?: string; d: Data; valor?: string; onChange: (v: string) => void; vazio?: string; filtro?: (c: Data['contas'][number]) => boolean }) {
   return <select id={id} aria-label={rotulo} className="select" value={valor ?? ''} onChange={e => onChange(e.target.value)}>
@@ -21,8 +24,8 @@ export function EscolheConta({ id, d, valor, onChange, vazio, filtro, rotulo }: 
 }
 /** principais primeiro, cada uma seguida das suas subcategorias */
 export const emArvore = (cats: Categoria[], tipo: Categoria['tipo']) => cats.filter(c => c.tipo === tipo && !c.pai).flatMap(c => [c, ...cats.filter(s => s.pai === c.id)])
-export function EscolheCategoria({ id, d, tipo, valor, onChange }: { id?: string; d: Data; tipo: Categoria['tipo']; valor?: string; onChange: (v: string) => void }) {
-  return <select id={id} className="select" value={valor ?? ''} onChange={e => onChange(e.target.value)}><option value="">Sem categoria</option>
+export function EscolheCategoria({ id, d, tipo, valor, onChange, rotulo, vazio = 'Sem categoria' }: { id?: string; rotulo?: string; vazio?: string; d: Data; tipo: Categoria['tipo']; valor?: string; onChange: (v: string) => void }) {
+  return <select id={id} aria-label={rotulo} className="select" value={valor ?? ''} onChange={e => onChange(e.target.value)}><option value="">{vazio}</option>
     {emArvore(d.categorias, tipo).map(c => <option key={c.id} value={c.id}>{c.pai ? '   ' : ''}{c.icone} {c.nome}</option>)}</select>
 }
 export const Bolinha = ({ icone, cor }: { icone: string; cor: string }) => <span className="ico-cor" style={{ '--c': cor } as React.CSSProperties} aria-hidden>{icone}</span>

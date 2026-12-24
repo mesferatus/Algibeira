@@ -1,4 +1,4 @@
-/* Conversa com o Gibi: a mesma na janelinha flutuante e na tela inteira. Fica só na memória: some ao fechar o app. */
+/* Conversa com o Gibi: a mesma na janelinha flutuante e na tela inteira. As últimas mensagens ficam só neste aparelho. */
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useBrl, useStore } from '../lib/store'
@@ -6,12 +6,19 @@ import { AJUDA, aplicar, chipsDaHora, conversar, descrever, type Acao, type Efei
 import { COLECOES, type Data } from '../lib/types'
 import { irPara } from '../lib/nav'
 import { play } from '../lib/sound'
+import { calar, falar as emVoz, ouvir, podeOuvir } from '../lib/aparelho'
+import { soNumero } from '../lib/dinheiro'
+import { useEditores } from './editores'
 import { GibiBuddy, GibiFace, gibiDo, gibiLevel, type GibiAct, type Mood } from './Gibi'
 import { Btn, Icon, spring } from './ui'
 
-interface Msg { de: 'eu' | 'gibi'; texto: string; acoes?: Acao[]; fora?: number[]; sugestoes?: string[]; feito?: Data; desfeito?: boolean }
-let msgs: Msg[] = []; const ouvintes = new Set<() => void>()
-const por = (f: (m: Msg[]) => Msg[]) => { msgs = f(msgs).slice(-80); ouvintes.forEach(o => o()) }
+interface Msg { de: 'eu' | 'gibi'; texto: string; acoes?: Acao[]; fora?: number[]; sugestoes?: string[]; feito?: Data; desfeito?: boolean; /** o que foi feito, para as mensagens de outra vez */ resumo?: string[] }
+const GUARDA = 'algibeira:conversa'
+const lerMsgs = (): Msg[] => { try { const x = JSON.parse(localStorage.getItem(GUARDA) ?? '[]') as Msg[]; return Array.isArray(x) ? x.filter(m => typeof m?.texto === 'string') : [] } catch { return [] } }
+// proposta que não foi confirmada não volta: os dados podem ter mudado
+const gravarMsgs = () => { try { if (msgs.length) localStorage.setItem(GUARDA, JSON.stringify(msgs.slice(-40).map(({ de, texto, resumo, desfeito }) => ({ de, texto, resumo, desfeito })))); else localStorage.removeItem(GUARDA) } catch { /* sem espaço */ } }
+let msgs: Msg[] = lerMsgs(); const ouvintes = new Set<() => void>()
+const por = (f: (m: Msg[]) => Msg[]) => { msgs = f(msgs).slice(-80); gravarMsgs(); ouvintes.forEach(o => o()) }
 const useMsgs = () => useSyncExternalStore(cb => { ouvintes.add(cb); return () => ouvintes.delete(cb) }, () => msgs)
 const BRINCAR: GibiAct[] = ['hop', 'spin', 'wave', 'cheer', 'loop', 'heart']
 
@@ -27,7 +34,8 @@ function Texto({ t }: { t: string }) {
 export function Conversa({ compacto, fechar, expandir }: { compacto?: boolean; fechar?: () => void; expandir?: () => void }) {
   const { data, mudar, setSettings, toast, undo } = useStore(), brl = useBrl(), lista = useMsgs(), [texto, setTexto] = useState(''), [pensando, setPensando] = useState(false), [humor, setHumor] = useState<Mood>('happy')
   const fim = useRef<HTMLDivElement>(null), xp = data.settings.gibiXp ?? 0, lv = gibiLevel(xp), vivo = useRef(data); vivo.current = data
-  const espera = useRef<number>()
+  const espera = useRef<number>(), porVoz = useRef(false), { abrir } = useEditores()
+  useEffect(() => () => calar(), [])
   useEffect(() => { fim.current?.scrollIntoView({ block: 'end', behavior: lista.length > 1 ? 'smooth' : 'auto' }) }, [lista, pensando])
   useEffect(() => () => clearTimeout(espera.current), [])
   useEffect(() => { if (!fechar) return; const h = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('.overlay')) fechar() }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h) }, [fechar])
@@ -41,13 +49,14 @@ export function Conversa({ compacto, fechar, expandir }: { compacto?: boolean; f
     setTexto(''); play('send'); por(m => [...m, { de: 'eu', texto: pedido }]); setPensando(true); setHumor('think')
     espera.current = window.setTimeout(() => {
       const r = conversar(vivo.current, pedido, brl); setPensando(false); setHumor(r.naoEntendi ? 'wow' : r.carinho ? 'love' : 'happy')
-      por(m => [...m, { de: 'gibi', texto: r.texto, acoes: r.acoes, sugestoes: r.sugestoes }]); play('pop'); gibiDo(r.carinho ? 'heart' : 'hop'); if (r.efeito) efeito(r.efeito); if (!r.naoEntendi) ganhar(1)
+      por(m => [...m, { de: 'gibi', texto: r.texto, acoes: r.acoes, sugestoes: r.sugestoes }]); play('pop'); if (porVoz.current) { porVoz.current = false; emVoz(r.texto) } gibiDo(r.carinho ? 'heart' : 'hop'); if (r.efeito) efeito(r.efeito); if (!r.naoEntendi) ganhar(1)
     }, 420)
   }
+  const escutar = async () => { try { const t = await ouvir(); if (t) { porVoz.current = true; falar(t) } } catch { toast('Não consegui ouvir neste aparelho') } }
   const muda = (i: number, p: Partial<Msg>) => por(m => m.map((x, k) => k === i ? { ...x, ...p } : x))
   const fazer = (i: number) => {
     const m = lista[i], acoes = (m.acoes ?? []).filter((_, k) => !m.fora?.includes(k)); if (!acoes.length) return
-    const n = mudar(d => aplicar(d, acoes)); muda(i, { feito: n, desfeito: false }); ganhar(3)
+    const n = mudar(d => aplicar(d, acoes)); muda(i, { feito: n, desfeito: false, resumo: acoes.map(a => descrever(n, a, x => x ? soNumero(x) : '0')).slice(0, 8) }); ganhar(3)
     const gastou = acoes.some(a => a.t === 'lancar' && a.l.tipo === 'gasto' || a.t === 'pagar'); gibiDo('cheer'); play(gastou ? 'coin' : 'chime'); navigator.vibrate?.(15)
   }
   const iguais = (a: Data) => COLECOES.every(c => a[c] === data[c])
@@ -65,8 +74,9 @@ export function Conversa({ compacto, fechar, expandir }: { compacto?: boolean; f
         {m.de === 'gibi' && <span className="ai-av"><GibiFace size={28} level={xp} /></span>}
         <div className="ai-col"><div className="ai-bubble">{m.de === 'gibi' ? <Texto t={m.texto} /> : m.texto}</div>
           {!!m.sugestoes?.length && <div className="ai-teach">{m.sugestoes.map(x => <motion.button key={x} className="chip" whileTap={{ scale: .95 }} onClick={() => falar(x)}>{x}</motion.button>)}</div>}
+          {!m.acoes?.length && !!m.resumo?.length && <div className="ai-acts done">{m.resumo.map(x => <span key={x} className="ai-act">{data.settings.discreto ? x.replace(/\d[\d.,]*/g, '••') : x}</span>)}<small className="muted">{m.desfeito ? '↩ Desfeito' : '✓ Feito'}</small></div>}
           {!!m.acoes?.length && <div className={`ai-acts ${m.feito ? 'done' : ''}`}>
-            {m.acoes.map((a, k) => <label key={k} className="ai-act"><input type="checkbox" disabled={!!m.feito} checked={!m.fora?.includes(k)} onChange={e => muda(i, { fora: e.target.checked ? (m.fora ?? []).filter(x => x !== k) : [...(m.fora ?? []), k] })} /><span>{descrever(m.feito ?? data, a, brl)}</span></label>)}
+            {m.acoes.map((a, k) => <label key={k} className="ai-act"><input type="checkbox" disabled={!!m.feito} checked={!m.fora?.includes(k)} onChange={e => muda(i, { fora: e.target.checked ? (m.fora ?? []).filter(x => x !== k) : [...(m.fora ?? []), k] })} /><span>{descrever(m.feito ?? data, a, brl)}</span>{!m.feito && a.t === 'lancar' && <button type="button" className="btn ghost icon sm" aria-label="Mudar antes de anotar" title="Mudar antes de anotar" onClick={e => { e.preventDefault(); const { vezes: _v, ...l } = a.l; void _v; abrir({ k: 'lancar', detalhes: true, pre: l, vezes: a.l.vezes }); muda(i, { fora: [...(m.fora ?? []), k] }) }}>✎</button>}</label>)}
             {m.feito ? <div className="row muted" style={{ fontSize: 12, gap: 8 }}>{m.desfeito ? '↩ Desfeito' : '✓ Feito'}{!m.desfeito && iguais(m.feito) && <button className="btn ghost sm" onClick={() => { if (undo()) { muda(i, { desfeito: true }); toast('↩ Desfeito') } }}>↩ Desfazer</button>}</div>
               : <Btn variant="sm primary" disabled={(m.fora?.length ?? 0) >= m.acoes.length} onClick={() => fazer(i)}><Icon n="check" s={14} /> {m.acoes.length === 1 ? 'Sim, pode fazer' : 'Fazer as marcadas'}</Btn>}</div>}
         </div></motion.div>)}</AnimatePresence>
@@ -77,6 +87,6 @@ export function Conversa({ compacto, fechar, expandir }: { compacto?: boolean; f
     <form className="ai-input" onSubmit={e => { e.preventDefault(); falar(texto) }}>
       <button type="button" className="btn ghost icon" title="O que eu sei fazer" aria-label="O que o Gibi sabe fazer" onClick={() => por(m => [...m, { de: 'gibi', texto: AJUDA }])}>?</button>
       <input className="input" aria-label="Mensagem para o Gibi" placeholder={compacto || innerWidth < 600 ? 'Fale com o Gibi…' : 'Ex.: gastei 32,50 no mercado ontem'} value={texto} onChange={e => setTexto(e.target.value)} />
-      <Btn variant="primary" type="submit" disabled={!texto.trim()}>Enviar</Btn></form>
+      {!texto.trim() && podeOuvir() ? <Btn variant="primary" type="button" aria-label="Falar com o Gibi" onClick={() => void escutar()}><Icon n="mic" s={18} /></Btn> : <Btn variant="primary" type="submit" disabled={!texto.trim()}>Enviar</Btn>}</form>
   </div>
 }

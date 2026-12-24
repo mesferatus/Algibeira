@@ -4,7 +4,8 @@ import { useBrl, useStore } from '../lib/store'
 import { mesAMes, periodo, previsao, variacao } from '../lib/analise'
 import { mais } from '../lib/contas'
 import { MONTHS, WD, fmt, today } from '../lib/date'
-import { nativo } from '../lib/nativo'
+import { useLembrado } from '../lib/lembrar'
+import { imprimirPainel } from '../lib/aparelho'
 import { Barra } from '../components/linhas'
 import { Card, CountUp, Empty, Page, Seg, plural } from '../components/ui'
 
@@ -12,7 +13,7 @@ const NOMES = { kpis: 'Números', meses: 'Mês a mês', cats: 'Para onde foi', s
 const nome = (mes: string) => MONTHS[Number(mes.slice(5)) - 1]
 /** Os gastos vistos de longe: período contra período, mês a mês e previsão. */
 export default function Insights() {
-  const { data, setSettings, toast } = useStore(), brl = useBrl(), [dias, setDias] = useState<'30' | '90' | '365'>('30'), [escolher, setEscolher] = useState(false), hoje = today(), n = Number(dias)
+  const { data, setSettings, toast } = useStore(), brl = useBrl(), [dias, setDias] = useLembrado<'30' | '90' | '365'>('ins.dias', '30'), [escolher, setEscolher] = useState(false), hoje = today(), n = Number(dias)
   const fora = data.settings.insightsOcultos ?? [], ve = (k: keyof typeof NOMES) => !fora.includes(k)
   const { r, a, meses, prev } = useMemo(() => ({ r: periodo(data, n), a: periodo(data, n, mais(hoje, -n)), meses: mesAMes(data, n === 365 ? 12 : 6), prev: previsao(data) }), [data, n, hoje])
   const topo = Math.max(1, ...meses.flatMap(m => [m.entrou, m.saiu])), maxS = Math.max(1, ...r.semana), pico = r.semana.indexOf(Math.max(...r.semana)), ordem = data.settings.weekStart ? [1, 2, 3, 4, 5, 6, 0] : [0, 1, 2, 3, 4, 5, 6]
@@ -27,7 +28,7 @@ export default function Insights() {
     <div className="head"><div><h1>Insights</h1><p>Para onde vai, em que ritmo e como o mês deve fechar</p></div><div className="sp" />
       <Seg value={dias} onChange={setDias} options={[{ v: '30', l: '30 dias' }, { v: '90', l: '90 dias' }, { v: '365', l: '12 meses' }]} />
       <button className="btn sm ghost no-print" aria-expanded={escolher} onClick={() => setEscolher(v => !v)}>⚙︎ Gráficos</button>
-      {!nativo && <button className="btn sm ghost no-print desk-only" onClick={() => { document.documentElement.classList.add('print-panel'); setTimeout(() => { window.print(); document.documentElement.classList.remove('print-panel') }, 80) }}>⬇ PDF</button>}</div>
+      <button className="btn sm ghost no-print" onClick={() => imprimirPainel('Algibeira insights')}>⬇ PDF</button></div>
     {escolher && <div className="row wrap" style={{ gap: 6, marginBottom: 8 }}>{(Object.keys(NOMES) as (keyof typeof NOMES)[]).map(k => <button key={k} className={`chip ${ve(k) ? 'on' : ''}`} aria-pressed={ve(k)} onClick={() => setSettings({ insightsOcultos: ve(k) ? [...fora, k] : fora.filter(x => x !== k) })}>{ve(k) ? '✓ ' : ''}{NOMES[k]}</button>)}</div>}
     <div className="ins">
       {ve('kpis') && <div className="kpis ins-k">{kpis.map((k, i) => <Card key={k.l} className="kpi" delay={i * .04}><div className="l">{k.l}</div><div className="v" style={{ color: k.c }}><CountUp value={k.v} fmt={k.f} /></div><div className="s">{k.s}</div></Card>)}</div>}

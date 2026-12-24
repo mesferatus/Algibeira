@@ -2,8 +2,9 @@
  * Todas as contas do app: saldos, gastos do mês, vencimentos, orçamento, envelopes, carteira.
  * Só funções puras (recebem os dados e a data de hoje), para dar para testar cada uma.
  */
-import type { Categoria, Compromisso, Data, Investimento, Lancamento } from './types'
-import { addDays, iso, pad, parse, today } from './date'
+import type { Categoria, Compromisso, Conta, Data, Investimento, Lancamento, Repete } from './types'
+import { addDays, daysBetween, iso, pad, parse, today } from './date'
+import { diaUtil, util } from './feriados'
 
 export const mesDe = (data: string) => data.slice(0, 7)
 export const somaMes = (mes: string, n: number) => { const [y, m] = mes.split('-').map(Number), d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}` }
@@ -73,49 +74,137 @@ export function porCategoria(d: Data, mes: string, ate = '9999') {
 // ---------------- orçamento ----------------
 export type Nivel = 'ok' | 'perto' | 'passou'
 export const nivel = (usado: number, limite: number): Nivel => usado > limite ? 'passou' : usado >= limite * .8 ? 'perto' : 'ok'
+/** limite da categoria naquele mês (o do mês vence o de sempre) */
+export const limiteEm = (c: Categoria, mes: string) => c.limites?.[mes] ?? c.orcamento
 export function orcamento(d: Data, mes: string) {
   const gastos = new Map(porCategoria(d, mes).map(x => [x.id, x.total]))
-  const itens = d.categorias.filter(c => c.tipo === 'gasto' && !c.pai && c.orcamento)
-    .map(cat => { const usado = gastos.get(cat.id) ?? 0, limite = cat.orcamento!; return { cat, usado, limite, resta: limite - usado, pct: (usado / limite) * 100, nivel: nivel(usado, limite) } })
+  const itens = d.categorias.filter(c => c.tipo === 'gasto' && !c.pai && limiteEm(c, mes))
+    .map(cat => { const usado = gastos.get(cat.id) ?? 0, limite = limiteEm(cat, mes)!; return { cat, usado, limite, resta: limite - usado, pct: (usado / limite) * 100, nivel: nivel(usado, limite) } })
     .sort((a, b) => b.pct - a.pct)
   const limite = soma(itens, i => i.limite), usado = soma(itens, i => i.usado)
   return { itens, limite, usado, resta: limite - usado }
 }
 
 // ---------------- vencimentos ----------------
-/** datas em que o compromisso vence dentro do período */
+export const REPETE: Record<Repete, { nome: string; meses?: number; dias?: number }> = {
+  semanal: { nome: 'Toda semana', dias: 7 }, quinzenal: { nome: 'A cada 2 semanas', dias: 14 }, mensal: { nome: 'Todo mês', meses: 1 }, bimestral: { nome: 'A cada 2 meses', meses: 2 },
+  trimestral: { nome: 'A cada 3 meses', meses: 3 }, semestral: { nome: 'A cada 6 meses', meses: 6 }, anual: { nome: 'Todo ano', meses: 12 }, unica: { nome: 'Só uma vez' },
+}
+/** datas combinadas em que o compromisso vence dentro do período (antes de empurrar fim de semana) */
 export function vencimentos(c: Compromisso, de: string, ate: string): string[] {
-  const fim = c.fim && c.fim < ate ? c.fim : ate
-  if (c.repete === 'unica') return c.inicio >= de && c.inicio <= fim ? [c.inicio] : []
-  const out: string[] = [], dia = Number(c.inicio.slice(8)), passo = c.repete === 'anual' ? 12 : 1
-  let mes = mesDe(c.inicio)
+  const fim = c.fim && c.fim < ate ? c.fim : ate, fora = (v: string) => !!c.pulados?.includes(v)
+  if (c.repete === 'unica') return c.inicio >= de && c.inicio <= fim && !fora(c.inicio) ? [c.inicio] : []
+  const out: string[] = [], { dias, meses = 1 } = REPETE[c.repete] ?? REPETE.mensal
+  if (dias) {
+    const pula = Math.max(0, Math.floor(daysBetween(c.inicio, de) / dias))
+    for (let v = mais(c.inicio, pula * dias), i = 0; v <= fim && i < 2000; v = mais(v, dias), i++) if (v >= de && !fora(v)) out.push(v)
+    return out
+  }
+  const dia = Number(c.inicio.slice(8)), [ay, am] = c.inicio.split('-').map(Number), [by, bm] = de.split('-').map(Number)
   // pula direto para perto do começo do período
-  if (c.repete === 'mensal' && mesDe(de) > mes) mes = mesDe(de)
-  for (let i = 0; i < 600; i++, mes = somaMes(mes, passo)) {
-    const v = diaNoMes(mes, dia)
+  let mes = somaMes(mesDe(c.inicio), Math.max(0, Math.floor(((by - ay) * 12 + bm - am) / meses)) * meses)
+  for (let i = 0; i < 600; i++, mes = somaMes(mes, meses)) {
+    const v = c.diaUtil ? diaUtil(mes, c.diaUtil) : diaNoMes(mes, dia)
     if (v > fim) break
-    if (v >= de && v >= c.inicio) out.push(v)
+    if (v >= de && v >= c.inicio && !fora(v)) out.push(v)
   }
   return out
 }
-export const pagamento = (d: Data, id: string, ref: string) => d.lancamentos.find(l => l.compromissoId === id && l.ref === ref)
-export interface Vencimento { c: Compromisso; ref: string; pago?: Lancamento }
-export function agenda(d: Data, de: string, ate: string, direcao?: Compromisso['direcao']): Vencimento[] {
-  return d.compromissos.filter(c => !direcao || c.direcao === direcao)
-    .flatMap(c => vencimentos(c, de, ate).map(ref => ({ c, ref, pago: pagamento(d, c.id, ref) })))
-    .sort((a, b) => a.ref.localeCompare(b.ref) || a.c.nome.localeCompare(b.c.nome))
-}
-/** em aberto: atrasadas (até 60 dias) + as que vencem até `dias` à frente */
-export const emAberto = (d: Data, dias: number, hoje = today(), direcao: Compromisso['direcao'] = 'pagar') =>
-  agenda(d, mais(hoje, -60), mais(hoje, dias), direcao).filter(v => !v.pago)
+/** o dia em que cai de verdade, se a conta foge de fim de semana e feriado */
+export const cairEm = (c: Compromisso, ref: string) => { if (!c.ajuste) return ref; let d = ref; while (!util(d)) d = mais(d, c.ajuste === 'antes' ? -1 : 1); return d }
 
+/** o vencimento gravado no pagamento é o mesmo deste? Compara o período, para mudar o dia da conta não desfazer o que já foi pago. */
+export function mesmoVenc(c: Compromisso, a: string, b: string) {
+  if (a === b || c.repete === 'unica') return true
+  const { dias, meses = 1 } = REPETE[c.repete] ?? REPETE.mensal
+  return dias ? Math.abs(daysBetween(a, b)) < dias / 2 : meses === 12 ? a.slice(0, 4) === b.slice(0, 4) : mesDe(a) === mesDe(b)
+}
+const porConta = new WeakMap<Lancamento[], Map<string, Lancamento[]>>()
+/** pagamentos de cada compromisso (o índice vale enquanto a lista de lançamentos não muda) */
+export function pagamentosDe(d: Data, id: string): Lancamento[] {
+  let m = porConta.get(d.lancamentos)
+  if (!m) { m = new Map(); for (const l of d.lancamentos) if (l.compromissoId) m.set(l.compromissoId, [...(m.get(l.compromissoId) ?? []), l]); porConta.set(d.lancamentos, m) }
+  return m.get(id) ?? []
+}
+/** média dos últimos pagamentos de uma conta que varia; sem histórico, o valor cadastrado */
+export function valorPrevisto(d: Data, c: Compromisso, ref: string) {
+  const fixo = Object.entries(c.valores ?? {}).find(([k]) => mesmoVenc(c, k, ref))
+  if (fixo) return fixo[1]
+  if (!c.varia) return c.valor
+  const xs = pagamentosDe(d, c.id).filter(l => l.ref && l.ref < ref && !l.parcial).sort((a, b) => b.ref!.localeCompare(a.ref!)).slice(0, 3)
+  return xs.length ? Math.round(soma(xs, l => l.valor) / xs.length) : c.valor
+}
+/** `ref` é o dia que aparece; `chave` é a data combinada, que identifica o vencimento. `valor` é o que ainda falta pagar. */
+export interface Vencimento { c: Compromisso; ref: string; chave: string; valor: number; total: number; pago?: Lancamento; partes: number }
+export function agenda(d: Data, de: string, ate: string, direcao?: Compromisso['direcao']): Vencimento[] {
+  return [...d.compromissos, ...faturas(d)].filter(c => !direcao || c.direcao === direcao).flatMap(c => {
+    const pg = pagamentosDe(d, c.id), folga = c.ajuste ? 7 : 0
+    return vencimentos(c, mais(de, -folga), mais(ate, folga)).flatMap((chave): Vencimento[] => {
+      const ref = cairEm(c, chave); if (ref < de || ref > ate) return []
+      const meus = pg.filter(l => l.ref && mesmoVenc(c, l.ref, chave)), total = c.auto ? valorFatura(d, c.cartaoId!, chave) : valorPrevisto(d, c, chave), partes = soma(meus.filter(l => l.parcial), l => l.valor)
+      const pago = meus.find(l => !l.parcial) ?? (partes > 0 && partes >= total ? meus.at(-1) : undefined)
+      if (!pago && (c.auto ? total <= 0 : c.pausado)) return []
+      return [{ c, ref, chave, total, valor: Math.max(0, total - partes), partes, pago }]
+    })
+  }).sort((a, b) => a.ref.localeCompare(b.ref) || a.c.nome.localeCompare(b.c.nome))
+}
+/** até onde o app olha para trás atrás de conta esquecida */
+export const ATRAS = 730
+/** em aberto: tudo que venceu e não foi pago + o que vence até `dias` à frente */
+export const emAberto = (d: Data, dias: number, hoje = today(), direcao: Compromisso['direcao'] = 'pagar') =>
+  agenda(d, mais(hoje, direcao === 'pagar' ? -ATRAS : -60), mais(hoje, dias), direcao).filter(v => !v.pago)
+
+/** quanto a conta pesa por mês, na média */
+export const porMesDe = (c: Compromisso) => { const { dias, meses } = REPETE[c.repete]; return dias ? c.valor * 365 / 12 / dias : meses ? c.valor / meses : 0 }
 export function assinaturas(d: Data, hoje = today()) {
-  const xs = d.compromissos.filter(c => c.assinatura && c.direcao === 'pagar' && (!c.fim || c.fim >= hoje))
-  const mes = soma(xs, c => c.repete === 'mensal' ? c.valor : c.repete === 'anual' ? c.valor / 12 : 0)
+  const xs = d.compromissos.filter(c => c.assinatura && c.direcao === 'pagar' && !c.pausado && (!c.fim || c.fim >= hoje)), mes = soma(xs, porMesDe)
   return { itens: xs, mes: Math.round(mes), ano: Math.round(mes * 12) }
 }
 
+// ---------------- cartão ----------------
+export const temFatura = (c: Conta) => c.tipo === 'cartao' && !!c.fecha && !!c.vence && !!c.desde
+/** em qual fatura entra uma compra feita neste dia: quando ela fecha e quando vence. No dia do fechamento já conta na próxima. */
+export function cicloDe(c: Conta, dia: string) {
+  let mes = mesDe(dia); if (dia >= diaNoMes(mes, c.fecha!)) mes = somaMes(mes, 1)
+  return { de: diaNoMes(somaMes(mes, -1), c.fecha!), fecha: diaNoMes(mes, c.fecha!), vence: diaNoMes(c.vence! > c.fecha! ? mes : somaMes(mes, 1), c.vence!) }
+}
+const cicloQueVence = (c: Conta, vence: string) => cicloDe(c, mais(diaNoMes(somaMes(mesDe(vence), c.vence! > c.fecha! ? 0 : -1), c.fecha!), -1))
+export const idFatura = (cartaoId: string) => `fatura:${cartaoId}`
+/** as faturas que o app monta, uma por cartão com os dias cadastrados */
+export const faturas = (d: Data): Compromisso[] => d.contas.filter(c => temFatura(c) && !c.arquivada).map(c => ({
+  id: idFatura(c.id), nome: /fatura/i.test(c.nome) ? c.nome : `Fatura ${c.nome}`, direcao: 'pagar', valor: 0, inicio: cicloDe(c, c.desde!).vence, repete: 'mensal', contaId: c.pagaCom, cartaoId: c.id, auto: true,
+}))
+/** compras da fatura que vence neste dia (reembolso entra diminuindo) */
+export function comprasDaFatura(d: Data, cartaoId: string, vence: string): Lancamento[] {
+  const c = d.contas.find(x => x.id === cartaoId)
+  if (!c || !temFatura(c)) return []
+  const f = cicloQueVence(c, vence)
+  return d.lancamentos.filter(l => l.data >= f.de && l.data < f.fecha && l.data >= c.desde! && (l.contaId === cartaoId || l.paraContaId === cartaoId && !l.compromissoId))
+}
+/** o que já se devia antes de ligar a fatura automática e que nenhuma conta cadastrada cobre */
+function dividaAntiga(d: Data, c: Conta) {
+  const antes = mais(c.desde!, -1), manual = d.compromissos.filter(x => x.cartaoId === c.id && x.repete === 'unica' && !pagamentosDe(d, x.id).some(l => l.data <= antes))
+  return Math.max(0, -saldoConta(d, c.id, antes) - soma(manual, x => x.valor))
+}
+export function valorFatura(d: Data, cartaoId: string, vence: string) {
+  const c = d.contas.find(x => x.id === cartaoId); if (!c || !temFatura(c)) return 0
+  const primeira = mesDe(cicloDe(c, c.desde!).vence) === mesDe(vence)
+  return Math.max(0, soma(comprasDaFatura(d, cartaoId, vence), l => l.contaId === cartaoId && l.tipo !== 'entrada' ? l.valor : -l.valor) + (primeira ? dividaAntiga(d, c) : 0))
+}
+/** tudo que está comprometido no cartão, inclusive as parcelas que ainda vão cair */
+export const usadoNoCartao = (d: Data, id: string) => Math.max(0, -saldoConta(d, id, '9999-12-31'))
+/** Dívida de cartão sem fatura automática que nenhuma conta em aberto cobre: ela também sai do dinheiro livre. */
+export function cartaoSolto(d: Data, hoje = today()) {
+  const ab = emAberto(d, 400, hoje).filter(v => v.c.cartaoId && !v.c.auto)
+  return soma(d.contas.filter(c => c.tipo === 'cartao' && !temFatura(c)), c => {
+    const minhas = ab.filter(v => v.c.cartaoId === c.id), unicas = minhas.filter(v => v.c.repete === 'unica'), prox = minhas.find(v => v.c.repete !== 'unica')
+    return Math.max(0, -saldoConta(d, c.id, hoje) - soma(unicas, v => v.valor) - (prox?.valor ?? 0))
+  })
+}
+
 // ---------------- envelopes ----------------
+/** divisão combinada para este recebimento (acha mesmo se o dia dele mudou depois) */
+export const divisaoDe = (d: Data, v: Pick<Vencimento, 'c' | 'chave'>) => d.divisoes.find(x => x.id === `${v.c.id}:${v.chave}`) ?? d.divisoes.find(x => x.id.startsWith(`${v.c.id}:`) && mesmoVenc(v.c, x.id.slice(v.c.id.length + 1), v.chave))
 export const noEnvelope = (d: Data, id: string) => soma(d.movs.filter(m => m.envelopeId === id), m => m.valor)
 export const separado = (d: Data) => soma(d.envelopes, e => Math.max(0, noEnvelope(d, e.id)))
 /** quanto guardar por mês para bater a meta no prazo */
@@ -125,7 +214,7 @@ export function porMes(guardado: number, meta?: number, prazo?: string, hoje = t
   return Math.ceil((meta - guardado) / Math.max(1, (b[0] - a[0]) * 12 + b[1] - a[1]))
 }
 /** quanto falta separar para uma conta que tem envelope */
-export const falta = (d: Data, c: Compromisso) => c.envelopeId ? Math.max(0, c.valor - noEnvelope(d, c.envelopeId)) : 0
+export const falta = (d: Data, c: Compromisso, valor = c.valor) => c.envelopeId ? Math.max(0, valor - noEnvelope(d, c.envelopeId)) : 0
 
 /**
  * Plano dos próximos recebimentos, na regra "primeiro contas, depois envelopes, o resto é livre":
@@ -139,15 +228,15 @@ export function plano(d: Data, hoje = today(), n = 4) {
     // dois recebimentos no mesmo dia: só o último do dia carrega as contas
     const divide = rs[i + 1]?.ref !== v.ref
     const contas = divide ? agenda(d, v.ref, mais(prox, -1), 'pagar').filter(x => !x.pago && !x.c.envelopeId) : []
-    const divisao = d.divisoes.find(x => x.id === `${v.c.id}:${v.ref}`)?.itens.filter(x => d.envelopes.some(e => e.id === x.envelopeId)) ?? []
-    const totalContas = soma(contas, x => x.c.valor), totalDiv = soma(divisao, x => x.valor)
-    return { ...v, contas, divisao, totalContas, totalDiv, livre: v.c.valor - totalContas - totalDiv }
+    const divisao = divisaoDe(d, v)?.itens.filter(x => d.envelopes.some(e => e.id === x.envelopeId)) ?? []
+    const totalContas = soma(contas, x => x.valor), totalDiv = soma(divisao, x => x.valor)
+    return { ...v, contas, divisao, totalContas, totalDiv, livre: v.valor - totalContas - totalDiv }
   })
 }
 /** dinheiro livre agora: saldo − envelopes − contas até o próximo recebimento */
 export function livreAgora(d: Data, hoje = today()) {
   const prox = agenda(d, mais(hoje, 1), mais(hoje, 45), 'receber').find(v => !v.pago)?.ref ?? diaNoMes(mesDe(hoje), 31)
-  const contas = agenda(d, mais(hoje, -60), mais(prox, -1), 'pagar').filter(v => !v.pago)
-  const aPagar = soma(contas, v => v.c.envelopeId ? falta(d, v.c) : v.c.valor)
+  const contas = agenda(d, mais(hoje, -ATRAS), mais(prox, -1), 'pagar').filter(v => !v.pago)
+  const aPagar = soma(contas, v => v.c.envelopeId ? falta(d, v.c, v.valor) : v.valor) + cartaoSolto(d, hoje)
   return { livre: saldoTotal(d, hoje) - separado(d) - aPagar, aPagar, ate: prox }
 }

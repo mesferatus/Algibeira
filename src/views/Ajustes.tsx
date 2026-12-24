@@ -16,6 +16,7 @@ import { lerErros, limparErros, relatorio } from '../lib/diag'
 import { clicavel } from '../lib/clicavel'
 import { today } from '../lib/date'
 import { entregarArquivo, nativo } from '../lib/nativo'
+import { pedirDigital, temDigital } from '../lib/aparelho'
 import { permitirAvisos, planejarAvisos } from '../lib/avisos'
 import { fundoDoTema } from '../components/Efeitos'
 import { GibiFace } from '../components/Gibi'
@@ -48,6 +49,7 @@ export default function Ajustes() {
   }
   const [bks, setBks] = useState<Backup[]>([]), [erros, setErros] = useState(lerErros), arq = useRef<HTMLInputElement>(null)
   useEffect(() => { void listBackups().then(setBks) }, [])
+  const [leDigital, setLeDigital] = useState(false); useEffect(() => { void temDigital().then(setLeDigital) }, [])
   const [bq, setBq] = useState(''), achados = bq.trim().length > 1 ? ACHAR.filter(a => norm(`${a[1]} ${a[2]}`).includes(norm(bq))).slice(0, 7) : [], achar = (a: [string, string, string]) => { setBq(''); abre(a[0]) }
   const avisos = async (on: boolean) => {
     if (!on) { setSettings({ avisos: undefined }); return }
@@ -57,13 +59,13 @@ export default function Ajustes() {
   const tema = THEMES.find(t => t.id === s.theme) ?? THEMES[0], p: SecP = { aberta, abre, painel: mob ? null : painel }
   const baixar = async () => {
     // o PIN não vai no arquivo: ele é só deste aparelho
-    try { if (await entregarArquivo(`algibeira-${today()}.json`, JSON.stringify({ ...data, settings: { ...s, pinHash: undefined } }))) toast('Backup pronto. Guarde num lugar seguro: ele não tem senha.') }
+    try { if (await entregarArquivo(`algibeira-${today()}.json`, JSON.stringify({ ...data, settings: { ...s, pinHash: undefined, digital: undefined } }))) toast('Backup pronto. Guarde num lugar seguro: ele não tem senha.') }
     catch { await avisar('Não consegui criar o arquivo de backup. Tente de novo.') }
   }
   const usar = async (d: Data, de: string) => {
     if (!await confirmar(`Trocar tudo que está no app pelos dados ${de}?\n\n${d.lancamentos.length} lançamentos, ${d.contas.length} contas. Antes disso eu guardo uma cópia do que está aqui.`, { ok: 'Trocar' })) return
     try { await makeBackup(data, true) } catch { if (!await confirmar('Não consegui guardar a cópia do que está aqui. Trocar mesmo assim?', { ok: 'Trocar', perigo: true })) return }
-    trocarTudo({ ...d, settings: { ...d.settings, onboarded: true, exemplosVistos: true, pinHash: s.pinHash, userName: d.settings.userName || s.userName } }); setBks(await listBackups()); toast('Dados trocados ✓')
+    trocarTudo({ ...d, settings: { ...d.settings, onboarded: true, exemplosVistos: true, pinHash: s.pinHash, digital: s.digital, userName: d.settings.userName || s.userName } }); setBks(await listBackups()); toast('Dados trocados ✓')
   }
   const doArquivo = async (f?: File) => { if (!f) return; try { await usar(lerBackup(await f.text()), `do arquivo ${f.name}`) } catch (e) { await avisar((e as Error).message) } finally { if (arq.current) arq.current.value = '' } }
   const porPin = async () => {
@@ -72,7 +74,7 @@ export default function Ajustes() {
     if (await perguntar('Repita o PIN', { senha: true, inputMode: 'numeric' }) !== a) { await avisar('Os PINs não batem'); return }
     setSettings({ pinHash: await hashPin(a) }); toast('PIN ligado. Baixe um backup: sem o PIN, não dá para entrar.')
   }
-  const tirarPin = async () => { const a = await perguntar('Digite o PIN atual para tirar', { senha: true, inputMode: 'numeric' }); if (a === null) return; if (await hashPin(a) === s.pinHash) { setSettings({ pinHash: undefined }); toast('PIN desligado') } else await avisar('PIN errado') }
+  const tirarPin = async () => { const a = await perguntar('Digite o PIN atual para tirar', { senha: true, inputMode: 'numeric' }); if (a === null) return; if (await hashPin(a) === s.pinHash) { setSettings({ pinHash: undefined, digital: undefined }); toast('PIN desligado') } else await avisar('PIN errado') }
   return <Page>
     <div className="head"><div><h1>Ajustes</h1><p>{mob ? 'Toque numa seção para abrir' : 'Escolha uma aba à esquerda'}</p></div><div className="sp" />
       <div className="aj-busca"><input className="input" placeholder="🔍 Buscar nos ajustes" aria-label="Buscar nos ajustes" value={bq} onChange={e => setBq(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') setBq(''); if (e.key === 'Enter' && achados[0]) achar(achados[0]) }} />{bq.trim().length > 1 && <div className="pmenu aj-busca-l">{achados.length ? achados.map(a => <button key={a[1]} onClick={() => achar(a)}>{a[1]}</button>) : <span className="muted" style={{ padding: 8, fontSize: 13 }}>Nada com esse nome</span>}</div>}</div></div>
@@ -92,7 +94,7 @@ export default function Ajustes() {
             {s.temaAuto && <div className="grid ajuste-grid"><div className="field"><label htmlFor="aj-dia">☀️ De dia</label><select id="aj-dia" className="select" value={s.temaAuto.dia} onChange={e => setSettings({ temaAuto: { ...s.temaAuto!, dia: e.target.value } })}>{opcoesTema()}</select></div><div className="field"><label htmlFor="aj-noite">🌙 De noite</label><select id="aj-noite" className="select" value={s.temaAuto.noite} onChange={e => setSettings({ temaAuto: { ...s.temaAuto!, noite: e.target.value } })}>{opcoesTema()}</select></div>
               <div className="field"><span className="rot">Quando trocar</span><Seg value={s.temaAuto.sistema ? 'sis' : 'hora'} onChange={v => setSettings({ temaAuto: { ...s.temaAuto!, sistema: v === 'sis' || undefined } })} options={[{ v: 'hora', l: `${s.temaAuto.de}h às ${s.temaAuto.ate}h` }, { v: 'sis', l: 'Igual ao aparelho' }]} /></div></div>}
             <label className="marca"><input type="checkbox" checked={!!s.fundoTema} onChange={e => setSettings({ fundoTema: e.target.checked || undefined })} />✨ Fundo animado que combina com o tema{s.fundoTema && !fundoDoTema(s.theme) ? ' (este tema não tem)' : ''}</label>
-            <div className="grid ajuste-grid"><div className="field"><span className="rot">Espaço entre as coisas</span><Seg value={s.densidade ?? 'normal'} onChange={v => setSettings({ densidade: v === 'compacta' ? v : undefined })} options={[{ v: 'normal', l: 'Normal' }, { v: 'compacta', l: 'Compacto' }]} /></div><div className="field"><span className="rot">Cantos</span><Seg value={s.cantos ?? 'redondos'} onChange={v => setSettings({ cantos: v === 'retos' ? v : undefined })} options={[{ v: 'redondos', l: 'Redondos' }, { v: 'retos', l: 'Retos' }]} /></div></div>
+            <div className="grid ajuste-grid"><div className="field"><span className="rot">Espaço entre as coisas</span><Seg value={s.densidade ?? 'normal'} onChange={v => setSettings({ densidade: v === 'compacta' ? v : undefined })} options={[{ v: 'normal', l: 'Normal' }, { v: 'compacta', l: 'Compacto' }]} /></div><div className="field"><label htmlFor="aj-letra">Tamanho da letra</label><select id="aj-letra" className="select" value={s.letra ?? 1} onChange={e => setSettings({ letra: Number(e.target.value) === 1 ? undefined : Number(e.target.value) })}><option value={.9}>Pequena</option><option value={1}>Normal</option><option value={1.12}>Grande</option><option value={1.25}>Muito grande</option></select></div><div className="field"><span className="rot">Cantos</span><Seg value={s.cantos ?? 'redondos'} onChange={v => setSettings({ cantos: v === 'retos' ? v : undefined })} options={[{ v: 'redondos', l: 'Redondos' }, { v: 'retos', l: 'Retos' }]} /></div></div>
           </div></Sec>
       </div>
       <div className="sec-group">
@@ -114,6 +116,9 @@ export default function Ajustes() {
       <div className="sec-group">
         <Sec id="privacidade" {...p} icon="🔒" title="Privacidade" sub={s.pinHash ? 'PIN ligado' : 'sem PIN'}><p className="muted">Nada sai deste aparelho: o app não tem servidor nem conta. O PIN tranca a tela, mas não cifra os dados guardados no navegador.</p>
           <div className="row wrap">{s.pinHash ? <Btn onClick={() => void tirarPin()}>Tirar o PIN</Btn> : <Btn variant="soft" onClick={() => void porPin()}>Definir PIN</Btn>}</div>
+          {s.pinHash && <div className="field"><label htmlFor="aj-trava">Pedir o PIN de novo depois de</label><select id="aj-trava" className="select" value={s.travaEm ?? 2} onChange={e => setSettings({ travaEm: Number(e.target.value) })}><option value={0}>Sempre que sair do app</option><option value={1}>1 minuto fora</option><option value={2}>2 minutos fora</option><option value={5}>5 minutos fora</option><option value={15}>15 minutos fora</option><option value={60}>1 hora fora</option></select></div>}
+          {nativo && <div className="pilha">{s.pinHash && leDigital && <label className="marca"><input type="checkbox" checked={!!s.digital} onChange={async e => { if (!e.target.checked) setSettings({ digital: undefined }); else if (await pedirDigital()) { setSettings({ digital: true }); toast('Digital ligada ✓') } }} />Entrar com a digital (o PIN continua valendo)</label>}
+            <label className="marca"><input type="checkbox" checked={!!(s.esconder ?? s.pinHash)} onChange={e => setSettings({ esconder: e.target.checked })} />Esconder o conteúdo na lista de apps recentes</label></div>}
           <div className="field"><span className="rot">Valores na tela</span><Seg value={s.discreto ? 'off' : 'on'} onChange={v => setSettings({ discreto: v === 'off' })} options={[{ v: 'on', l: 'Mostrar' }, { v: 'off', l: 'Esconder' }]} /></div></Sec>
         <Sec id="dados" {...p} icon="💾" title="Backup e dados" sub={bks[0] ? `última cópia ${new Date(bks[0].at).toLocaleDateString('pt-BR')}` : 'cópia automática todo dia'}>
           <p className="muted">Uma cópia por dia fica aqui no aparelho (as 7 últimas). Se você limpar o navegador ela some junto, então baixe um arquivo de vez em quando.</p>

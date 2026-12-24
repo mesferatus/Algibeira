@@ -14,6 +14,8 @@ import { irPara } from '../lib/nav'
 import { daCasa, marcarDia, sequencia } from '../lib/rotina'
 import { previsao } from '../lib/analise'
 import { fraseDoDia } from '../lib/fraseDoDia'
+import { compraDe } from '../lib/mercado'
+import { imprimirPainel } from '../lib/aparelho'
 import { nativo } from '../lib/nativo'
 import { play } from '../lib/sound'
 
@@ -39,8 +41,8 @@ export default function Inicio() {
     <div className="big"><CountUp value={n.saldo} fmt={brl} /></div>
     {n.divida > 0 && <div className="sub">{brl(n.divida)} no cartão</div>}
     <div className="split">
-      <div><span className="k">Gastei em {MONTHS[Number(mes.slice(5)) - 1].toLowerCase()}</span><b className="gold">{brl(n.cmp.agora)}</b>{!mob && n.cmp.pct !== null && <small>{pct(n.cmp.pct, true)} que até dia {Number(hoje.slice(8))} do mês passado</small>}</div>
-      <div>{n.orc.limite > 0 ? <><span className="k">Ainda posso gastar</span><b style={{ color: n.orc.resta < 0 ? 'var(--gasto-ruim)' : undefined }}>{brl(Math.max(0, n.orc.resta))}</b><small>{n.orc.resta < 0 ? `passou ${brl(-n.orc.resta)} do orçamento` : `de ${brl(n.orc.limite)} do orçamento`}</small></>
+      <div {...clicavel(() => irPara('gastos'))}><span className="k">Gastei em {MONTHS[Number(mes.slice(5)) - 1].toLowerCase()}</span><b className="gold">{brl(n.cmp.agora)}</b>{!mob && n.cmp.pct !== null && <small>{pct(n.cmp.pct, true)} que até dia {Number(hoje.slice(8))} do mês passado</small>}</div>
+      <div {...clicavel(() => irPara(n.orc.limite > 0 ? 'orcamento' : 'envelopes'))}>{n.orc.limite > 0 ? <><span className="k">Ainda posso gastar</span><b style={{ color: n.orc.resta < 0 ? 'var(--gasto-ruim)' : undefined }}>{brl(Math.max(0, n.orc.resta))}</b><small>{n.orc.resta < 0 ? `passou ${brl(-n.orc.resta)} do orçamento` : `de ${brl(n.orc.limite)} do orçamento`}</small></>
         : <><span className="k">Livre até {fmt(n.livre.ate)}</span><b style={{ color: n.livre.livre < 0 ? 'var(--gasto-ruim)' : undefined }}>{brl(n.livre.livre)}</b><small>já tirando contas{mob ? '' : ' e envelopes'}</small></>}</div>
     </div></motion.div>
   const atalhos = <div className="actions">{[{ l: 'Gasto', i: 'descer', c: 'var(--c4)', f: () => abrir({ k: 'lancar', tipo: 'gasto' }) }, { l: 'Entrada', i: 'subir', c: 'var(--ok)', f: () => abrir({ k: 'lancar', tipo: 'entrada' }) }, { l: 'Item de compra', i: 'sacola', c: 'var(--c1)', f: () => abrir({ k: 'item', lista: 'mercado' }) }].map((a, i) =>
@@ -51,7 +53,7 @@ export default function Inicio() {
       return <motion.button key={ds} className={`wk-day ${on ? 'on' : ''} ${ds === hoje ? 'today' : ''}`} whileTap={{ scale: .92 }} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * .03 }} aria-pressed={on} aria-label={`${WD[parse(ds).getDay()]} ${fmt(ds)}, ${plural(vs.length, 'vencimento', 'vencimentos')}`} onClick={() => setSel(ds)}>
         {on && <motion.span layoutId="wkpill" className="wk-pill" transition={{ type: 'spring', stiffness: 420, damping: 34 }} />}
         <small>{WD[parse(ds).getDay()]}</small><b>{parse(ds).getDate()}</b><i>{vs.slice(0, 3).map(v => <span key={v.c.id} style={v.c.direcao === 'receber' && !on ? { background: 'var(--ok)' } : undefined} />)}</i></motion.button> })}</div>}
-    <div className="pl-h"><b>{mob ? 'Próximas contas' : hjSel ? 'Hoje' : `${WD[parse(sel).getDay()]}, ${fmt(sel)}`}</b><span className="muted">{mob && !n.abertas.length ? '' : hjSel && n.abertas.length ? `${brl(n.abertas.reduce((s, v) => s + v.c.valor, 0))} em 7 dias` : `${plural(doDia.length, 'conta', 'contas')} · ${plural(gastosDia.length, 'lançamento', 'lançamentos')}`}</span>
+    <div className="pl-h"><b>{mob ? 'Próximas contas' : hjSel ? 'Hoje' : `${WD[parse(sel).getDay()]}, ${fmt(sel)}`}</b><span className="muted">{mob && !n.abertas.length ? '' : hjSel && n.abertas.length ? `${brl(n.abertas.reduce((s, v) => s + v.valor, 0))} em 7 dias` : `${plural(doDia.length, 'conta', 'contas')} · ${plural(gastosDia.length, 'lançamento', 'lançamentos')}`}</span>
       {!mob && recibo}</div>
     {mob ? <div className="pl-body">{proximas.slice(0, 3).map(v => <LinhaVenc key={v.c.id + v.ref} v={v} />)}
       {proximas.length > 3 && <button className="btn ghost sm pl-todas" onClick={() => irPara('contas')}>Ver todas</button>}
@@ -65,7 +67,7 @@ export default function Inicio() {
   </motion.div>
 
   const comprar = <section className="urgentes" aria-label="Preciso comprar"><b>🛍️ Preciso comprar</b><div className="noswipe">{urgentes.slice(0, mob ? 4 : 99).map(i => { const atras = i.prazo && daysBetween(hoje, i.prazo) <= 1
-      return <span key={i.id} className={`urg ${atras ? 'ja' : ''}`}><DoneToggle done={false} nome={i.nome} onToggle={() => mudar(d => ({ ...d, itens: d.itens.filter(x => x.id !== i.id) }), `${i.nome}: comprado ✓`)} /><button className="link" onClick={() => abrir({ k: 'item', lista: 'urgentes', i })}>{i.nome}{i.prazo && <small> · {quando(i.prazo).replace('venceu', 'era')}</small>}</button></span> })}
+      return <span key={i.id} className={`urg ${atras ? 'ja' : ''}`}><DoneToggle done={false} nome={i.nome} onToggle={() => abrir({ k: 'lancar', item: i, pre: compraDe(data, i) })} /><button className="link" onClick={() => abrir({ k: 'item', lista: 'urgentes', i })}>{i.nome}{i.prazo && <small> · {quando(i.prazo).replace('venceu', 'era')}</small>}</button></span> })}
       {mercado > 0 && <button className="urg" onClick={() => irPara('compras')}>🛒 {mercado} {mercado === 1 ? 'item' : 'itens'} no mercado</button>}
       {mob && urgentes.length > 4 && <button className="urg" onClick={() => irPara('compras')}>+{urgentes.length - 4} urgentes</button>}
       {!urgentes.length && !mercado && <><span className="muted">Nada na lista</span><button className="btn sm soft" onClick={() => abrir({ k: 'item', lista: 'mercado' })}>+ Item</button></>}</div></section>
@@ -79,7 +81,7 @@ export default function Inicio() {
       : <Empty icon="alvo" text="Dê um limite para cada categoria" action="Orçamento" onAction={() => irPara('orcamento')} />}</Card>],
     ['envelopes', <Card title="Envelopes" sub="dinheiro separado">{data.envelopes.length ? <div className="scroll pilha" tabIndex={0} role="region" aria-label="Envelopes">{data.envelopes.map(e => { const v = noEnvelope(data, e.id); return <div key={e.id} className="orc-l" {...clicavel(() => irPara('envelopes'))}><div className="row"><span>{e.icone} {e.nome}</span><b>{brl(v)}{e.meta ? <small className="muted"> de {brl(e.meta)}</small> : null}</b></div>{e.meta ? <Barra pct={(v / e.meta) * 100} cor={e.cor} /> : null}</div> })}</div>
       : <Empty icon="envelope" text="Separe dinheiro para a reserva, uma viagem ou uma fatura" action="Envelope" onAction={() => abrir({ k: 'envelope' })} />}</Card>],
-    ['evolucao', <Card title="Patrimônio" sub="6 meses"><Area fmt={brl} nomes={['Investido', 'Patrimônio']} data={n.evo.map(e => ({ label: MONTHS[Number(e.mes.slice(5)) - 1].slice(0, 3).toLowerCase(), a: e.investido, b: e.total }))} /></Card>],
+    ['evolucao', <Card title={<button className="link" onClick={() => irPara('carteira')}>Patrimônio ›</button>} sub="6 meses"><Area fmt={brl} nomes={['Investido', 'Patrimônio']} data={n.evo.map(e => ({ label: MONTHS[Number(e.mes.slice(5)) - 1].slice(0, 3).toLowerCase(), a: e.investido, b: e.total }))} /></Card>],
     ['recentes', <Card title="Últimos lançamentos" sub="gastos e entradas">{recentes.length ? <div className="scroll" tabIndex={0} role="region" aria-label="Últimos lançamentos">{recentes.map(l => <LinhaLanc key={l.id} l={l} d={data} />)}</div> : <Empty icon="recibo" text="O que você anotar aparece aqui" action="Gasto" onAction={() => abrir({ k: 'lancar' })} />}</Card>],
     ['habitos', <Card title="Hábitos de hoje" sub={habitos.length ? `${habitos.filter(h => h.dias.includes(hoje)).length}/${habitos.length} feitos` : 'rotina'}>{habitos.length ? <div className="hab-hoje">{habitos.map(h => { const ok = h.dias.includes(hoje), q = sequencia(h.dias, hoje); return <motion.button key={h.id} className={`hab-b ${ok ? 'on' : ''}`} aria-pressed={ok} whileTap={{ scale: .94 }} onClick={() => marcarHabito(h.id)}><span className="hab-i">{h.icone}</span><span className="hab-n">{h.nome}</span><span className="hab-c">{ok ? '✓' : q > 1 ? `🔥${q}` : ''}</span></motion.button> })}</div> : <Empty icon="heart" text="Crie hábitos em Rotina e marque aqui todo dia" action="Rotina" onAction={() => irPara('rotina')} />}</Card>],
     ['contagem', <Card title="⏳ Contagem regressiva" sub="metas e recebimentos"><div className="contagem">{contagens.map(c => { const x = daysBetween(hoje, c.d); return <div key={c.id} className="cont-i" {...clicavel(c.f)}><b className="cont-n">{x === 0 ? 'Hoje!' : x}</b><span>{x === 0 ? '' : x === 1 ? 'dia para' : 'dias para'} <b>{c.t}</b><small className="muted">{fmt(c.d)}</small></span></div> })}</div></Card>, contagens.length > 0],
@@ -92,7 +94,7 @@ export default function Inicio() {
   const visiveis = cartoes.filter(c => c[2] !== false && !fora.includes(c[0])).sort((a, b) => ordem.indexOf(a[0]) - ordem.indexOf(b[0])).slice(0, mob ? 99 : 6)
   const troca = (i: number, j: number) => { const o = [...ordem]; [o[i], o[j]] = [o[j], o[i]]; setSettings({ inicioOrdem: o }) }
   return <Page>
-    <div className="head home"><div><h1>{ola}{data.settings.userName ? `, ${data.settings.userName}` : ''}</h1><p>{new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' })}</p><p className="frase-dia">“{fraseDoDia()}”</p></div><div className="sp" />{!nativo && !mob && <button className="btn sm ghost no-print" title="Salvar o painel inteiro em PDF" onClick={() => { document.documentElement.classList.add('print-panel'); setTimeout(() => { window.print(); document.documentElement.classList.remove('print-panel') }, 80) }}>⬇ PDF do painel</button>}</div>
+    <div className="head home"><div><h1>{ola}{data.settings.userName ? `, ${data.settings.userName}` : ''}</h1><p>{new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' })}</p><p className="frase-dia">“{fraseDoDia()}”</p></div><div className="sp" />{!nativo && !mob && <button className="btn sm ghost no-print" title="Salvar o painel inteiro em PDF" onClick={() => imprimirPainel()}>⬇ PDF do painel</button>}</div>
     {mob ? <div className="ini-cel">{hero}{comprar}{vence}</div> : <div className="dash-top">{vence}<div className="dash-side">{hero}{atalhos}</div></div>}
     {!data.settings.exemplosVistos && data.contas.some(c => c.exemplo) && <div className="exemplo-faixa" role="status"><span>👀 Estes números são <b>inventados</b>, só para explorar. O que você criar fica.</span><button className="btn sm primary" onClick={apagarExemplos}>Apagar exemplos</button><button className="btn sm ghost" onClick={() => setSettings({ exemplosVistos: true })}>Manter</button></div>}
     {!mob && comprar}

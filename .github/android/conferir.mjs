@@ -17,6 +17,7 @@ const [, , modo, versao] = process.argv, comDados = `!document.querySelector('.o
 if (modo === 'versao') { await ate(`versão ${versao} com os dados`, `document.documentElement.dataset.versao === '${versao}' && ${comDados}`); process.exit(0) }
 if (modo === 'pronta') { await ate(`versão ${versao} baixada e conferida`, `localStorage.getItem('algibeira:versao-pronta') === '${versao}'`, 60); console.log('versão em uso:', await js('document.documentElement.dataset.versao')); process.exit(0) }
 if (modo === 'valores') { await ate('já abriu com os valores', `${comDados} && document.body.innerText.includes('1.234,00') && document.body.innerText.includes('Duda') && !document.querySelector('.overlay, .tour2')`); process.exit(0) }
+if (modo === 'janela') { await ate(`janela com ${versao}`, `(m => m && (m.innerText + [...m.querySelectorAll('input')].map(i => i.value).join(' ')).includes('${versao}'))([...document.querySelectorAll('.overlay .modal')].at(-1))`); process.exit(0) }
 if (modo === 'reaberto') { await ate('reabriu com os dados', `!document.querySelector('.ob') && /R\\$\\s*\\d/.test(document.querySelector('.hero')?.innerText ?? '')`); process.exit(0) }
 await ate('boas-vindas', `document.body.innerText.includes('Eu sou o Gibi')`)
 await toca('Continuar'); await ate('começo', `document.body.innerText.includes('Como quer começar')`)

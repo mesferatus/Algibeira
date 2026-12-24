@@ -1,5 +1,5 @@
 /* Listas de compras: seção do mercado pelo nome, último preço e sugestões do que costuma acabar. */
-import type { Compra, ItemCompra } from './types'
+import type { Compra, Data, ItemCompra, Lancamento } from './types'
 import { daysBetween, today } from './date'
 
 export const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
@@ -32,7 +32,8 @@ export const ultimaCompra = (compras: Compra[], nome: string) => compras.filter(
 /** itens comprados 2+ vezes cujo intervalo médio já passou (e que não estão na lista) */
 export function sugestoes(compras: Compra[], itens: ItemCompra[], hoje = today()) {
   const naLista = new Set(itens.map(i => norm(i.nome))), g = new Map<string, Compra[]>()
-  for (const c of compras) { const k = norm(c.nome); g.set(k, [...(g.get(k) ?? []), c]) }
+  // desejo comprado duas vezes não é coisa que acaba; compras antigas sem seção também vieram das outras listas
+  for (const c of compras) if (c.lista ? c.lista !== 'desejos' : c.secao) { const k = norm(c.nome); g.set(k, [...(g.get(k) ?? []), c]) }
   return [...g].flatMap(([k, xs]) => {
     const dias = [...new Set(xs.map(x => x.data))].sort()
     if (dias.length < 2 || naLista.has(k)) return []
@@ -41,5 +42,7 @@ export function sugestoes(compras: Compra[], itens: ItemCompra[], hoje = today()
   }).sort((a, b) => b.faz / b.cada - a.faz / a.cada).slice(0, 6)
 }
 export const totalLista = (itens: ItemCompra[]) => Math.round(itens.reduce((s, i) => s + (i.preco ?? 0) * (i.un === 'g' || i.un === 'ml' ? 1 : i.qtd ?? 1), 0))
+/** o gasto que nasce ao marcar um item urgente ou um desejo como comprado */
+export const compraDe = (d: Data, i: ItemCompra): Partial<Lancamento> => ({ tipo: 'gasto', valor: i.preco ? Math.round(i.preco * (i.qtd ?? 1)) : undefined, descricao: i.nome, categoriaId: d.categorias.some(c => c.id === 'compras') ? 'compras' : undefined })
 /** regra dos 30 dias: quantos dias faltam para o desejo "esfriar" */
 export const esfriando = (i: ItemCompra, hoje = today()) => Math.max(0, 30 - daysBetween(i.criadoEm.slice(0, 10), hoje))

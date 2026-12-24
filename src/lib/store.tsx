@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { Colecao, Data, Lancamento, Settings } from './types'
+import type { Colecao, Data, Settings } from './types'
 import { COLECOES } from './types'
 import { DOODLES } from './art'
 import { logoSvg } from '../components/Logo'
@@ -7,8 +7,9 @@ import { readLocal, readIdb, saveData, newest, storageInfo, nearlyFull } from '.
 import { exemplos, lerBackup, semExemplos, uid } from './padrao'
 import { makeBackup } from './backup'
 import { brl } from './dinheiro'
-import { comAporte, type Vencimento } from './contas'
-import { quitar } from './quitar'
+import type { Vencimento } from './contas'
+import { remover } from './remover'
+import { quitar, type ComoPagou } from './quitar'
 import { juntar, marcarValores, situacao, valoresDoApk } from './semente'
 import { nativo } from './nativo'
 import { logErro } from './diag'
@@ -26,7 +27,7 @@ interface Acoes {
   apagar: (c: Colecao, id: string, msg: string) => void
   /** várias mudanças de uma vez, num passo só do desfazer; com msg, mostra o aviso com "Desfazer" */
   mudar: (fn: (d: Data) => Data, msg?: string) => Data
-  pagar: (v: Vencimento, valor: number, contaId: string, data: string) => void
+  pagar: (v: Vencimento, valor: number, contaId: string, data: string, como?: ComoPagou) => void
   setSettings: (s: Partial<Settings>) => void
   trocarTudo: (d: Data) => void
   apagarExemplos: () => void
@@ -55,21 +56,6 @@ export function carimbar(antes: Data, depois: Data, agora = new Date().toISOStri
   if (sumiu.length) out.apagados = [...sumiu.map(id => ({ id, at: agora })), ...depois.apagados].slice(0, 2000)
   return out
 }
-
-/** Tira um item e tudo que dependia dele. */
-export function remover(d: Data, c: Colecao, id: string): Data {
-  let n = { ...d, [c]: (d[c] as { id: string }[]).filter(x => x.id !== id) } as Data
-  if (c === 'lancamentos') {
-    const l = d.lancamentos.find(x => x.id === id)
-    n.movs = n.movs.filter(m => m.lancId !== id)
-    if (l?.investimentoId) n = mexerInvest(n, l, l.contaId ? -1 : 1)
-  }
-  if (c === 'envelopes') n = { ...n, movs: n.movs.filter(m => m.envelopeId !== id), divisoes: n.divisoes.map(x => ({ ...x, itens: x.itens.filter(i => i.envelopeId !== id) })), compromissos: n.compromissos.map(x => x.envelopeId === id ? { ...x, envelopeId: undefined } : x), itens: n.itens.map(x => x.envelopeId === id ? { ...x, envelopeId: undefined } : x) }
-  if (c === 'compromissos') n = { ...n, divisoes: n.divisoes.filter(x => !x.id.startsWith(id + ':')) }
-  if (c === 'categorias') n = { ...n, categorias: n.categorias.map(x => x.pai === id ? { ...x, pai: undefined } : x) }
-  return n
-}
-const mexerInvest = (d: Data, l: Lancamento, sinal: number): Data => ({ ...d, investimentos: d.investimentos.map(i => i.id === l.investimentoId ? comAporte(i, l.data, sinal * l.valor) : i) })
 
 function carregar(): Data {
   try { const raw = readLocal(); if (raw) return lerBackup(raw) } catch (e) { logErro('abrir dados', e) }
@@ -114,7 +100,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return res
       },
       apagar: (c, id, msg) => { mudar(d => remover(d, c, id), msg) },
-      pagar: (v, valor, contaId, data) => { mudar(d => quitar(d, v, valor, contaId, data), `${v.c.nome}: ${v.c.direcao === 'pagar' ? 'pago' : 'recebido'} ✓`) },
+      pagar: (v, valor, contaId, data, como) => { mudar(d => quitar(d, v, valor, contaId, data, como), como?.parcial ? `${v.c.nome}: parte ${v.c.direcao === 'pagar' ? 'paga' : 'recebida'} ✓` : `${v.c.nome}: ${v.c.direcao === 'pagar' ? 'pago' : 'recebido'} ✓`) },
       setSettings: s => por({ ...ref.current, settings: { ...ref.current.settings, ...s }, updatedAt: new Date().toISOString() }),
       trocarTudo: d => { past.current = [...past.current, ref.current]; future.current = []; por({ ...d, updatedAt: new Date().toISOString() }) },
       apagarExemplos: () => { mudar(semExemplos, 'Exemplos apagados. O que você criou ficou.') },

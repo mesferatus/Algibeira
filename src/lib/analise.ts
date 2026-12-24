@@ -1,5 +1,5 @@
 /* Números para a tela Insights: período contra período, por mês, por dia da semana e previsão do mês. */
-import type { Data } from './types'
+import type { Data, Lancamento } from './types'
 import { daysBetween, parse, today } from './date'
 import { agenda, diaNoMes, entrouNoMes, gastoAte, mais, mesDe, raiz, somaMes, ultimoDia } from './contas'
 
@@ -23,15 +23,20 @@ export function periodo(d: Data, dias: number, ate = today()) {
   }
 }
 export const mesAMes = (d: Data, n = 6, hoje = today()) => Array.from({ length: n }, (_, i) => { const mes = somaMes(mesDe(hoje), i - n + 1); return { mes, entrou: entrouNoMes(d, mes, hoje), saiu: gastoAte(d, mes, hoje) } })
+/** o mesmo gasto apareceu uma vez só e também no mês passado */
+const mensal = (d: Data, l: Lancamento) => d.lancamentos.some(x => x !== l && x.tipo === 'gasto' && x.descricao.toLowerCase() === l.descricao.toLowerCase() && mesDe(x.data) === somaMes(mesDe(l.data), -1)) && l.valor >= 20000
 /**
  * Quanto o mês deve fechar: o que já saiu + contas em aberto do mês + o ritmo do dia a dia nos dias que faltam.
  * O ritmo deixa de fora os pagamentos de contas fixas, que já entram pelo valor delas.
  */
 export function previsao(d: Data, hoje = today()) {
   const mes = mesDe(hoje), dia = Number(hoje.slice(8)), faltam = ultimoDia(mes) - dia, saiu = gastoAte(d, mes, hoje)
-  const solto = soma(d.lancamentos.filter(l => l.tipo === 'gasto' && !l.compromissoId && l.data > mais(hoje, -30) && l.data <= hoje), l => l.valor)
-  const contas = soma(agenda(d, diaNoMes(mes, 1), diaNoMes(mes, 31), 'pagar').filter(v => !v.pago && !v.c.cartaoId), v => v.c.valor)
-  return { saiu, contas, ritmo: Math.round(solto / 30 * faltam), total: saiu + contas + Math.round(solto / 30 * faltam) }
+  const soltos = d.lancamentos.filter(l => l.tipo === 'gasto' && !l.compromissoId && !l.parcela && l.data > mais(hoje, -30) && l.data <= hoje), valores = soltos.map(l => l.valor).sort((a, b) => a - b), meio = valores[valores.length >> 1] ?? 0
+  // aluguel, IPVA, um móvel: um gasto muito maior que o de costume acontece uma vez, não um pouco por dia
+  const solto = soma(soltos.filter(l => l.valor < meio * 8 || soltos.length < 3 && !mensal(d, l)), l => l.valor)
+  const jaMarcadas = soma(d.lancamentos.filter(l => l.tipo === 'gasto' && l.data > hoje && mesDe(l.data) === mes), l => l.valor)
+  const contas = soma(agenda(d, diaNoMes(mes, 1), diaNoMes(mes, 31), 'pagar').filter(v => !v.pago && !v.c.cartaoId), v => v.valor)
+  return { saiu, contas: contas + jaMarcadas, ritmo: Math.round(solto / 30 * faltam), total: saiu + contas + jaMarcadas + Math.round(solto / 30 * faltam) }
 }
 /** aumento em % (null quando não há com o que comparar) */
 export const variacao = (agora: number, antes: number) => antes > 0 ? Math.round((agora - antes) / antes * 100) : null

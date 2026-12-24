@@ -10,6 +10,8 @@ export interface Conta extends Base {
   /** saldo antes do primeiro lançamento; no cartão, negativo = fatura em aberto */
   saldoInicial: number
   arquivada?: boolean
+  /** cartão: com os dois dias, a fatura se soma sozinha. `desde` é o dia em que isso foi ligado */
+  fecha?: number; vence?: number; desde?: string; limite?: number; pagaCom?: string
 }
 
 export interface Categoria extends Base {
@@ -18,6 +20,8 @@ export interface Categoria extends Base {
   pai?: string
   /** limite por mês */
   orcamento?: number
+  /** limite diferente num mês específico: { "2026-12": 90000 } */
+  limites?: Record<string, number>
 }
 
 export interface Lancamento extends Base {
@@ -32,16 +36,37 @@ export interface Lancamento extends Base {
   compromissoId?: string; ref?: string
   /** aporte (contaId → investimento) ou resgate (investimento → paraContaId) */
   investimentoId?: string
+  /** pagou só uma parte da conta: o vencimento continua aberto pelo resto */
+  parcial?: boolean
+  /** juros ou multa (+), desconto (−) que já estão dentro do valor */
+  extra?: number
+  /** compra parcelada: esta é a i-ésima de n; as irmãs têm o mesmo grupo */
+  parcela?: { i: number; n: number; grupo: string }
+  obs?: string
   criadoEm: string
 }
 
+export type Repete = 'semanal' | 'quinzenal' | 'mensal' | 'bimestral' | 'trimestral' | 'semestral' | 'anual' | 'unica'
 /** Conta a pagar ou dinheiro a receber, com data. "Pago" é ter um lançamento com o mesmo compromissoId + ref. */
 export interface Compromisso extends Base {
   nome: string; direcao: 'pagar' | 'receber'; valor: number
   /** primeiro vencimento */
   inicio: string
   fim?: string
-  repete: 'mensal' | 'anual' | 'unica'
+  repete: Repete
+  /** com 'mensal': cai no n-ésimo dia útil, e não no dia do início */
+  diaUtil?: number
+  /** se cair em fim de semana ou feriado nacional */
+  ajuste?: 'antes' | 'depois'
+  /** o valor muda todo mês: o app sugere a média dos últimos */
+  varia?: boolean
+  /** valor só daquele vencimento */
+  valores?: Record<string, number>
+  /** vencimentos que não valem (pulados, ou de antes de usar o app) */
+  pulados?: string[]
+  pausado?: boolean
+  /** fatura montada pelo app a partir das compras do cartão; não fica guardada */
+  auto?: boolean
   contaId?: string; categoriaId?: string
   assinatura?: boolean
   /** é a fatura deste cartão: pagar vira transferência, sem contar o gasto duas vezes */
@@ -67,7 +92,7 @@ export interface ItemCompra extends Base {
   link?: string; prioridade?: 'alta' | 'media' | 'baixa'; envelopeId?: string
 }
 /** Item já comprado: serve para lembrar o último preço e sugerir de novo. */
-export interface Compra extends Base { nome: string; data: string; preco?: number; loja?: string; secao?: string; un?: string }
+export interface Compra extends Base { nome: string; data: string; preco?: number; loja?: string; secao?: string; un?: string; /** de qual lista veio (vazio = mercado) */ lista?: Lista }
 
 export type TipoInvest = 'cdb' | 'tesouro' | 'lci' | 'acoes' | 'fii' | 'fundo' | 'cripto' | 'previdencia' | 'outro'
 export interface Investimento extends Base {
@@ -88,6 +113,14 @@ export interface Settings {
   /** esconde os valores na tela */
   discreto?: boolean
   pinHash?: string
+  /** minutos fora do app até pedir o PIN de novo (0 = na hora) */
+  travaEm?: number
+  /** abrir com a digital, além do PIN */
+  digital?: boolean
+  /** não mostrar o conteúdo na lista de apps recentes */
+  esconder?: boolean
+  /** tamanho da letra: 1 = normal */
+  letra?: number
   contaPadrao?: string
   inicioFechados?: string[]
   /** cartões do Início: ordem, quais somem e o tamanho */

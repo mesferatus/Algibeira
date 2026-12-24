@@ -27,6 +27,9 @@ import { abriuBem, aplicar, atualizarSozinho } from './lib/atualizar'
 import { juntar, marcarValores } from './lib/semente'
 import { confirmar } from './components/Dialogo'
 import type { Data } from './lib/types'
+import { atualizarWidget, esconderNosRecentes, ouvirPedidos, type Pedido } from './lib/aparelho'
+import { lerComprovante, lerLink } from './lib/comprovante'
+import { adivinharCategoria } from './lib/frase'
 import { season } from './lib/epoca'
 import { play, setSoundOn, setTemaSom } from './lib/sound'
 import Inicio from './views/Inicio'
@@ -80,6 +83,7 @@ function Casca() {
   useEffect(() => { setTemaSom(s.theme) }, [s.theme])
   useEffect(() => { document.documentElement.classList.toggle('menos-anim', !!s.menosAnimacao) }, [s.menosAnimacao])
   useEffect(() => { const c = document.documentElement.classList; c.toggle('densa', s.densidade === 'compacta'); c.toggle('cantos-retos', s.cantos === 'retos') }, [s.densidade, s.cantos])
+  useEffect(() => { document.documentElement.style.setProperty('--letra', String(s.letra ?? 1)) }, [s.letra])
   // roupinha: a escolhida, ou a da época do ano quando está no automático
   useEffect(() => { const d = document.documentElement.dataset, e = season() ?? ''; d.gibiOutfit = s.gibiRoupa ?? e; d.gibiOutfitAuto = s.gibiRoupa ? '' : '1'; d.season = e }, [s.gibiRoupa])
   // tema que troca sozinho entre dia e noite
@@ -90,8 +94,8 @@ function Casca() {
   }, [s.temaAuto, setSettings])
   useEffect(() => { setPapo(p => p && view !== 'gibi'); document.documentElement.classList.remove('nav-oculta') }, [view])
   useEffect(() => { const t = setTimeout(() => Object.values(carregar).forEach(f => f().catch(() => { /* carrega quando abrir */ })), 1200); return () => clearTimeout(t) }, [])
-  // trava de novo depois de 2 min em segundo plano
-  useEffect(() => { let saiu = 0; const v = () => { if (document.hidden) saiu = Date.now(); else if (vivo.current.settings.pinHash && saiu && Date.now() - saiu > 120_000) setTravado(true) }; document.addEventListener('visibilitychange', v); return () => document.removeEventListener('visibilitychange', v) }, [])
+  // trava de novo depois do tempo escolhido em segundo plano
+  useEffect(() => { let saiu = 0; const v = () => { if (document.hidden) saiu = Date.now(); else if (vivo.current.settings.pinHash && saiu && Date.now() - saiu >= (vivo.current.settings.travaEm ?? 2) * 60_000) setTravado(true) }; document.addEventListener('visibilitychange', v); return () => document.removeEventListener('visibilitychange', v) }, [])
   useEffect(() => {
     const ir = (e: Event) => { const v = (e as CustomEvent<string>).detail; if (NAV.some(n => n.id === v)) setView(v) }
     const imprimir = () => setRecibo(true)
@@ -111,6 +115,22 @@ function Casca() {
     history.replaceState(null, '', location.pathname)
     if (a === 'gasto' || a === 'entrada') abrir({ k: 'lancar', tipo: a }); else if (a === 'item') { setView('compras'); abrir({ k: 'item', lista: 'mercado' }) }
   }, [pronto, abrir])
+  // atalho do ícone, widget, bloco rápido e "Compartilhar" de outro app (espera o PIN, se tiver)
+  const [pedido, setPedido] = useState<Pedido | null>(null)
+  useEffect(() => ouvirPedidos(setPedido), [])
+  useEffect(() => {
+    if (!pronto || !pedido) return
+    setPedido(null); const { atalho: a, texto, titulo } = pedido
+    if (a === 'gasto' || a === 'entrada') abrir({ k: 'lancar', tipo: a }); else if (a === 'item') { setView('compras'); abrir({ k: 'item', lista: 'mercado' }) } else if (a === 'gibi') setView('gibi')
+    else if (texto) {
+      const c = lerComprovante(texto), link = lerLink(texto, titulo)
+      if (link && !(c && /pix|comprovante/i.test(texto))) { setView('compras'); abrir({ k: 'item', lista: 'desejos', pre: link }) }
+      else if (c) abrir({ k: 'lancar', detalhes: true, pre: { ...c, categoriaId: adivinharCategoria(vivo.current, c.descricao, c.tipo === 'entrada' ? 'entrada' : 'gasto', c.descricao) } })
+      else toast('Não achei um valor nem um link nesse texto')
+    } else if (pedido.nome || pedido.erro) toast(pedido.erro ?? 'Ainda não sei ler esse tipo de arquivo')
+  }, [pronto, pedido, abrir, toast])
+  useEffect(() => { if (!s.onboarded) return; const t = setTimeout(() => atualizarWidget(data), 1500); return () => clearTimeout(t) }, [data, s.onboarded])
+  useEffect(() => esconderNosRecentes(!!(s.esconder ?? s.pinHash)), [s.esconder, s.pinHash])
   // botão voltar do Android: fecha o menu, depois volta ao Início, depois sai
   const voltar = useRef<() => boolean>(() => false); voltar.current = () => { if (travado) return false; if (leque) { setLeque(false); return true } if (mais) { setMais(false); return true } if (papo) { setPapo(false); return true } if (view !== 'inicio') { setView('inicio'); return true } return false }
   useEffect(() => ouvirVoltar(() => voltar.current()), [])
@@ -207,7 +227,7 @@ function Casca() {
     addEventListener('pointermove', mv); addEventListener('pointerup', up)
   }
   return <MotionConfig reducedMotion={s.menosAnimacao ? 'always' : 'user'}><div className={`app ${compacto ? 'compact' : ''}`} style={{ '--side-w': `${largura}px` } as React.CSSProperties}>
-    <AnimatePresence>{travado && s.pinHash && <Lock hash={s.pinHash} onOpen={() => setTravado(false)} />}</AnimatePresence>
+    <AnimatePresence>{travado && s.pinHash && <Lock hash={s.pinHash} digital={!!s.digital} onOpen={() => setTravado(false)} />}</AnimatePresence>
     <AnimatePresence>{splash && <motion.div className="splash" exit={{ opacity: 0, transition: { duration: .35 } }} onClick={() => setSplash(false)}>
       <motion.div initial={{ scale: .6, opacity: 0, rotate: -8 }} animate={{ scale: 1, opacity: 1, rotate: 0 }} transition={{ type: 'spring', stiffness: 260, damping: 16 }}><Logo size={96} /></motion.div>
       <motion.b initial={{ opacity: 0, y: 12, letterSpacing: '.2em' }} animate={{ opacity: 1, y: 0, letterSpacing: '-.03em' }} transition={{ delay: .25, duration: .6, ease: [.2, .8, .2, 1] }}>algibeira<span>.</span></motion.b>
@@ -216,6 +236,7 @@ function Casca() {
     <header className="topbar"><Logo size={40} />
       <div className="t"><b>algibeira<span style={{ color: 'var(--accent)' }}>.</span></b><span>{ola()}{nome && `, ${nome}`}</span></div>
       {solto ? <GibiBuddy size={46} chegaVoando mood={humor} level={s.gibiXp ?? 0} label="Falar com o Gibi" onTap={() => setPapo(true)} /> : <span style={{ width: 46 }} />}
+      <motion.button whileTap={{ scale: .88 }} className="tb-me" aria-label="Buscar" onClick={() => setBusca(true)}><Icon n="search" s={18} /></motion.button>
       <motion.button whileTap={{ scale: .88 }} className={`tb-me ${mais ? 'on' : ''}`} aria-label={atrasadas ? `Mais telas, ${atrasadas} ${atrasadas === 1 ? 'conta vencida' : 'contas vencidas'}` : 'Mais telas'} aria-expanded={mais} onClick={() => setMais(m => !m)}>{(s.userName || 'A').trim()[0].toUpperCase()}{atrasadas > 0 && <i className="ponto" />}</motion.button></header>
     {solto && <div className="gibi-float"><GibiBuddy size={50} chegaVoando mood={humor} level={s.gibiXp ?? 0} label="Falar com o Gibi (Ctrl+Alt+J)" onTap={() => setPapo(true)} /><span className="gibi-tip"><span><b>Gibi</b> · {dica}</span><small><i className="dot" style={{ background: 'var(--ok)' }} />Salvo só neste aparelho</small></span></div>}
     <AnimatePresence>{view !== 'gibi' && papo && <motion.div key="papo" className="gibi-janela" role="dialog" aria-label="Conversa com o Gibi" initial={{ opacity: 0, scale: .6, y: 40 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: .6, y: 40 }} transition={{ type: 'spring', stiffness: 320, damping: 26 }}>

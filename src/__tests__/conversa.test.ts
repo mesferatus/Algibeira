@@ -49,3 +49,16 @@ describe('perguntas', () => {
   it('efeitos do app', () => { expect(diz('tema oceano').efeito).toEqual({ e: 'tema', id: 'oceano' }); expect(diz('esconde os valores').efeito).toEqual({ e: 'discreto', v: true }); expect(diz('Recibo do dia').efeito).toEqual({ e: 'recibo' }) })
   it('diz quando não entendeu', () => expect(diz('abacaxi voador').naoEntendi).toBe(true))
 })
+describe('frases com mais de um pedido, parcelas e correções', () => {
+  const anotados = (t: string) => (diz(t).acoes as Extract<Acao, { t: 'lancar' }>[]).map(a => [a.l.valor, a.l.categoriaId])
+  it('dois gastos na mesma frase', () => expect(anotados('gastei 20 no uber e 35 no mercado')).toEqual([[2000, 'transporte'], [3500, 'mercado']]))
+  it('"40 com pão e leite" é um gasto só', () => expect(anotados('gastei 40 com pão e leite')).toHaveLength(1))
+  it('parcelado', () => { expect(lanc('comprei um tênis de 300 em 3x no cartão')).toMatchObject({ valor: 30000, vezes: 3, contaId: 'nu' }); expect(lanc('comprei celular 12x de 99,90')).toMatchObject({ valor: 119880, vezes: 12 }) })
+  it('número por extenso', () => expect(lanc('gastei vinte e cinco reais no uber')).toMatchObject({ valor: 2500 }))
+  it('corrige e apaga o último', () => {
+    const d = aplicar(base(), diz('gastei 32 no mercado').acoes!, HOJE)
+    expect(aplicar(d, diz('muda o último gasto para 40', d).acoes!, HOJE).lancamentos[0].valor).toBe(4000)
+    expect(aplicar(d, diz('apaga o último gasto', d).acoes!, HOJE).lancamentos).toEqual([])
+  })
+  it('lembrete com "não me deixa esquecer"', () => expect(diz('não me deixa esquecer da consulta dia 20').acoes).toHaveLength(1))
+})
