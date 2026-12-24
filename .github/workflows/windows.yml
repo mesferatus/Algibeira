@@ -1,0 +1,42 @@
+name: App de PC
+# Monta o instalador do Windows com a versão já publicada e assinada (branch publicado), abre o .exe de verdade e
+# guarda num rascunho de release, que só quem tem acesso ao repositório vê. Depois de instalado, o app se atualiza pelos mesmos pacotes do celular.
+on:
+  workflow_dispatch:
+  push:
+    paths: ['pc/**', '.github/workflows/windows.yml']
+permissions:
+  contents: write
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run: { shell: bash }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with: { ref: publicado, path: pacote }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm, cache-dependency-path: pc/package-lock.json }
+      - run: npm ci
+        working-directory: pc
+      - run: node pc/montar.mjs pacote
+      - run: npm version 1.0.${{ github.run_number }} --no-git-tag-version && npm run dist
+        working-directory: pc
+      - name: Abrir o .exe e conferir a tela, um widget e a busca de versão
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'fumaca.txt'
+          $p = Start-Process -FilePath 'pc\saida\win-unpacked\Algibeira.exe' -ArgumentList "--teste-fumaca=$out" -PassThru -Wait
+          if (Test-Path $out) { Get-Content $out } else { Write-Output 'sem resultado' }
+          exit $p.ExitCode
+      - name: Guardar o instalador num rascunho de release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete windows --yes 2>/dev/null || true
+          gh release create windows --draft --title "Algibeira para Windows 1.0.${{ github.run_number }}" --notes "Montado de $GITHUB_SHA. Sem assinatura da Microsoft: o Windows avisa ao abrir." pc/saida/Algibeira-Setup-*.exe

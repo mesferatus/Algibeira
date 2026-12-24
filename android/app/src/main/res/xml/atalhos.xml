@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="gasto" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/a_gasto">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.algibeira.app" android:targetClass="com.algibeira.app.MainActivity"><extra android:name="atalho" android:value="gasto" /></intent>
+    </shortcut>
+    <shortcut android:shortcutId="entrada" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/a_entrada">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.algibeira.app" android:targetClass="com.algibeira.app.MainActivity"><extra android:name="atalho" android:value="entrada" /></intent>
+    </shortcut>
+    <shortcut android:shortcutId="item" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/a_item">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.algibeira.app" android:targetClass="com.algibeira.app.MainActivity"><extra android:name="atalho" android:value="item" /></intent>
+    </shortcut>
+    <shortcut android:shortcutId="gibi" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/a_gibi">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.algibeira.app" android:targetClass="com.algibeira.app.MainActivity"><extra android:name="atalho" android:value="gibi" /></intent>
+    </shortcut>
+</shortcuts>
