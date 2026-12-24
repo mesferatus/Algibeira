@@ -12,6 +12,8 @@ const toca = t => js(`[...document.querySelectorAll('.ob button')].find(b => b.i
 console.log(await js('navigator.userAgent'), '· visível:', await js('document.visibilityState'))
 // o emulador desenha tudo no processador (sem placa de vídeo): desfoque e animação sem fim travam a tela lá, então saem só deste teste
 await js(`document.head.insertAdjacentHTML('beforeend', '<style>*,*::before,*::after{backdrop-filter:none!important;filter:none!important;animation:none!important}</style>')`)
+// segunda abertura: os dados guardados precisam aparecer sozinhos, sem boas-vindas
+if (process.argv[2] === 'reaberto') { await ate('reabriu com os dados', `!document.querySelector('.ob') && /R\\$\\s*\\d/.test(document.querySelector('.hero')?.innerText ?? '')`); process.exit(0) }
 await ate('boas-vindas', `document.body.innerText.includes('Eu sou o Gibi')`)
 await toca('Continuar'); await ate('tema', `document.body.innerText.includes('Escolha seu tema')`)
 await toca('Continuar'); await ate('começo', `document.body.innerText.includes('Como quer começar')`)
