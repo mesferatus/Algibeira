@@ -328,3 +328,18 @@ test('mercado: modelo, despensa, cardápio e CDB que rende sozinho', async ({ pa
   await page.getByRole('button', { name: 'Pôr o CDI de hoje' }).click(); await j.getByLabel(/CDI ao ano/).fill('12'); await j.getByRole('button', { name: 'Salvar' }).click()
   await expect(page.locator('.linha-c').filter({ hasText: 'CDB' }).locator('.num')).not.toHaveText(/1\.000,00/); await page.getByRole('button', { name: 'Ver o resumo' }).click(); await expect(j).toContainText('CDB (CDB')
 })
+test('compra grande espera um dia; tema próprio, lojinha, planilha e agenda', async ({ page, isMobile }) => {
+  await entrar(page); const j = janela(page), fecha = async () => { await page.keyboard.press('Escape'); await expect(page.locator('.overlay')).toHaveCount(0) }
+  await ir(page, 'Ajustes'); await page.getByRole('button', { name: /Antes de comprar/ }).click(); await page.getByLabel('Perguntar a partir de').fill('20000')
+  await page.locator('.sec-h').filter({ hasText: 'Tema' }).first().click(); await page.locator('.meu-tema .btn').click(); await expect(page.locator('html')).toHaveAttribute('data-theme', 'meu')
+  await ir(page, 'Início'); const novo = async () => { if (isMobile) { await page.getByRole('button', { name: 'Criar', exact: true }).click(); await page.getByRole('menuitem', { name: /Gasto/ }).click() } else await page.locator('.actions').getByRole('button', { name: 'Gasto' }).click() }
+  await novo(); await j.getByLabel('Valor', { exact: true }).fill('35000'); await j.getByRole('button', { name: /Compras/ }).click(); await j.getByRole('button', { name: 'Esperar um dia' }).click(); await expect(page.locator('.overlay')).toHaveCount(0); await expect(hero(page)).toHaveText(/1\.000,00/)
+  await novo(); await j.getByLabel('Valor', { exact: true }).fill('35000'); await j.getByRole('button', { name: /Compras/ }).click(); await j.getByRole('button', { name: 'Já comprei, anotar' }).click(); await expect(hero(page)).toHaveText(/650,00/)
+  await ir(page, 'Compras'); await page.getByRole('button', { name: /Desejos/ }).first().click(); await expect(page.locator('.list-row.item')).toContainText('350,00')
+  await ir(page, 'Gibi'); await expect(page.locator('.missao')).toHaveCount(3); await page.getByRole('button', { name: /Semana sem delivery/ }).click(); await expect(page.locator('.missao')).toHaveCount(4)
+  await page.getByRole('button', { name: /Lojinha/ }).click(); await j.getByRole('button', { name: /Comprar Galáxia/ }).click(); await expect(page.locator('.toast').filter({ hasText: /Faltam \d+ moedinhas/ })).toBeVisible(); await fecha()
+  await ir(page, 'Insights'); await expect(page.locator('.mapa')).toBeVisible(); await page.getByRole('button', { name: /Relatórios/ }).click()
+  const [x] = await Promise.all([page.waitForEvent('download'), j.getByRole('button', { name: /Planilha/ }).click()]); expect((await readFile((await x.path())!)).subarray(0, 2).toString()).toBe('PK')
+  await j.getByRole('button', { name: /Vencimentos/ }).click(); const [i] = await Promise.all([page.waitForEvent('download'), j.getByRole('button', { name: 'Criar arquivo' }).click()]); expect(await readFile((await i.path())!, 'utf8')).toContain('END:VCALENDAR')
+  await j.getByRole('button', { name: /Retrospectiva/ }).click(); await j.getByRole('button', { name: 'Próximo' }).click(); await expect(j).toContainText('a mais do que entrou')
+})

@@ -16,6 +16,8 @@ import { Sincronia } from './components/Nuvem'
 import { Busca } from './components/Busca'
 import { agenda, emAberto, livreAgora, mais as addDias, mesDe, orcamento, totalEnvelope } from './lib/contas'
 import { conquistas } from './lib/conquistas'
+import { premios } from './lib/jogo'
+import { aplicar as aplicarGibi, conversar } from './lib/conversa'
 import { adiar, agendarNoAparelho, avisarNaAba, ouvirToques, type Toque } from './lib/avisos'
 import { quitar } from './lib/quitar'
 import { renderSozinho } from './lib/render'
@@ -173,6 +175,12 @@ function Casca() {
     if (!pronto || !toque) return
     setToque(null); const { acao, extra, titulo, texto } = toque, d = vivo.current
     if (acao === 'amanha') { adiar(titulo, texto, extra); void agendarNoAparelho(d).catch(e => logErro('agendar lembretes', e)); toast('Lembro você amanhã ✓'); return }
+    if (extra.r) {
+      // o Gibi entende a resposta; se ficar dúvida, abre a tela de anotar
+      const r = toque.resposta?.trim(), x = r ? conversar(d, /^(gastei|recebi|paguei|comprei)/i.test(r) ? r : `gastei ${r}`, brl) : undefined, as = x?.acoes?.filter(a => a.t === 'lancar') ?? []
+      if (as.length) mudar(y => aplicarGibi(y, as), `${as.map(a => a.t === 'lancar' ? `${a.l.descricao}, ${brl(a.l.valor)}` : '').join(' · ')} ✓`); else abrir({ k: 'lancar', tipo: 'gasto', ...(r ? { detalhes: true, pre: { descricao: r } } : {}) })
+      return
+    }
     const v = extra.c ? agenda(d, addDias(today(), -100), addDias(today(), 100)).find(x => x.c.id === extra.c && x.chave === extra.ref) : undefined
     if (v?.pago) { toast(`${v.c.nome} já está ${v.c.direcao === 'pagar' ? 'paga' : 'recebido'} ✓`); return }
     if (v && acao === 'pago' && !v.c.varia) { mudar(x => quitar(x, v, v.valor, v.c.contaId ?? contaPadrao(d), today()), `${v.c.nome}: ${v.c.direcao === 'pagar' ? 'pago' : 'recebido'}, ${brl(v.valor)}`); return }
@@ -191,6 +199,13 @@ function Casca() {
     else if (a.abertasHoje > 0 && !abertasHoje && anotados > a.anotados) { comemora('✅'); toast('Nenhuma conta pendente hoje! 🎉') }
     if (anotados > a.anotados) { const xp = vivo.current.settings.gibiXp ?? 0; setSettings({ gibiXp: xp + 2 }); if (gibiLevel(xp + 2).n > gibiLevel(xp).n) toast(`🎉 O Gibi subiu para o nível ${gibiLevel(xp + 2).n}!`) }
   }, [cheios, idsG, abertasHoje, anotados, nTudo]) // eslint-disable-line react-hooks/exhaustive-deps
+  // bons hábitos valem pontos: mês no azul, contas em dia, missões e desafios. Cada prêmio é pago uma vez
+  const ganhos = useMemo(() => pronto ? premios(data) : [], [data, pronto])
+  useEffect(() => {
+    if (!ganhos.length) return
+    const t = setTimeout(() => { const d = vivo.current, ps = premios(d); if (!ps.length) return; const xp = d.settings.gibiXp ?? 0, n = ps.reduce((s, p) => s + p.pts, 0); setSettings({ gibiXp: xp + n, premios: [...(d.settings.premios ?? []), ...ps.map(p => p.id)].slice(-300) }); toast(`🪙 ${ps[0].texto}${ps.length > 1 ? ` e mais ${ps.length - 1}` : ''} · +${n} pontos`); play('coin'); gibiDo('tada') }, 2500)
+    return () => clearTimeout(t)
+  }, [ganhos, setSettings, toast])
   // luz que segue o cursor nos cartões
   useEffect(() => {
     const h = (e: PointerEvent) => { const el = (e.target as HTMLElement).closest?.('.card, .action, .tcard, .hero') as HTMLElement | null; if (!el) return; const r = el.getBoundingClientRect(); el.style.setProperty('--mx', `${e.clientX - r.left}px`); el.style.setProperty('--my', `${e.clientY - r.top}px`) }

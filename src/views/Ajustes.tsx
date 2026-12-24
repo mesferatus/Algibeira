@@ -4,13 +4,15 @@ import { createPortal } from 'react-dom'
 import { useBrl, useStore } from '../lib/store'
 import { useEditores } from '../components/editores'
 import { Btn, Page, Seg, useIsMobile } from '../components/ui'
-import { Bolinha, EscolheConta, emArvore } from '../components/campos'
+import { Bolinha, CampoValor, EscolheConta, emArvore } from '../components/campos'
 import { AjusteNuvem, AjustePasta, useNuvem } from '../components/Nuvem'
 import { chaveDe, decifrar, estaCifrado, salDe, cifrar } from '../lib/cifra'
 import { avisar, confirmar, perguntar } from '../components/Dialogo'
 import { saldoConta } from '../lib/contas'
 import { TIPOS_CONTA } from '../lib/nomes'
 import { PASTAS, THEMES } from '../lib/temas'
+import { TEMA_PADRAO, contraste } from '../lib/tema'
+import { porHora } from '../lib/jogo'
 import { hashPin } from '../lib/pin'
 import { exportarAnexos, importarAnexos } from '../lib/anexos'
 import { lerBackup, vazio } from '../lib/padrao'
@@ -39,7 +41,7 @@ function Sec({ id, icon, title, sub, aberta, abre, painel, children }: SecP & { 
 }
 
 /** o que a busca dos ajustes acha: seção, nome e outras palavras */
-const ACHAR: [string, string, string][] = [['nuvem', 'Sincronizar celular e PC', 'nuvem github computador outro aparelho'], ['dados', 'Cópia numa pasta', 'backup automático senha'], ['voce', 'Seu nome', 'apelido'], ['voce', 'Semana começa', 'domingo segunda'], ['voce', 'Sons', 'barulho volume'], ['voce', 'Animações', 'movimento'], ['voce', 'Dicas do Gibi', 'tour tutorial ajuda'], ['tema', 'Tema', 'cor visual aparência escuro claro'], ['tema', 'Tema de dia e de noite', 'automático horário'], ['tema', 'Fundo animado', 'neve estrelas'], ['tema', 'Tamanho e cantos', 'compacto denso retos redondos'], ['lembretes', 'Lembretes', 'aviso notificação vencer'], ['contas', 'Contas e cartões', 'banco carteira saldo'], ['contas', 'Conta padrão', 'escolhida'], ['categorias', 'Categorias', 'ícone cor'], ['privacidade', 'PIN', 'senha trancar'], ['privacidade', 'Esconder valores', 'discreto'], ['dados', 'Backup', 'exportar baixar cópia salvar'], ['dados', 'Abrir arquivo', 'importar restaurar'], ['dados', 'Começar do zero', 'apagar tudo'], ['diag', 'Diagnóstico', 'erro problema']]
+const ACHAR: [string, string, string][] = [['nuvem', 'Sincronizar celular e PC', 'nuvem github computador outro aparelho'], ['dados', 'Cópia numa pasta', 'backup automático senha'], ['voce', 'Seu nome', 'apelido'], ['freio', 'Pergunta antes de compra grande', 'impulso esperar limite'], ['freio', 'Horas de trabalho', 'salario quanto custa'], ['tema', 'Meu tema', 'cor propria criar'], ['lembretes', 'Perguntar à noite', 'relogio notificacao responder'], ['voce', 'Semana começa', 'domingo segunda'], ['voce', 'Sons', 'barulho volume'], ['voce', 'Animações', 'movimento'], ['voce', 'Dicas do Gibi', 'tour tutorial ajuda'], ['tema', 'Tema', 'cor visual aparência escuro claro'], ['tema', 'Tema de dia e de noite', 'automático horário'], ['tema', 'Fundo animado', 'neve estrelas'], ['tema', 'Tamanho e cantos', 'compacto denso retos redondos'], ['lembretes', 'Lembretes', 'aviso notificação vencer'], ['contas', 'Contas e cartões', 'banco carteira saldo'], ['contas', 'Conta padrão', 'escolhida'], ['categorias', 'Categorias', 'ícone cor'], ['privacidade', 'PIN', 'senha trancar'], ['privacidade', 'Esconder valores', 'discreto'], ['dados', 'Backup', 'exportar baixar cópia salvar'], ['dados', 'Abrir arquivo', 'importar restaurar'], ['dados', 'Começar do zero', 'apagar tudo'], ['diag', 'Diagnóstico', 'erro problema']]
 const opcoesTema = () => PASTAS.map(p => <optgroup key={p.id} label={p.nome}>{p.temas.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</optgroup>)
 
 const ABAS_POSSIVEIS = [['inicio', 'Início'], ['calendario', 'Calendário'], ['gastos', 'Gastos'], ['compras', 'Compras'], ['contas', 'Contas'], ['gibi', 'Gibi'], ['orcamento', 'Orçamento'], ['envelopes', 'Envelopes'], ['carteira', 'Investimentos'], ['planejar', 'Planejar'], ['insights', 'Insights'], ['rotina', 'Rotina']] as const
@@ -63,7 +65,7 @@ export default function Ajustes() {
     toast(ok ? '🔔 Lembretes ligados' : '🔔 Ligado só dentro do app: o aparelho não deixou mostrar notificações')
   }, prox = planejarAvisos(data).slice(0, 3)
   const nuvem = useNuvem()
-  const tema = THEMES.find(t => t.id === s.theme) ?? THEMES[0], p: SecP = { aberta, abre, painel: mob ? null : painel }
+  const tema = s.theme === 'meu' ? { id: 'meu', name: 'Meu tema', c: (x => [x.fundo, x.fundo, x.destaque])(s.temaMeu ?? TEMA_PADRAO) } : THEMES.find(t => t.id === s.theme) ?? THEMES[0], p: SecP = { aberta, abre, painel: mob ? null : painel }
   const baixar = async () => {
     // o PIN não vai no arquivo: ele é só deste aparelho
     let txt = JSON.stringify({ ...data, anexos: await exportarAnexos(data), settings: { ...s, pinHash: undefined, digital: undefined } })
@@ -106,6 +108,7 @@ export default function Ajustes() {
         <Sec id="tema" {...p} icon={<span className="sec-sw" style={{ background: `linear-gradient(135deg, ${tema.c[1]}, ${tema.c[2]})` }} />} title="Tema" sub={tema.name}>
           <div className="pastas-tema">{PASTAS.map(g => <details key={g.id} className="pasta-tema" open={g.temas.some(t => t.id === s.theme)}><summary><b>{g.nome}</b><small className="muted">{g.temas.length} temas</small><span className="pasta-sw">{g.temas.slice(0, 5).map(t => <i key={t.id} style={{ background: `linear-gradient(135deg, ${t.c[1]}, ${t.c[2]})` }} />)}</span></summary>
             <div className="themes">{g.temas.map(t => <button key={t.id} aria-pressed={s.theme === t.id} aria-label={t.name} className={`tsw ${s.theme === t.id ? 'on' : ''}`} onClick={() => setSettings({ theme: t.id, temaAuto: undefined })}><div className="pv" style={{ background: t.c[0] }}><div style={{ background: t.c[1] }} /><div style={{ padding: 8, display: 'grid', gap: 5, alignContent: 'start' }}><i style={{ height: 6, width: '60%', borderRadius: 4, background: t.c[2] }} /><i style={{ height: 6, width: '80%', borderRadius: 4, background: t.c[1] }} /></div></div><span className="tsw-n" data-theme={t.id}><GibiFace size={26} form={t.id} /><b style={{ fontSize: 13 }}>{t.name}</b></span></button>)}</div></details>)}</div>
+          <MeuTema />
           <div className="pilha" style={{ marginTop: 14 }}>
             <label className="marca"><input type="checkbox" checked={!!s.temaAuto} onChange={e => { const claro = PASTAS.find(p => p.id === 'claros')!.temas.some(t => t.id === s.theme); setSettings({ temaAuto: e.target.checked ? { dia: claro ? s.theme : 'creme', noite: claro ? 'lua' : s.theme, de: 7, ate: 19 } : undefined }) }} />🌗 Trocar sozinho entre dia e noite</label>
             {s.temaAuto && <div className="grid ajuste-grid"><div className="field"><label htmlFor="aj-dia">☀️ De dia</label><select id="aj-dia" className="select" value={s.temaAuto.dia} onChange={e => setSettings({ temaAuto: { ...s.temaAuto!, dia: e.target.value } })}>{opcoesTema()}</select></div><div className="field"><label htmlFor="aj-noite">🌙 De noite</label><select id="aj-noite" className="select" value={s.temaAuto.noite} onChange={e => setSettings({ temaAuto: { ...s.temaAuto!, noite: e.target.value } })}>{opcoesTema()}</select></div>
@@ -120,9 +123,15 @@ export default function Ajustes() {
           <label className="marca"><input type="checkbox" checked={!!s.avisos} onChange={e => void avisos(e.target.checked)} />Me lembrar</label>
           {s.avisos && <><div className="grid ajuste-grid"><div className="field"><label htmlFor="aj-hora">Horário</label><input id="aj-hora" className="input" type="time" value={s.avisos.hora} onChange={e => e.target.value && setSettings({ avisos: { ...s.avisos!, hora: e.target.value } })} /></div>
             <div className="field"><label htmlFor="aj-antes">Contas a pagar</label><select id="aj-antes" className="select" value={s.avisos.antes} onChange={e => setSettings({ avisos: { ...s.avisos!, antes: Number(e.target.value) } })}><option value={0}>Só no dia</option><option value={1}>1 dia antes e no dia</option><option value={2}>2 dias antes e no dia</option><option value={3}>3 dias antes e no dia</option><option value={5}>5 dias antes e no dia</option></select></div></div>
+            <label className="marca"><input type="checkbox" checked={!!s.avisos.noite} onChange={e => setSettings({ avisos: { ...s.avisos!, noite: e.target.checked ? '20:30' : undefined } })} />Perguntar à noite se gastou algo</label>
+            {s.avisos.noite && <div className="field"><label htmlFor="aj-noite-h">Que horas?</label><input id="aj-noite-h" className="input" type="time" value={s.avisos.noite} onChange={e => e.target.value && setSettings({ avisos: { ...s.avisos!, noite: e.target.value } })} /><small className="muted">{nativo ? 'Dá para responder na própria notificação, como “café 6”, até pelo relógio que mostra as notificações do celular.' : 'No app do Android dá para responder na própria notificação.'}</small></div>}
             <label className="marca"><input type="checkbox" checked={s.resumos !== false} onChange={e => setSettings({ resumos: e.target.checked })} />Resumo da semana (segunda) e do mês (dia 1º)</label>
             {prox.length > 0 && <div><div className="qa-sec">Próximos</div>{prox.map(a => <div key={a.id} className="list-row"><span style={{ flex: 1 }}>{a.titulo}</span><small className="muted">{a.quando.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</small></div>)}</div>}
             {(s.pinHash || s.discreto) && <p className="muted">Com PIN ou valores escondidos, o lembrete não mostra quanto é.</p>}</>}</Sec>
+        <Sec id="freio" {...p} icon="🐢" title="Antes de comprar" sub={s.freio ? `pergunto a partir de ${brl(s.freio)}` : 'desligado'}>
+          <p className="muted">Numa compra grande, o Gibi pergunta se você já comprou ou prefere esperar um dia.</p>
+          <div className="field"><label htmlFor="aj-freio">Perguntar a partir de</label><CampoValor id="aj-freio" valor={s.freio ?? 0} onChange={v => setSettings({ freio: v || undefined })} /></div>
+          <div className="field"><label htmlFor="aj-horas">Horas que você trabalha por mês</label><input id="aj-horas" className="input" type="number" inputMode="numeric" min={0} max={400} placeholder="ex.: 176" value={s.horasMes ?? ''} onChange={e => setSettings({ horasMes: Math.min(400, Math.max(0, Number(e.target.value))) || undefined })} /><small className="muted">{s.horasMes ? porHora(data) ? `Sua hora vale ${brl(Math.round(porHora(data)!))}. Os gastos mostram quantas horas custam.` : 'Cadastre seu salário em Contas, como recebimento que repete, para eu calcular a hora.' : '44 horas por semana dão mais ou menos 190 por mês.'}</small></div></Sec>
         <Sec id="contas" {...p} icon="🏦" title="Contas e cartões" sub={data.contas.filter(c => !c.arquivada).map(c => c.nome).join(', ')}>
           <div>{data.contas.map(c => { const v = saldoConta(data, c.id); return <div key={c.id} className="list-row linha"><div className="linha-c" {...clicavel(() => abrir({ k: 'conta', c }))}><Bolinha icone={c.icone} cor={c.cor} /><span className="linha-t"><b>{c.nome}</b><small>{TIPOS_CONTA[c.tipo].nome}{c.arquivada ? ' · arquivada' : ''}</small></span><b className="num">{c.tipo === 'cartao' ? (v < 0 ? `deve ${brl(-v)}` : brl(v)) : brl(v)}</b></div></div> })}</div>
           <div className="row wrap"><Btn variant="sm soft" onClick={() => abrir({ k: 'conta' })}>+ Conta ou cartão</Btn></div>
@@ -151,4 +160,12 @@ export default function Ajustes() {
       </div>
     </div>{!mob && <div className="aj-pane" ref={setPainel} />}</div>
   </Page>
+}
+
+/** três cores e o app calcula o resto */
+function MeuTema() {
+  const { data, setSettings } = useStore(), s = data.settings, t = s.temaMeu ?? TEMA_PADRAO, on = s.theme === 'meu', ruim = contraste(t.fundo, t.texto) < 4.5, fraco = !ruim && contraste(t.fundo, t.destaque) < 3
+  const cor = (k: keyof typeof t, l: string) => <label className="meu-cor"><input type="color" value={t[k]} onChange={e => setSettings({ temaMeu: { ...t, [k]: e.target.value }, theme: 'meu', temaAuto: undefined })} />{l}</label>
+  return <div className={`meu-tema ${on ? 'on' : ''}`}><b>🎨 Meu tema</b>{cor('fundo', 'Fundo')}{cor('texto', 'Letras')}{cor('destaque', 'Destaque')}<Btn variant={on ? 'sm ghost' : 'sm soft'} disabled={on} onClick={() => setSettings({ theme: 'meu', temaMeu: t, temaAuto: undefined })}>{on ? 'Em uso' : 'Usar'}</Btn>
+    {on && (ruim || fraco) && <small style={{ color: 'var(--warn)', flexBasis: '100%' }}>{ruim ? 'As letras estão parecidas com o fundo e vão ficar difíceis de ler.' : 'O destaque está parecido com o fundo.'}</small>}</div>
 }

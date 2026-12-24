@@ -10,7 +10,7 @@ import { nativo } from './nativo'
 
 export interface Aviso { id: number; chave: string; quando: Date; titulo: string; texto: string; extra?: Extra }
 /** de qual conta e vencimento é, ou que tela abrir ao tocar */
-export interface Extra { c?: string; ref?: string; ir?: string }
+export interface Extra { c?: string; ref?: string; ir?: string; /** aceita resposta escrita ou falada */ r?: 1 }
 /** número estável a partir do texto: o Android identifica o aviso por número */
 const numero = (s: string) => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h) % 2_000_000_000 + 1 }
 
@@ -30,9 +30,12 @@ export function planejarAvisos(d: Data, agora = new Date(), dias = 45): Aviso[] 
   for (const c of d.compromissos) if (c.assinatura && c.repete === 'anual' && !c.pausado) { const v = agenda({ ...d, compromissos: [c] }, hoje, mais(hoje, dias)).find(x => !x.pago); if (v) por(mais(v.ref, -7), `renova:${c.id}:${v.ref}`, `${c.nome} renova em 7 dias`, `É a anual${quieto ? '' : ` de ${brl(v.valor)}`}. Ainda usa?`) }
   for (const i of d.itens) if (i.prazo && !i.feito && i.lista !== 'desejos') por(i.prazo, `item:${i.id}`, `Comprar ${i.nome}`, 'O prazo é hoje')
   for (const c of d.compromissos) if (c.teste && !c.pausado) por(mais(c.teste, -2), `teste:${c.id}`, `O teste grátis de ${c.nome} acaba em 2 dias`, 'Cancele se não quiser continuar')
+  for (const i of d.itens) if (i.lista === 'desejos' && i.lembrarEm) por(i.lembrarEm, `esperou:${i.id}:${i.lembrarEm}`, `Ainda quer ${i.nome}?`, 'Você esperou um dia. Se passou a vontade, é só apagar', undefined, { ir: 'compras' })
   for (const i of d.itens) if (i.lista === 'desejos') por(mais(i.criadoEm.slice(0, 10), 30), `desejo:${i.id}`, `Ainda quer ${i.nome}?`, 'Já se passaram 30 dias desde que você anotou')
   for (const i of d.investimentos) if (i.vencimento && pontoEm(i).atual > 0) { por(mais(i.vencimento, -7), `venc7:${i.id}`, `${i.nome} vence em 7 dias`, 'Pense no que fazer com esse dinheiro'); por(i.vencimento, `venc:${i.id}`, `${i.nome} vence hoje`, 'Confira se o dinheiro caiu na conta') }
   if (d.investimentos.length) por(`${somaMes(mesDe(hoje), 1)}-01`, 'carteira', 'Hora de atualizar a carteira', 'Abra Investimentos e ponha quanto cada um vale hoje')
+  // à noite: dá para responder na própria notificação, inclusive no relógio
+  if (a.noite) for (let k = 0; k < 7; k++) { const dia = mais(hoje, k); if (k || !d.lancamentos.some(l => l.tipo === 'gasto' && l.data === hoje && !l.compromissoId)) por(dia, `noite:${dia}`, 'Gastou algo hoje?', 'Responda aqui: “café 6”', a.noite, { r: 1 }) }
   // o dia seguinte ao gasto que cruzou 80% ou o limite do mês
   const mes = mesDe(hoje), orc = orcamento(d, mes)
   for (const i of [...orc.itens, ...orc.subs]) if (i.nivel !== 'ok') {
@@ -75,7 +78,7 @@ export async function agendarNoAparelho(d: Data) {
   if (velhos.length) await L.cancel({ notifications: velhos.map(n => ({ id: n.id })) })
   const xs = [...planejarAvisos(d), ...adiados()]; if (!xs.length || (await L.checkPermissions()).display !== 'granted') return
   await L.createChannel({ id: 'contas', name: 'Contas e rotina', description: 'O que vence e os cuidados da casa', importance: 4, visibility: 0 })
-  await L.schedule({ notifications: xs.map(x => ({ id: x.id, title: x.titulo, body: x.texto, channelId: 'contas', extra: x.extra, ...(x.extra?.c ? { actionTypeId: 'conta' } : {}), schedule: { at: x.quando, allowWhileIdle: true } })) })
+  await L.schedule({ notifications: xs.map(x => ({ id: x.id, title: x.titulo, body: x.texto, channelId: 'contas', extra: x.extra, ...(x.extra?.c ? { actionTypeId: 'conta' } : x.extra?.r ? { actionTypeId: 'gasto' } : {}), schedule: { at: x.quando, allowWhileIdle: true } })) })
 }
 const ADIA = 'algibeira:adiados'
 /** "Lembrar amanhã": fica guardado fora do plano, que é refeito a cada mudança */
@@ -85,12 +88,12 @@ let botoes = false
 async function registrarBotoes() {
   if (botoes) return
   botoes = true; const { LocalNotifications: L } = await import('@capacitor/local-notifications')
-  await L.registerActionTypes({ types: [{ id: 'conta', actions: [{ id: 'pago', title: 'Já resolvi' }, { id: 'amanha', title: 'Lembrar amanhã' }] }] })
+  await L.registerActionTypes({ types: [{ id: 'conta', actions: [{ id: 'pago', title: 'Já resolvi' }, { id: 'amanha', title: 'Lembrar amanhã' }] }, { id: 'gasto', actions: [{ id: 'anotar', title: 'Anotar', input: true, inputButtonTitle: 'Anotar', inputPlaceholder: 'café 6' }] }] })
 }
-export interface Toque { acao: string; titulo: string; texto: string; extra: Extra }
+export interface Toque { acao: string; resposta?: string; titulo: string; texto: string; extra: Extra }
 export function ouvirToques(f: (t: Toque) => void) {
   if (!nativo) return () => { /* só no Android */ }
-  const h = import('@capacitor/local-notifications').then(({ LocalNotifications: L }) => L.addListener('localNotificationActionPerformed', a => f({ acao: a.actionId, titulo: a.notification.title, texto: a.notification.body, extra: (a.notification.extra as Extra | null) ?? {} })))
+  const h = import('@capacitor/local-notifications').then(({ LocalNotifications: L }) => L.addListener('localNotificationActionPerformed', a => f({ acao: a.actionId, resposta: a.inputValue, titulo: a.notification.title, texto: a.notification.body, extra: (a.notification.extra as Extra | null) ?? {} })))
   return () => void h.then(x => x.remove())
 }
 /** Navegador: com o app aberto, mostra o que passou do horário hoje e ainda não foi mostrado. */

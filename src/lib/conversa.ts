@@ -13,6 +13,7 @@ import { cumprir, daCasa, habitosDeHoje } from './rotina'
 import { quitar } from './quitar'
 import { parcelar } from './parcelas'
 import { remover } from './remover'
+import { resumoFalado } from './resumo'
 import { THEMES } from './temas'
 
 export type Acao =
@@ -27,7 +28,7 @@ export type Acao =
   | { t: 'envelope'; id: string; valor: number }
   | { t: 'limite'; id: string; valor: number }
   | { t: 'habito' | 'cuidado'; id: string }
-export type Efeito = { e: 'tema'; id: string } | { e: 'discreto'; v: boolean } | { e: 'recibo' } | { e: 'danca' } | { e: 'ir'; tela: string }
+export type Efeito = { e: 'tema'; id: string } | { e: 'discreto'; v: boolean } | { e: 'recibo' } | { e: 'falar' } | { e: 'danca' } | { e: 'ir'; tela: string }
 export interface Resposta { texto: string; acoes?: Acao[]; efeito?: Efeito; sugestoes?: string[]; naoEntendi?: boolean; carinho?: boolean }
 
 const nomeMes = (mes: string) => MONTHS[Number(mes.slice(5)) - 1].toLowerCase()
@@ -85,7 +86,7 @@ export const AJUDA = `Escreva do seu jeito. Alguns exemplos:
 - **Envelopes:** “cria um envelope viagem de 2000”, “guarda 100 na reserva”
 - **Perguntas:** “quanto gastei com mercado?”, “posso gastar 150?”, “o que vence essa semana?”, “como fecha o mês?”
 - **Casa:** “troquei o filtro”, “o que falta na casa?”
-- **App:** “tema oceano”, “esconde os valores”, “recibo do dia”, “dança!”`
+- **App:** “tema oceano”, “esconde os valores”, “recibo do dia”, “lê meu resumo”, “dança!”`
 
 /** período citado numa pergunta de gasto */
 function quandoFoi(n: string, hoje: string): { de: string; ate: string; nome: string } {
@@ -121,6 +122,7 @@ export function conversar(d: Data, pedido: string, brl: (v: number) => string, h
   }
   if (tem(/\b(esconde|esconder|oculta|modo discreto)\b/)) return { texto: 'Valores escondidos 🤫', efeito: { e: 'discreto', v: true } }
   if (tem(/\b(mostra|mostrar|exibe)\b.*\bvalor/)) return { texto: 'Valores à mostra 👀', efeito: { e: 'discreto', v: false } }
+  if (tem(/\b(le|leia|ler|fala|conta|ouvir)\b.*\bresumo\b/)) return { texto: resumoFalado(d, brl, agora), efeito: { e: 'falar' } }
   if (tem(/\brecibo\b/)) return { texto: 'Imprimindo o recibo do dia 🧾', efeito: { e: 'recibo' } }
 
   // ---- perguntas ----

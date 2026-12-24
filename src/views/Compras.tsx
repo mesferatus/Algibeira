@@ -9,6 +9,7 @@ import { compraDe, conhecidos, esfriando, lerItem, norm, secaoDe, secaoPara, sec
 import { FERRAMENTAS } from '../components/Mercado'
 import { CampoValor } from '../components/campos'
 import { uid } from '../lib/padrao'
+import { emHoras } from '../lib/jogo'
 import { livreAgora, noEnvelope } from '../lib/contas'
 import { daysBetween, today } from '../lib/date'
 import { telaAcesa } from '../lib/aparelho'
@@ -58,7 +59,7 @@ export default function Compras() {
           {i.feito ? <Preco i={i} /> : !!i.preco && <span className="mono muted">{brl(totalLista([i]))}</span>}<Mover i={i} /></motion.div>)}</AnimatePresence></Card>)}
           <div className="total-barra"><span><small className="muted">{feitos.length} de {itens.length} no carrinho</small><b>{brl(totalLista(feitos))}</b><small className="muted">lista toda: {brl(totalLista(itens))}</small></span><Btn variant="primary" disabled={!feitos.length} onClick={() => abrir({ k: 'terminar' })}>Terminar compra</Btn></div></>
           : <Card>{[...itens].sort((a, b) => aba === 'urgentes' ? (a.prazo ?? '9').localeCompare(b.prazo ?? '9') : PESO[a.prioridade ?? 'media'] - PESO[b.prioridade ?? 'media']).map(i => { const frio = esfriando(i), env = data.envelopes.find(e => e.id === i.envelopeId), tem = env ? Math.max(0, noEnvelope(data, env.id)) : 0, parte = !env && aba === 'desejos' && i.preco && livre > 0 ? Math.round(i.preco / livre * 100) : 0, logo = i.prazo && daysBetween(today(), i.prazo) <= 1
-            return <div key={i.id} className="list-row item"><span className="linha-t" {...clicavel(() => abrir({ k: 'item', lista: aba, i }))}><b>{i.nome}</b><small style={{ color: logo ? 'var(--warn)' : undefined }}>{[i.preco && brl(i.preco), aba === 'urgentes' ? i.prazo && `até ${quando(i.prazo).replace('venceu', 'era')}` : frio ? `esfriando: ${frio} ${frio === 1 ? 'dia' : 'dias'}` : 'já faz 30 dias. Ainda quer?', parte ? parte > 100 ? 'passa do seu dinheiro livre' : `${parte}% do seu dinheiro livre` : '', aba === 'desejos' && i.prioridade === 'alta' && 'prioridade alta'].filter(Boolean).join(' · ')}</small>
+            return <div key={i.id} className="list-row item"><span className="linha-t" {...clicavel(() => abrir({ k: 'item', lista: aba, i }))}><b>{i.nome}</b><small style={{ color: logo ? 'var(--warn)' : undefined }}>{[i.preco && brl(i.preco), aba === 'urgentes' ? i.prazo && `até ${quando(i.prazo).replace('venceu', 'era')}` : frio ? `esfriando: ${frio} ${frio === 1 ? 'dia' : 'dias'}` : 'já faz 30 dias. Ainda quer?', aba === 'desejos' && i.preco && emHoras(data, i.preco), parte ? parte > 100 ? 'passa do seu dinheiro livre' : `${parte}% do seu dinheiro livre` : '', aba === 'desejos' && i.prioridade === 'alta' && 'prioridade alta'].filter(Boolean).join(' · ')}</small>
               {env && i.preco && <><Barra pct={(tem / i.preco) * 100} cor={env.cor} /><small>{tem >= i.preco ? `${env.icone} já dá para comprar` : `${env.icone} faltam ${brl(i.preco - tem)}`}</small></>}</span>
               {i.link && /^https?:\/\//i.test(i.link) && <a className="btn sm ghost icon" href={i.link} target="_blank" rel="noreferrer" aria-label={`Abrir a loja de ${i.nome}`}>↗</a>}<Mover i={i} /><button className="btn sm soft" aria-label={`Comprei ${i.nome}`} onClick={() => comprar(i)}>Comprei</button></div> })}</Card>}
     </div>

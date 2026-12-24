@@ -6,6 +6,7 @@ import { AJUDA, aplicar, chipsDaHora, conversar, descrever, type Acao, type Efei
 import { COLECOES, type Data } from '../lib/types'
 import { irPara } from '../lib/nav'
 import { play } from '../lib/sound'
+import { resumoFalado } from '../lib/resumo'
 import { calar, falar as emVoz, ouvir, podeOuvir } from '../lib/aparelho'
 import { soNumero } from '../lib/dinheiro'
 import { useEditores } from './editores'
@@ -42,7 +43,7 @@ export function Conversa({ compacto, fechar, expandir }: { compacto?: boolean; f
   const ganhar = (n: number) => { const a = vivo.current.settings.gibiXp ?? 0; setSettings({ gibiXp: a + n }); if (gibiLevel(a + n).n > gibiLevel(a).n) { play('fanfare'); gibiDo('loop'); toast(`🎉 O Gibi subiu para o nível ${gibiLevel(a + n).n} e ganhou ${gibiLevel(a + n).item}!`) } }
   const efeito = (e: Efeito) => {
     if (e.e === 'tema') setSettings({ theme: e.id, temaAuto: undefined }); else if (e.e === 'discreto') setSettings({ discreto: e.v })
-    else if (e.e === 'recibo') window.dispatchEvent(new Event('algibeira:recibo')); else if (e.e === 'danca') { gibiDo('special'); play('danca') } else if (e.e === 'ir') irPara(e.tela)
+    else if (e.e === 'recibo') window.dispatchEvent(new Event('algibeira:recibo')); else if (e.e === 'falar') emVoz(resumoFalado(vivo.current, brl)); else if (e.e === 'danca') { gibiDo('special'); play('danca') } else if (e.e === 'ir') irPara(e.tela)
   }
   const falar = (t: string) => {
     const pedido = t.trim(); if (!pedido || pensando) return

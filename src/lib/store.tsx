@@ -12,6 +12,7 @@ import { remover } from './remover'
 import { quitar, type ComoPagou } from './quitar'
 import { juntar, marcarValores, situacao, valoresDoApk } from './semente'
 import { nativo } from './nativo'
+import { aplicarTema } from './tema'
 import { logErro } from './diag'
 
 const JANELA = uid()
@@ -165,10 +166,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => { window.removeEventListener('pagehide', gravar); document.removeEventListener('visibilitychange', esc) }
   }, [gravar])
 
-  const theme = data.settings.theme
+  const theme = data.settings.theme, meu = data.settings.temaMeu
   useEffect(() => {
     const el = document.documentElement
-    el.dataset.theme = theme; el.style.setProperty('--doodle', DOODLES[theme] ?? 'none')
+    aplicarTema(el, theme, meu); el.dataset.theme = theme; el.style.setProperty('--doodle', DOODLES[theme] ?? 'none')
     const r = requestAnimationFrame(() => {
       const cs = getComputedStyle(el), v = (k: string) => cs.getPropertyValue(k).trim()
       const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
@@ -176,7 +177,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       document.querySelector('meta[name="theme-color"]')?.setAttribute('content', v('--bg'))
     })
     return () => cancelAnimationFrame(r)
-  }, [theme])
+  }, [theme, meu])
 
   if (!pronto) return null
   return <AcoesCtx.Provider value={api}><ToastsCtx.Provider value={toasts}><DadosCtx.Provider value={data}>{children}</DadosCtx.Provider></ToastsCtx.Provider></AcoesCtx.Provider>

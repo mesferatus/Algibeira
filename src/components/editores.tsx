@@ -6,7 +6,7 @@ import { remover } from '../lib/remover'
 import { quitar } from '../lib/quitar'
 import { irmas, parcelar, seguintes } from '../lib/parcelas'
 import { uid } from '../lib/padrao'
-import { REPETE, agenda, cicloDe, comAporte, comPonto, comprasDaFatura, divisaoDe, envelopesVivos, falta, mais, mais as somaDias, mesDe, mesmoVenc, noEnvelope, orcamento, pagamentosDe, pontoEm, raiz, rendeuNoMes, saldoConta, temFatura, usadoNoCartao, vencimentos, type Vencimento } from '../lib/contas'
+import { REPETE, agenda, cicloDe, comAporte, comPonto, comprasDaFatura, divisaoDe, envelopesVivos, falta, mais, mais as somaDias, mesDe, mesmoVenc, noEnvelope, orcamento, pagamentosDe, pontoEm, raiz, rendeuNoMes, saldoConta, livreAgora, temFatura, usadoNoCartao, vencimentos, type Vencimento } from '../lib/contas'
 import { SECOES, lerItem, norm, precosDe, secaoPara, secoesDe, separarLista, totalLista, ultimaCompra } from '../lib/mercado'
 import { MONTHS, fmt, today } from '../lib/date'
 import { play } from '../lib/sound'
@@ -24,7 +24,9 @@ import { PlanoInvest, ResumoIR } from './Render'
 import { Anexos } from './Anexos'
 import { guardar as guardarNaDespensa } from '../lib/despensa'
 import { devido } from '../lib/planejar'
-import { gibiDo } from './Gibi'
+import { GibiFace, gibiDo } from './Gibi'
+import { Imagem, RelatorioMes, Relatorios, Retro } from './Relatorios'
+import { emHoras } from '../lib/jogo'
 import { confirmar } from './Dialogo'
 import { TIPOS_CONTA, TIPOS_INVEST } from '../lib/nomes'
 
@@ -57,6 +59,7 @@ export type Janela =
   | { k: 'dividir'; v: Vencimento }
   | { k: 'item'; lista: Lista; i?: ItemCompra; pre?: Partial<ItemCompra> }
   | { k: 'terminar' }
+  | { k: 'relatorios' } | { k: 'relatorio' } | { k: 'retro' } | { k: 'imagem' }
   | { k: 'invest'; i?: Investimento }
   | { k: 'aporte'; i: Investimento }
   | { k: 'conta'; c?: Conta }
@@ -93,6 +96,10 @@ export function EditoresProvider({ children }: { children: ReactNode }) {
     {j?.k === 'mercado' && <MercadoMais key={n} {...p} q={j.q} />}
     {j?.k === 'planoInvest' && <PlanoInvest key={n} {...p} />}
     {j?.k === 'ir' && <ResumoIR key={n} {...p} />}
+    {j?.k === 'relatorios' && <Relatorios key={n} {...p} />}
+    {j?.k === 'relatorio' && <RelatorioMes key={n} {...p} />}
+    {j?.k === 'retro' && <Retro key={n} {...p} />}
+    {j?.k === 'imagem' && <Imagem key={n} {...p} />}
     {j?.k === 'colar' && <ColarLista key={n} {...p} lista={j.lista} />}
     {j?.k === 'secoes' && <Secoes key={n} {...p} />}
     {j?.k === 'historia' && <Historia key={n} {...p} i={j.i} />}
@@ -121,6 +128,8 @@ function Lancar({ aberto, fechar, j }: P & { j: Extract<Janela, { k: 'lancar' }>
   const [cat, setCat] = useState<string | undefined>(base.categoriaId), [obs, setObs] = useState(base.obs ?? ''), [env, setEnv] = useState(() => l ? data.movs.find(m => m.lancId === l.id && m.valor < 0)?.envelopeId ?? '' : ''), [vezes, setVezes] = useState(j.vezes ?? 1), [todas, setTodas] = useState(true)
   const [tags, setTags] = useState((base.tags ?? []).join(', ')), [volta, setVolta] = useState(base.reembolsoDe ?? ''), [fav, setFav] = useState(false), [moeda, setMoeda] = useState(false), [anexos, setAnexos] = useState(base.anexos)
   const [mais, setMais] = useState(!!l || !!j.item || !!j.detalhes)
+  // compra grande: antes de anotar, o Gibi pergunta se já foi ou se ainda é vontade
+  const [freio, setFreio] = useState<{ cat?: string } | null>(null), horas = tipo === 'gasto' && !l?.compromissoId ? emHoras(data, valor) : undefined, passou = !!data.settings.freio && valor >= data.settings.freio && tipo === 'gasto' && !l && !j.item && !j.pre
   const rapido = !mais && tipo !== 'transferencia', vivas = data.contas.filter(c => !c.arquivada), noCartao = vivas.some(c => c.id === conta && c.tipo === 'cartao')
   // as que você mais usa vêm primeiro
   const cats = useMemo(() => {
@@ -136,8 +145,13 @@ function Lancar({ aberto, fechar, j }: P & { j: Extract<Janela, { k: 'lancar' }>
   /** a categoria cruzou 80% ou o limite com este gasto? */
   const avisoLimite = (antes: Data, depois: Data, id?: string) => { const v = (d: Data) => { const o = orcamento(d, mesDe(dia)), r = raiz(d.categorias, id)?.id; return [...o.subs, ...o.itens].filter(i => i.cat.id === id || i.cat.id === r) }, a = v(antes), x = v(depois).find(i => i.nivel !== 'ok' && a.find(y => y.cat.id === i.cat.id)?.nivel !== i.nivel); if (x) toast(x.nivel === 'passou' ? `${x.cat.icone} ${x.cat.nome} passou ${brl(-x.resta)} do limite` : `${x.cat.icone} ${x.cat.nome} já usou ${Math.round(x.pct)}% do limite`) }
   const usarFav = (x: Favorito) => { const c = data.contas.some(y => y.id === x.contaId && !y.arquivada) ? x.contaId! : conta, novo: Lancamento = { id: uid(), criadoEm: new Date().toISOString(), tipo: 'gasto', valor: x.valor, data: dia, descricao: x.descricao, categoriaId: x.categoriaId, contaId: c }; const n = mudar(d => ({ ...d, lancamentos: [...d.lancamentos, novo], movs: [...d.movs, ...troco(novo)] }), `${x.descricao}, ${brl(x.valor)} ✓`); avisoLimite(data, n, x.categoriaId); gibiDo('gastar'); play('coin'); fechar() }
-  const gravar = async (categoriaId = cat) => {
+  const esperar = () => {
+    const nome = desc.trim() || data.categorias.find(c => c.id === freio?.cat)?.nome || 'Compra'
+    mudar(d => ({ ...d, itens: [...d.itens, { id: uid(), lista: 'desejos', nome, preco: valor, lembrarEm: somaDias(today(), 1), criadoEm: new Date().toISOString() }] }), `${nome} foi para Desejos. Amanhã a gente vê de novo 🐢`); gibiDo('heart'); fechar()
+  }
+  const gravar = async (categoriaId = cat, ja = false) => {
     if (!pode) { toast(valor ? 'Escolha para qual conta vai' : 'Digite o valor primeiro'); return }
+    if (passou && !ja) { setFreio({ cat: categoriaId }); return }
     const nome = data.categorias.find(c => c.id === categoriaId)?.nome
     const novo: Lancamento = { id: uid(), criadoEm: new Date().toISOString(), ...l, tipo, valor, data: dia, contaId: conta, descricao: desc.trim() || nome || (tipo === 'entrada' ? 'Entrada' : tipo === 'gasto' ? 'Gasto' : 'Transferência'),
       categoriaId: tipo === 'transferencia' ? undefined : categoriaId, paraContaId: tipo === 'transferencia' ? para : undefined, obs: obs.trim() || undefined, tags: lerTags(tags), reembolsoDe: tipo === 'entrada' && volta || undefined, anexos }
@@ -157,11 +171,14 @@ function Lancar({ aberto, fechar, j }: P & { j: Extract<Janela, { k: 'lancar' }>
   // pagamento de conta, compra da carteira: tipo e destino ficam presos, senão a conta perde o par
   const preso = !!(l?.compromissoId || l?.investimentoId)
   const Vezes = tipo === 'gasto' && noCartao && !l && <Campo rotulo="Em quantas vezes?" dica={vezes > 1 && valor ? `${vezes} de ${brl(Math.floor(valor / vezes))}, uma por mês. Digite acima o total da compra.` : undefined}>{id => <select id={id} className="select" value={vezes} onChange={e => setVezes(Number(e.target.value))}><option value={1}>À vista</option>{Array.from({ length: 23 }, (_, i) => <option key={i} value={i + 2}>{i + 2}x</option>)}</select>}</Campo>
+  if (freio) return <Modal open={aberto} onClose={fechar} title="🐢 Calma, é uma compra grande"><div className="tocar"><GibiFace size={84} mood="think" level={data.settings.gibiXp} /><b className="num">{brl(valor)}</b><p className="muted" style={{ margin: 0 }}>{horas ? `São ${horas}. ` : ''}{(() => { const f = livreAgora(data).livre; return f > 0 ? valor > f ? 'Passa do seu dinheiro livre.' : `É ${Math.max(1, Math.round(valor / f * 100))}% do seu dinheiro livre.` : 'Hoje não tem dinheiro livre sobrando.' })()} Você já comprou ou ainda está com vontade?</p>
+    <div className="pilha" style={{ width: '100%' }}><Btn variant="primary" onClick={esperar}>Esperar um dia</Btn><Btn variant="soft" onClick={() => void gravar(freio.cat, true)}>Já comprei, anotar</Btn><Btn variant="ghost" onClick={() => setFreio(null)}>Voltar</Btn></div></div></Modal>
   return <Modal open={aberto} onClose={fechar} title={l ? 'Editar lançamento' : j.item ? `Comprei: ${j.item.nome}` : 'Novo lançamento'}
     footer={rapido ? undefined : <Pe pode={pode} onOk={() => void gravar()} apagar={l && tirar} />}>
     {!preso && !j.item && <Seg value={tipo} onChange={v => { setTipo(v); setCat(undefined) }} options={[{ v: 'gasto', l: 'Gasto' }, { v: 'entrada', l: 'Entrada' }, { v: 'transferencia', l: 'Transferência' }]} />}
     {l?.investimentoId ? <p className="muted">Movimento da carteira. Para mudar o valor, apague este e lance de novo: o investimento se ajusta junto.</p>
       : <CampoValor grande autoFocus valor={valor} onChange={setValor} rotulo="Valor" />}
+    {horas && <small className="muted horas">⏳ {horas}</small>}
     {rapido && tipo === 'gasto' && !valor && !!data.settings.favoritos?.length && <div className="contas-rap" role="group" aria-label="Favoritos">{data.settings.favoritos.map(x => <button key={x.id} type="button" className="chip" onClick={() => usarFav(x)}>{data.categorias.find(c => c.id === x.categoriaId)?.icone ?? '⭐'} {x.descricao} {brl(x.valor)}</button>)}</div>}
     {rapido && vivas.length > 1 && <div className="contas-rap" role="group" aria-label={tipo === 'entrada' ? 'Entrou em' : 'Saiu de'}>{vivas.map(c => <button type="button" key={c.id} className={`chip ${c.id === conta ? 'on' : ''}`} aria-pressed={c.id === conta} onClick={() => setConta(c.id)}>{c.icone} {c.nome}</button>)}</div>}
     {rapido && Vezes}

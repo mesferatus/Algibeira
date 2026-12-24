@@ -121,6 +121,8 @@ export interface ItemCompra extends Base {
   anexos?: Anexo[]
   /** desejos: preço que a pessoa viu em cada dia */
   precos?: { data: string; valor: number }[]
+  /** desejos: perguntar de novo neste dia */
+  lembrarEm?: string
 }
 /** Item já comprado: serve para lembrar o último preço e sugerir de novo. */
 export interface Compra extends Base { nome: string; data: string; preco?: number; loja?: string; secao?: string; un?: string; /** de qual lista veio (vazio = mercado) */ lista?: Lista }
@@ -179,6 +181,8 @@ export interface Favorito { id: string; descricao: string; valor: number; catego
 /** o que foi apagado de uma vez só, para trazer de volta em até 30 dias */
 export interface Apagado { at: string; itens: { c: Colecao; x: { id: string } }[] }
 
+export interface TemaProprio { fundo: string; texto: string; destaque: string }
+export interface Desafio { tipo: 'delivery' | 'fora' | 'compras' | 'semanas52'; inicio: string; /** 52 semanas: onde guarda, quanto na primeira semana e o que já havia lá */ envelopeId?: string; passo?: number; base?: number }
 export interface Settings {
   theme: string; userName: string; weekStart: 0 | 1
   onboarded?: boolean; exemplosVistos?: boolean
@@ -218,12 +222,18 @@ export interface Settings {
   /** cartões do Início: ordem, quais somem e o tamanho */
   inicioOrdem?: string[]; inicioOcultos?: string[]; inicioTamanho?: Record<string, 'p' | 'm' | 'g'>
   /** Gibi: experiência (dá nível e acessórios) e roupinha escolhida */
+  /** cores do "Meu tema" */
+  temaMeu?: TemaProprio
+  /** prêmios já pagos, desafios em andamento, enfeites comprados e o que está em cada lugar do quarto */
+  premios?: string[]; desafios?: Desafio[]; loja?: string[]; quarto?: Record<string, string>; jogoRecorde?: number
+  /** horas de trabalho por mês, e a partir de quanto o Gibi pergunta antes da compra */
+  horasMes?: number; freio?: number
   gibiXp?: number; gibiRoupa?: string
   /** troca o tema sozinho entre dia e noite */
   temaAuto?: { dia: string; noite: string; de: number; ate: number; /** segue o claro/escuro do aparelho */ sistema?: boolean }
   fundoTema?: boolean; densidade?: 'compacta'; cantos?: 'retos'; larguraMenu?: number
   /** avisos no aparelho: contas, casa e compras com prazo */
-  avisos?: { hora: string; antes: number }
+  avisos?: { hora: string; antes: number; /** horário do "gastou algo hoje?" */ noite?: string }
   /** guardar na despensa o que foi comprado no mercado */
   despensa?: boolean
   /** taxas ao ano, digitadas ou do Banco Central: para o CDB render sozinho e comparar */

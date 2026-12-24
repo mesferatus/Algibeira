@@ -1,5 +1,14 @@
 /** O que mudou em cada versão, da mais nova para a mais antiga. */
 export const NOVIDADES: { id: string; itens: [string, string][] }[] = [
+  { id: '2026-12-24g', itens: [
+    ['🎯', 'Gibi: missões da semana, desafios, quarto para decorar, lojinha e o jogo Pega-moedas'],
+    ['📤', 'Relatórios em Insights: PDF do mês, retrospectiva do ano, planilha do Excel e imagem para compartilhar'],
+    ['🔊', 'O Gibi lê o resumo do dia em voz alta'],
+    ['🗺️', 'Mapa do dinheiro: de onde veio e para onde foi'],
+    ['🐢', 'Antes de uma compra grande, o Gibi pergunta se dá para esperar um dia. E mostra quantas horas de trabalho ela custa'],
+    ['🎨', 'Monte o seu próprio tema com três cores'],
+    ['💬', 'Figurinhas do Gibi, vencimentos na agenda e resposta direto na notificação'],
+  ] },
   { id: '2026-12-24f', itens: [
     ['🩺', 'Tela Vida: consultas, remédios, documentos, garantias, moto, pets, viagens, estudos e diário, com lembretes'],
     ['📎', 'Foto do recibo ou PDF junto do gasto. Vai também no arquivo de backup'],

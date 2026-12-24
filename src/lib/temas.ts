@@ -41,7 +41,7 @@ export const THEMES: Tema[] = [
   { id: 'matcha', name: 'Matcha 🍵', c: ['#f3f7ee', '#8fbf6a', '#4a7a2a'] },
   ...TEMAS_ROUPA.map(t => ({ id: t.id, name: t.name, c: [...t.c] })),
 ]
-export const temaExiste = (id: string) => THEMES.some(t => t.id === id)
+export const temaExiste = (id: string) => id === 'meu' || THEMES.some(t => t.id === id)
 const CLAROS = new Set(['creme', 'morango', 'nuvem', 'jardim', 'lavanda', 'menta', 'sakura', 'pessego', 'limao', 'ceu', 'areia', 'algodao', 'coral', 'papel', 'matcha'])
 const DE_ROUPA = new Map(TEMAS_ROUPA.map(t => [t.id, t]))
 const comuns = THEMES.filter(t => !DE_ROUPA.has(t.id))
