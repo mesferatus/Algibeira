@@ -23,6 +23,10 @@ import { daCasa } from './lib/rotina'
 import { logErro } from './lib/diag'
 import { today } from './lib/date'
 import { ouvirVoltar } from './lib/nativo'
+import { abriuBem, aplicar, atualizarSozinho } from './lib/atualizar'
+import { juntar, marcarValores } from './lib/semente'
+import { confirmar } from './components/Dialogo'
+import type { Data } from './lib/types'
 import { season } from './lib/epoca'
 import { play, setSoundOn, setTemaSom } from './lib/sound'
 import Inicio from './views/Inicio'
@@ -60,7 +64,7 @@ const ola = () => { const h = new Date().getHours(); return h < 12 ? 'Bom dia' :
 const guarda = (k: string, v?: string) => { try { if (v !== undefined) localStorage.setItem(k, v); return localStorage.getItem(k) } catch { return null } }
 
 function Casca() {
-  const { data, setSettings, toast, undo, redo } = useStore(), { abrir } = useEditores(), brl = useBrl(), s = data.settings
+  const { data, mudar, setSettings, toast, undo, redo } = useStore(), { abrir } = useEditores(), brl = useBrl(), s = data.settings
   const [view, setView] = useState(() => { const v = guarda('algibeira:view'); return NAV.some(n => n.id === v) ? v! : 'inicio' })
   const mob = useIsMobile(), [papo, setPapo] = useState(false), [leque, setLeque] = useState(false), [recibo, setRecibo] = useState(false), [teclas, setTeclas] = useState(false), [festa, setFesta] = useState<{ n: number; icone?: string } | null>(null)
   const [mais, setMais] = useState(false), [busca, setBusca] = useState(false), [travado, setTravado] = useState(() => !!s.pinHash)
@@ -92,9 +96,14 @@ function Casca() {
     const ir = (e: Event) => { const v = (e as CustomEvent<string>).detail; if (NAV.some(n => n.id === v)) setView(v) }
     const imprimir = () => setRecibo(true)
     const nova = () => toast('Nova versão do Algibeira ✨', { label: 'Atualizar', run: () => location.reload() })
+    const parar = atualizarSozinho(x => x.r === 'pronta' ? toast('Nova versão do Algibeira pronta ✨', { label: 'Atualizar', run: () => void aplicar() })
+      : toast('Esta versão nova precisa ser instalada', { label: 'Baixar', run: () => window.open(x.url, '_blank') }))
+    // valores do APK num aparelho que já tem anotações: só entram com um sim
+    const valores = async (e: Event) => { const v = (e as CustomEvent<Data>).detail; if (await confirmar('Este app veio com os seus valores (contas, recebimentos e envelopes). Quer somar ao que você já anotou? Nada do que é seu muda.', { ok: 'Somar' })) mudar(d => juntar(d, v), 'Seus valores chegaram ✓'); marcarValores() }
+    window.addEventListener('algibeira:valores', valores)
     window.addEventListener('algibeira:ir', ir); window.addEventListener('algibeira:update', nova); window.addEventListener('algibeira:recibo', imprimir)
-    return () => { window.removeEventListener('algibeira:ir', ir); window.removeEventListener('algibeira:update', nova); window.removeEventListener('algibeira:recibo', imprimir) }
-  }, [toast])
+    return () => { window.removeEventListener('algibeira:ir', ir); window.removeEventListener('algibeira:update', nova); window.removeEventListener('algibeira:recibo', imprimir); window.removeEventListener('algibeira:valores', valores); parar() }
+  }, [toast, mudar])
   // atalhos do ícone do app: ?atalho=gasto | entrada | item
   useEffect(() => {
     if (!pronto) return
@@ -187,7 +196,10 @@ function Casca() {
     if (livre > 0) return r('happy', `${brl(livre)} livres · toque para conversar`)
     return r('idle', 'toque ou arraste 💬')
   }, [data, brl])
-  const Tela = NAV[ordem].C, largura = s.larguraMenu ?? 248, solto = view !== 'gibi' && !papo, fundo = s.fundoTema && !s.menosAnimacao ? fundoDoTema(s.theme) : undefined, novidade = pronto && !splash && s.novidadesVista !== NOVIDADES[0].id
+  const Tela = NAV[ordem].C, largura = s.larguraMenu ?? 248, solto = view !== 'gibi' && !papo, fundo = s.fundoTema && !s.menosAnimacao ? fundoDoTema(s.theme) : undefined, novidade = pronto && !splash && s.novidadesVista !== NOVIDADES[0].id, [verNovas, setVerNovas] = useState(false)
+  // depois de atualizar, só um aviso curto; a lista abre se a pessoa quiser
+  useEffect(() => { if (!novidade) return; setSettings({ novidadesVista: NOVIDADES[0].id }); toast('Algibeira atualizado ✨', { label: 'O que mudou', run: () => setVerNovas(true) }) }, [novidade]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void abriuBem().catch(() => { /* APK antigo */ }) }, [])
   const puxar = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault(); const el = e.currentTarget, w = (ev: PointerEvent) => Math.round(Math.min(380, Math.max(190, ev.clientX))); el.classList.add('ativo')
     const mv = (ev: PointerEvent) => { document.querySelector<HTMLElement>('.app')?.style.setProperty('--side-w', `${w(ev)}px`); el.style.left = `${w(ev)}px` }
@@ -234,8 +246,8 @@ function Casca() {
     <Leque aberto={leque} fechar={() => setLeque(false)} />
     <Recibo aberto={recibo} fechar={() => setRecibo(false)} />
     <Modal open={teclas} onClose={() => setTeclas(false)} title="⌨️ Atalhos de teclado"><div className="keys">{ATALHOS.map(([k, l]) => <div key={k} className="key-row"><kbd>{k}</kbd><span>{l}</span></div>)}</div></Modal>
-    <Novidades aberta={novidade} />
-    {pronto && !splash && !novidade && !s.tourVisto && <Tour />}
+    <Novidades aberta={verNovas} fechar={() => setVerNovas(false)} />
+    {pronto && !splash && s.tourVisto === false && <Tour />}
     <AnimatePresence>{!s.onboarded && !splash && <BoasVindas key="bv" />}</AnimatePresence></>}
     <Avisos />
   </div></MotionConfig>

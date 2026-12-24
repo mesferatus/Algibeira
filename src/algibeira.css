@@ -111,3 +111,12 @@ button.it { appearance: none; border-top: 0; border-right: 0; border-bottom: 0; 
   .cal-head .mes-nav { order: 1; width: 100%; justify-content: space-between; }
   .casa-l { display: grid; grid-template-columns: 40px 1fr auto; } .casa-l .cada { grid-column: 2 / 4; grid-row: 2; max-width: none; justify-self: start; }
 }
+/* Início no celular: só o essencial, nesta ordem: quanto tenho e gastei, o que comprar, o que vence */
+.ini-cel { display: grid; gap: 14px; margin-top: 8px; }
+.ini-cel > * { margin: 0; min-width: 0; }
+.ini-cel .urgentes { flex-direction: column; align-items: stretch; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 22px; background: var(--card); }
+.ini-cel .urgentes > div { flex-wrap: wrap; align-items: center; overflow: visible; }
+.ini-cel .planner .pl-body { max-height: none; }
+.pl-todas { width: 100%; margin-top: 6px; }
+@media (max-width: 899px) { .dash-org { align-items: center; gap: 8px; margin: 14px 0; } }
+.ini-cel .planner .pl-h { border-top: 0; padding-top: 0; }

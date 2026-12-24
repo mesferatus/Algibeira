@@ -22,6 +22,7 @@ import { GibiFace } from '../components/Gibi'
 import { norm } from '../lib/mercado'
 import { irPara } from '../lib/nav'
 import type { Data } from '../lib/types'
+import { VERSAO, aplicar, procurar } from '../lib/atualizar'
 
 type SecP = { aberta: string | null; abre: (v: string | null) => void; painel: HTMLElement | null }
 function Sec({ id, icon, title, sub, aberta, abre, painel, children }: SecP & { id: string; icon: ReactNode; title: string; sub?: string; children: ReactNode }) {
@@ -39,6 +40,12 @@ const opcoesTema = () => PASTAS.map(p => <optgroup key={p.id} label={p.nome}>{p.
 export default function Ajustes() {
   const { data, setSettings, trocarTudo, toast } = useStore(), { abrir } = useEditores(), brl = useBrl(), s = data.settings, mob = useIsMobile()
   const [aberta, abre] = useState<string | null>(mob ? null : 'voce'), [painel, setPainel] = useState<HTMLElement | null>(null), [cats, setCats] = useState<'gasto' | 'entrada'>('gasto')
+  const [buscando, setBuscando] = useState(false), buscar = async () => {
+    setBuscando(true); const x = await procurar(); setBuscando(false)
+    if (x.r === 'pronta') toast(`Versão ${x.v} pronta ✨`, { label: 'Atualizar', run: () => void aplicar() })
+    else if (x.r === 'apk') toast('Esta versão nova precisa ser instalada', { label: 'Baixar', run: () => window.open(x.url, '_blank') })
+    else toast(x.r === 'atual' ? 'Você já está na versão mais nova ✓' : 'Não consegui procurar agora. Confira a internet.')
+  }
   const [bks, setBks] = useState<Backup[]>([]), [erros, setErros] = useState(lerErros), arq = useRef<HTMLInputElement>(null)
   useEffect(() => { void listBackups().then(setBks) }, [])
   const [bq, setBq] = useState(''), achados = bq.trim().length > 1 ? ACHAR.filter(a => norm(`${a[1]} ${a[2]}`).includes(norm(bq))).slice(0, 7) : [], achar = (a: [string, string, string]) => { setBq(''); abre(a[0]) }
@@ -76,7 +83,7 @@ export default function Ajustes() {
           <div className="field"><span className="rot">Semana começa</span><Seg value={String(s.weekStart) as '0' | '1'} onChange={v => setSettings({ weekStart: Number(v) as 0 | 1 })} options={[{ v: '1', l: 'Segunda' }, { v: '0', l: 'Domingo' }]} /></div>
           <div className="field"><span className="rot">Sons</span><Seg value={s.sounds === false ? 'off' : 'on'} onChange={v => setSettings({ sounds: v === 'on' })} options={[{ v: 'on', l: 'Ligados' }, { v: 'off', l: 'Desligados' }]} /></div>
           <div className="field"><span className="rot">Animações</span><Seg value={s.menosAnimacao ? 'off' : 'on'} onChange={v => setSettings({ menosAnimacao: v === 'off' })} options={[{ v: 'on', l: 'Todas' }, { v: 'off', l: 'Menos' }]} /></div></div>
-          <div className="row wrap" style={{ gap: 8, marginTop: 14 }}><Btn variant="sm soft" onClick={() => setSettings({ tourVisto: undefined })}>👋 Ver as dicas do Gibi</Btn><Btn variant="sm ghost" onClick={() => irPara('gibi')}>👗 Vestir o Gibi</Btn></div></Sec>
+          <div className="row wrap" style={{ gap: 8, marginTop: 14 }}><Btn variant="sm soft" onClick={() => setSettings({ tourVisto: false })}>👋 Ver as dicas do Gibi</Btn><Btn variant="sm ghost" onClick={() => irPara('gibi')}>👗 Vestir o Gibi</Btn></div></Sec>
         <Sec id="tema" {...p} icon={<span className="sec-sw" style={{ background: `linear-gradient(135deg, ${tema.c[1]}, ${tema.c[2]})` }} />} title="Tema" sub={tema.name}>
           <div className="pastas-tema">{PASTAS.map(g => <details key={g.id} className="pasta-tema" open={g.temas.some(t => t.id === s.theme)}><summary><b>{g.nome}</b><small className="muted">{g.temas.length} temas</small><span className="pasta-sw">{g.temas.slice(0, 5).map(t => <i key={t.id} style={{ background: `linear-gradient(135deg, ${t.c[1]}, ${t.c[2]})` }} />)}</span></summary>
             <div className="themes">{g.temas.map(t => <button key={t.id} aria-pressed={s.theme === t.id} aria-label={t.name} className={`tsw ${s.theme === t.id ? 'on' : ''}`} onClick={() => setSettings({ theme: t.id, temaAuto: undefined })}><div className="pv" style={{ background: t.c[0] }}><div style={{ background: t.c[1] }} /><div style={{ padding: 8, display: 'grid', gap: 5, alignContent: 'start' }}><i style={{ height: 6, width: '60%', borderRadius: 4, background: t.c[2] }} /><i style={{ height: 6, width: '80%', borderRadius: 4, background: t.c[1] }} /></div></div><span className="tsw-n" data-theme={t.id}><GibiFace size={26} form={t.id} /><b style={{ fontSize: 13 }}>{t.name}</b></span></button>)}</div></details>)}</div>
@@ -113,7 +120,7 @@ export default function Ajustes() {
           <div className="row wrap"><Btn variant="soft" onClick={() => void baixar()}>⬇ Baixar backup</Btn><Btn onClick={() => arq.current?.click()}>📂 Abrir arquivo</Btn><input ref={arq} type="file" accept=".json,application/json" hidden aria-label="Arquivo de backup" onChange={e => void doArquivo(e.target.files?.[0])} /></div>
           {bks.length > 0 && <div>{bks.map(b => <div key={b.at} className="list-row"><span style={{ flex: 1 }}>{new Date(b.at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })} <small className="muted">· {b.data.lancamentos?.length ?? 0} lançamentos</small></span><Btn variant="sm" onClick={async () => { try { await usar(lerBackup(JSON.stringify(b.data)), 'desta cópia') } catch (e) { await avisar((e as Error).message) } }}>Voltar para esta</Btn></div>)}</div>}
           <div className="row"><Btn variant="ghost" style={{ color: 'var(--bad)' }} onClick={async () => { if (await confirmar('Apagar contas, lançamentos, listas, envelopes e investimentos? Eu guardo uma cópia antes, em Backup.', { ok: 'Apagar tudo', perigo: true })) { try { await makeBackup(data, true) } catch { await avisar('Não consegui guardar a cópia, então não apaguei nada. Baixe um backup primeiro.'); return } const v = vazio(); trocarTudo({ ...v, settings: { ...s, contaPadrao: undefined, exemplosVistos: true } }); setBks(await listBackups()); toast('Tudo limpo ✓') } }}>Começar do zero</Btn></div></Sec>
-        <Sec id="diag" {...p} icon="🩺" title="Diagnóstico" sub={erros.length ? `${erros.length} erros anotados` : 'nenhum erro anotado'}>{erros.length ? <div className="mono" style={{ maxHeight: 220, overflow: 'auto', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{relatorio()}</div> : <p className="muted">Nenhum erro anotado ✨</p>}
+        <Sec id="diag" {...p} icon="🩺" title="Versão e diagnóstico" sub={(VERSAO ? `versão ${VERSAO} · ` : '') + (erros.length ? `${erros.length} erros anotados` : 'nenhum erro anotado')}>{nativo && <><p className="muted">O app procura versão nova sozinho e troca quando você sai dele. Para isso ele só baixa arquivos; nada seu é enviado.</p><Btn variant="sm soft" disabled={buscando} onClick={() => void buscar()}>{buscando ? 'Procurando…' : '⟳ Procurar agora'}</Btn></>}{erros.length ? <div className="mono" style={{ maxHeight: 220, overflow: 'auto', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{relatorio()}</div> : <p className="muted">Nenhum erro anotado ✨</p>}
           {erros.length > 0 && <div className="row"><Btn variant="sm" onClick={() => navigator.clipboard.writeText(relatorio()).then(() => toast('Copiado'), () => toast('Não deu para copiar'))}>Copiar</Btn><Btn variant="sm ghost" onClick={() => { limparErros(); setErros([]) }}>Limpar</Btn></div>}</Sec>
       </div>
     </div>{!mob && <div className="aj-pane" ref={setPainel} />}</div>

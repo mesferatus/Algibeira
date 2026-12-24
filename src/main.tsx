@@ -10,9 +10,11 @@ import { ErrorBoundary } from './components/ErrorBoundary'
 import { DialogoHost } from './components/Dialogo'
 import { capturarErros } from './lib/diag'
 import { nativo } from './lib/nativo'
+import { aplicar } from './lib/atualizar'
 
 capturarErros()
-createRoot(document.getElementById('root')!).render(<StrictMode><ErrorBoundary><App /><DialogoHost /></ErrorBoundary></StrictMode>)
+// versão nova já baixada: troca antes de desenhar; se não há, abre normalmente
+void aplicar().then(trocou => { if (!trocou) createRoot(document.getElementById('root')!).render(<StrictMode><ErrorBoundary><App /><DialogoHost /></ErrorBoundary></StrictMode>) })
 
 // (no APK os arquivos já vêm dentro do app)
 // modo offline + atualização: quando a versão nova assume, o app avisa com um botão para recarregar

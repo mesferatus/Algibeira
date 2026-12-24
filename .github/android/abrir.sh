@@ -1,24 +1,33 @@
 #!/usr/bin/env bash
-# Instala o APK no emulador, abre e usa o app por dentro do WebView (conferir.mjs).
+# Instala o APK no emulador e usa o app por dentro do WebView (conferir.mjs): primeira abertura, dados guardados,
+# atualização sozinha, volta quando a versão nova não abre e valores que vêm dentro do APK.
 set -u
-P=com.algibeira.app
+P=com.algibeira.app; R=0; N=$(cat teste/versao.txt)
+falhou() { echo "FALHOU: $1"; R=1; }
+abrir() { timeout 20 adb shell am force-stop $P; timeout 60 adb shell am start -W -n $P/.MainActivity; sleep "${1:-12}"; adb forward tcp:9222 localabstract:webview_devtools_remote_$(adb shell pidof $P | tr -d '\r'); }
+conferir() { timeout "${T:-60}" node .github/android/conferir.mjs "$@" || falhou "$*"; }
+servir() { [ -n "${S:-}" ] && kill $S; (cd "teste/$1" && exec python3 -m http.server 8123 >/dev/null 2>&1) & S=$!; sleep 1; }
 # o emulador não tem placa de vídeo: o WebView desenha pelo processador, sem GPU (só vale neste aparelho de teste)
 adb shell "echo '_ --disable-gpu-rasterization --disable-accelerated-2d-canvas' > /data/local/tmp/webview-command-line"
-adb install -r teste.apk || exit 1
+adb install -r teste/teste.apk || exit 1
 adb logcat -c
-adb shell am start -W -n $P/.MainActivity
-sleep 20
-PID=$(adb shell pidof $P | tr -d '\r')
-adb forward tcp:9222 localabstract:webview_devtools_remote_$PID
-timeout 150 node .github/android/conferir.mjs; R=$?
-timeout 40 adb logcat -d > saida/log-uso.txt
+abrir 20; T=150 conferir
 timeout 40 adb exec-out screencap -p > saida/tela.png
-# o app precisa abrir de novo com os dados guardados
-timeout 20 adb shell am force-stop $P; timeout 60 adb shell am start -W -n $P/.MainActivity; sleep 15
-adb forward tcp:9222 localabstract:webview_devtools_remote_$(adb shell pidof $P | tr -d '\r')
-timeout 60 node .github/android/conferir.mjs reaberto || R=1
-sleep 5
-timeout 40 adb exec-out screencap -p > saida/reaberto.png
-timeout 40 adb logcat -d > saida/log.txt
-grep -E "FATAL EXCEPTION|Capacitor/Console" saida/log.txt && echo "(mensagens do app acima)"
+abrir 15; conferir reaberto
+sleep 5; timeout 40 adb exec-out screencap -p > saida/reaberto.png
+echo "== atualização sozinha"
+servir boa; abrir; T=90 conferir pronta $((N + 1))
+abrir 15; conferir versao $((N + 1))
+abrir; conferir versao $((N + 1)) # continua nela
+echo "== versão que não abre"
+servir quebrada; abrir; T=90 conferir pronta $((N + 2))
+for i in 1 2 3 4; do abrir 5; done
+abrir; conferir versao "$N" # voltou para a do APK, com os dados
+kill $S
+echo "== valores dentro do APK"
+timeout 40 adb logcat -d > saida/log.txt; adb uninstall $P; adb install teste/valores.apk || falhou "instalar com valores"
+abrir 15; conferir valores
+timeout 40 adb exec-out screencap -p > saida/valores.png
+abrir; conferir valores # sem repetir nem duplicar
+grep -E "FATAL EXCEPTION" -A8 saida/log.txt && echo "(queda do app acima)"
 exit $R

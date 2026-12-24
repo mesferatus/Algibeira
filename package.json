@@ -10,6 +10,7 @@
     "lint": "eslint .",
     "android": "npm run build && cap sync android",
     "preview": "vite preview",
+    "pacote": "node scripts/pacote.mjs",
     "test": "vitest run",
     "e2e": "playwright test",
     "typecheck": "tsc -b",

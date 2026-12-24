@@ -4,7 +4,7 @@ name: App Android
 on:
   workflow_dispatch:
   push:
-    paths: ['android/**', 'src/**', 'public/**', 'index.html', 'package-lock.json', 'capacitor.config.json', '.github/workflows/android.yml', '.github/android/**']
+    paths: ['android/**', 'src/**', 'public/**', 'index.html', 'package-lock.json', 'capacitor.config.json', '.github/workflows/android.yml', '.github/android/**', 'scripts/**']
 permissions:
   contents: write # só para o rascunho de release, que apenas quem tem acesso ao repositório vê
 concurrency:
@@ -16,6 +16,7 @@ jobs:
     timeout-minutes: 30
     env:
       VERSAO: ${{ github.run_number }}
+      VITE_VERSAO: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -24,24 +25,26 @@ jobs:
         with: { distribution: temurin, java-version: 17, cache: gradle }
       - run: npm ci
       - run: npm run android
-      - run: ./gradlew assembleRelease assembleDebug --no-daemon
+      - run: ./gradlew assembleRelease --no-daemon
         working-directory: android
       - run: |
           mkdir saida
           cp android/app/build/outputs/apk/release/app-release-unsigned.apk saida/Algibeira-sem-assinatura.apk
-          cp android/app/build/outputs/apk/debug/app-debug.apk teste.apk
+          tar czf saida/web.tgz -C dist .
       - name: Guardar o APK num rascunho de release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete android --yes 2>/dev/null || true
           gh release create android --draft --title "Algibeira para Android 0.1.$VERSAO" --notes "Montado de $GITHUB_SHA. O APK ainda precisa ser assinado." saida/*
+      - name: Versões de teste para o emulador
+        run: bash .github/android/pacotes-teste.sh
       - uses: actions/upload-artifact@v4
-        with: { name: teste, path: teste.apk, retention-days: 3 }
+        with: { name: teste, path: teste, retention-days: 3 }
   abrir:
     needs: montar
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -51,7 +54,7 @@ jobs:
       - uses: actions/setup-node@v7
         with: { node-version: 22 }
       - uses: actions/download-artifact@v4
-        with: { name: teste }
+        with: { name: teste, path: teste }
       - name: Preparar a máquina para o emulador (aceleração e espaço em disco)
         run: |
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift
@@ -59,7 +62,7 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           mkdir saida; free -m
       - name: Abrir no emulador
-        timeout-minutes: 12
+        timeout-minutes: 17
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}

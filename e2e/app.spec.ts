@@ -5,10 +5,11 @@ import { entrar, ir, janela, mostrarBarra } from './ajuda'
 
 const hero = (p: Page) => p.locator('.hero .big')
 
-test('lançar um gasto muda o saldo, o mês e a categoria; desfazer volta', async ({ page }) => {
+test('lançar um gasto muda o saldo, o mês e a categoria; desfazer volta', async ({ page, isMobile }) => {
   await entrar(page)
   await expect(hero(page)).toHaveText(/1\.000,00/)
-  await page.locator('.actions').getByRole('button', { name: 'Gasto' }).click()
+  if (isMobile) { await page.getByRole('button', { name: 'Criar', exact: true }).click(); await page.getByRole('menuitem', { name: /Gasto/ }).click() }
+  else await page.locator('.actions').getByRole('button', { name: 'Gasto' }).click()
   const j = janela(page)
   await j.getByLabel('Valor', { exact: true }).fill('4590')
   await j.getByRole('button', { name: /Mercado/ }).click() // valor + categoria já salva
@@ -104,16 +105,19 @@ test('rotina: hábito marcado e cuidado da casa ficam guardados', async ({ page 
   await expect(page.locator('.casa-l', { hasText: 'Limpar o forno' })).toBeVisible()
 })
 
-test('recibo do dia e cartões do Início', async ({ page }) => {
+test('recibo do dia e cartões do Início', async ({ page, isMobile }) => {
   await entrar(page, true)
   await page.getByRole('button', { name: 'Recibo do dia' }).click()
   await page.getByRole('button', { name: 'Imprimir', exact: true }).click()
   await expect(page.getByText(/recibo nº \d+/)).toBeVisible({ timeout: 12_000 })
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: /Organizar cartões/ }).click()
-  await page.locator('.overlay, .sheet').last().getByRole('checkbox').first().uncheck()
-  await page.keyboard.press('Escape')
-  await expect(page.locator('.dash')).not.toContainText('Para onde foi')
+  const foi = page.locator('.dash').getByText('Para onde foi'), escolher = async (ligar: boolean) => {
+    await page.getByRole('button', { name: /Escolher cartões/ }).click()
+    await page.getByLabel('Mostrar Para onde foi').setChecked(ligar); await page.keyboard.press('Escape')
+  }
+  // no celular o Início começa só com o essencial
+  await expect(foi).toHaveCount(isMobile ? 0 : 1)
+  await escolher(isMobile); await expect(foi).toHaveCount(isMobile ? 1 : 0)
 })
 
 test('celular: o + abre o leque', async ({ page, isMobile }) => {
@@ -126,14 +130,14 @@ test('celular: o + abre o leque', async ({ page, isMobile }) => {
 
 test('celular: a barra some ao rolar e volta ao subir, no fim da página e ao trocar de tela', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'no computador o menu é fixo')
-  await entrar(page, true)
+  await entrar(page, true); await ir(page, 'Gastos')
   const some = page.locator('html.nav-oculta'), rola = async (y: number) => { await page.mouse.move(4, 600); // na margem, fora das listas que rolam por dentro
     for (let i = 0; i < 5; i++) { await page.mouse.wheel(0, y / 5); await page.waitForTimeout(60) } } // em passos, como um dedo
   await rola(300); await expect(some).toHaveCount(1)
   await mostrarBarra(page)
   await rola(300); await expect(some).toHaveCount(1)
   await rola(9000); await expect(some).toHaveCount(0)
-  await ir(page, 'Gastos'); await expect(some).toHaveCount(0)
+  await ir(page, 'Compras'); await expect(some).toHaveCount(0)
 })
 
 test('quem já usava a versão anterior abre com tudo no lugar', async ({ page }) => {
@@ -150,8 +154,9 @@ test('quem já usava a versão anterior abre com tudo no lugar', async ({ page }
   await page.addInitScript(() => { const v = sessionStorage.getItem('velho'); if (v) { localStorage.setItem('algibeira:data', v); indexedDB.deleteDatabase('algibeira'); sessionStorage.removeItem('velho') } })
   await page.reload()
   await expect(hero(page)).toHaveText(saldo)
+  await page.getByRole('button', { name: 'O que mudou' }).click()
   await expect(page.getByRole('dialog', { name: /O que há de novo/ })).toBeVisible()
-  await page.keyboard.press('Escape'); await expect(page.locator('.tour2')).toHaveCount(0)
+  await page.keyboard.press('Escape')
   await ir(page, 'Rotina')
 })
 

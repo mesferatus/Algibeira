@@ -6,14 +6,10 @@ export async function entrar(page: Page, exemplos = false) {
   const ob = page.getByRole('dialog', { name: 'Boas-vindas' })
   await ob.getByLabel('Seu nome').fill('Duda')
   await ob.getByRole('button', { name: 'Continuar' }).click()
-  await expect(ob.getByText('Escolha seu tema')).toBeVisible()
-  await ob.getByRole('button', { name: 'Continuar' }).click()
   if (exemplos) await ob.getByRole('button', { name: /Com exemplos/ }).click()
   else await ob.getByLabel('Saldo de hoje').fill('100000')
   await ob.getByRole('button', { name: 'Começar ✨' }).click()
   await expect(ob).toBeHidden()
-  await page.getByRole('dialog', { name: 'Dicas do Gibi' }).getByRole('button', { name: 'Pular' }).click()
-  await expect(page.locator('.tour2')).toHaveCount(0)
 }
 const oculta = (page: Page) => page.locator('html.nav-oculta')
 /** no celular a barra some ao rolar para baixo; rolar um pouco para cima traz de volta */

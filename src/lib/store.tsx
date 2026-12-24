@@ -9,6 +9,8 @@ import { makeBackup } from './backup'
 import { brl } from './dinheiro'
 import { comAporte, type Vencimento } from './contas'
 import { quitar } from './quitar'
+import { juntar, marcarValores, situacao, valoresDoApk } from './semente'
+import { nativo } from './nativo'
 import { logErro } from './diag'
 
 const JANELA = uid()
@@ -123,11 +125,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   // sem cópia confiável no localStorage: espera o IndexedDB antes de mostrar o app
   useEffect(() => {
     const esperou = !pronto
-    readIdb().then(raw => {
+    readIdb().then(async raw => {
       let d: Data | null = null
       try { if (raw) d = lerBackup(raw) } catch (e) { logErro('cópia do IndexedDB', e) }
       const fica = esperou ? d : newest(ref.current, d)
       if (fica && fica !== ref.current) { ref.current = fica; setData(fica) }
+      if (!nativo) return
+      // valores que vieram dentro do APK: aparelho novo já abre com eles
+      const v = await valoresDoApk(), tem = ref.current.settings.onboarded ? ref.current : null; if (!v) return
+      const s = situacao(tem, v)
+      if (s === 'entrar') { ref.current = juntar(tem, v); setData(ref.current) }
+      if (s === 'perguntar') setTimeout(() => window.dispatchEvent(new CustomEvent('algibeira:valores', { detail: v })), 2500); else marcarValores()
     }).finally(() => { setPronto(true); setTimeout(() => { if (ref.current.settings.onboarded) makeBackup(ref.current).catch(e => logErro('backup diário', e)) }, 4000) })
     storageInfo().then(i => { if (nearlyFull(i)) api.toast('⚠️ O espaço do app no aparelho está quase cheio. Baixe um backup em Ajustes.') })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps

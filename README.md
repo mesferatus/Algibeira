@@ -21,7 +21,13 @@ O visual e o jeito de usar são os do Kairotec, adaptados para dinheiro, casa e 
 
 ## Privacidade
 
-Não existe servidor. Os dados ficam no aparelho (IndexedDB, com cópia no localStorage) e a política de segurança do app bloqueia conexões para fora. O PIN tranca a tela, mas não cifra os dados. **Nunca coloque dados reais neste repositório**: os exemplos de `src/lib/padrao.ts` são inventados.
+Não existe servidor. Os dados ficam no aparelho (IndexedDB, com cópia no localStorage) e a política de segurança do app bloqueia conexões da página para fora; no Android ele só baixa as versões novas. O PIN tranca a tela, mas não cifra os dados. **Nunca coloque dados reais neste repositório**: os exemplos de `src/lib/padrao.ts` são inventados.
+
+## Atualização e valores no Android
+
+- O app procura versão nova ao abrir, ao voltar e a cada 30 minutos, num repositório público que só guarda o app pronto. Ele confere a assinatura e o hash de cada arquivo e troca quando sai da tela. Se a versão nova não abrir em 3 tentativas, volta para a que veio no APK. Só mudanças na parte Android pedem instalar um APK.
+- Publicar: baixe `web.tgz` do rascunho de release, abra numa pasta e rode `node scripts/pacote.mjs <pasta> <versão> <APK mínimo> <chave.pem> <saída>`. A chave fica fora do GitHub.
+- `scripts/apk-com-valores.sh` põe um arquivo de valores dentro do APK na hora de assinar. Esse APK é pessoal e nunca é publicado; o empacotador recusa uma pasta que tenha dados.
 
 ## Rodar
 

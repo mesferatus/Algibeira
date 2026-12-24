@@ -1,5 +1,10 @@
 /** O que mudou em cada versão, da mais nova para a mais antiga. */
 export const NOVIDADES: { id: string; itens: [string, string][] }[] = [
+  { id: '2026-12-24b', itens: [
+    ['🧘', 'Início mais limpo: quanto tenho, quanto gastei, o que comprar e o que vence'],
+    ['⇅', 'Quer ver mais? Toque em “Escolher cartões”, no fim do Início'],
+    ['✨', 'O app agora se atualiza sozinho'],
+  ] },
   { id: '2026-12-24', itens: [
     ['💬', 'Converse com o Gibi: “gastei 32 no mercado”, “posso gastar 100?”'],
     ['📅', 'Calendário com o que vence, o que entra e o que saiu'],

@@ -10,12 +10,12 @@ import { Btn, Modal } from './ui'
 const PASSOS = [
   { e: '👋', t: 'Oi! Eu sou o Gibi', x: 'Bem rapidinho, 6 dicas.' },
   { e: '💬', t: 'Anotar é só escrever', x: 'Toque em mim e diga “gastei 32 no mercado ontem”.' },
-  { e: '🧾', t: 'Recibo do dia', x: 'A impressorinha no Início imprime o seu dia.' },
+  { e: '🧾', t: 'Recibo do dia', x: 'O botão Recibo, no Início, imprime o seu dia.' },
   { e: '📅', t: 'Tudo no calendário', x: 'O que vence, o que entra e o que saiu, dia a dia.' },
   { e: '🔔', t: 'Eu te lembro', x: 'Ligue os lembretes em Ajustes e aviso antes de vencer.' },
-  { e: '🎨', t: 'Do seu jeito', x: 'São 67 temas, cartões que você organiza e roupinhas para mim.' },
+  { e: '🎨', t: 'Do seu jeito', x: 'Muitos temas, cartões que você organiza e roupinhas para mim.' },
 ]
-/** Dicas rápidas na primeira vez. Dá para rever em Ajustes. */
+/** Dicas rápidas, só quando a pessoa pede em Ajustes. */
 export function Tour() {
   const { setSettings } = useStore(), [i, setI] = useState(0), p = PASSOS[i], fim = () => setSettings({ tourVisto: true })
   const prox = () => { play('tap'); if (i + 1 < PASSOS.length) setI(i + 1); else { play('chime'); fim() } }
@@ -29,8 +29,8 @@ export function Tour() {
     </motion.div></motion.div>, document.body)
 }
 /** Mostra uma vez o que mudou desde a última versão. */
-export function Novidades({ aberta }: { aberta: boolean }) {
-  const { setSettings } = useStore(), n = NOVIDADES[0], fechar = () => setSettings({ novidadesVista: n.id, tourVisto: true })
+export function Novidades({ aberta, fechar }: { aberta: boolean; fechar: () => void }) {
+  const n = NOVIDADES[0]
   return <Modal open={aberta} onClose={fechar} title="✨ O que há de novo" footer={<Btn variant="primary" onClick={fechar}>Legal!</Btn>}>
     <div className="nov-l"><div className="nov-g">{n.itens.map(([e, x]) => <div key={x} className="nov-c"><span className="nov-e" aria-hidden>{e}</span><span>{x}</span></div>)}</div></div></Modal>
 }
