@@ -21,3 +21,6 @@ echo '{"version":1,"contas":[{"id":"principal","nome":"Conta principal","tipo":"
 echo senha-de-teste > /tmp/senha.txt
 keytool -genkeypair -keystore /tmp/teste.p12 -storetype PKCS12 -alias teste -keyalg RSA -keysize 2048 -validity 2 -storepass senha-de-teste -dname CN=teste
 scripts/apk-com-valores.sh teste/teste.apk /tmp/valores.json /tmp/teste.p12 teste /tmp/senha.txt teste/valores.apk
+# e o app sem valores com a mesma assinatura, para instalar o outro por cima dele
+cp teste/teste.apk /tmp/publico.apk
+apksigner sign --ks /tmp/teste.p12 --ks-key-alias teste --ks-pass file:/tmp/senha.txt --min-sdk-version 22 --out teste/publico.apk /tmp/publico.apk

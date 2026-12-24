@@ -38,5 +38,15 @@ timeout 40 adb logcat -d > saida/log.txt; adb uninstall $P; adb install teste/va
 abrir 15; conferir valores
 timeout 40 adb exec-out screencap -p > saida/valores.png
 abrir; conferir valores # sem repetir nem duplicar
+echo "== valores por cima de quem estava nos exemplos, um gasto novo e uma atualização sozinha"
+adb uninstall $P; adb install teste/publico.apk || falhou "instalar sem valores"
+abrir 15; T=150 conferir
+adb install -r teste/valores.apk || falhou "instalar por cima"
+abrir 15; conferir valores
+timeout 60 adb shell am start -W -n $P/.MainActivity --es atalho gasto; conferir janela 'Novo lançamento'; conferir anotar
+sleep 10; servir boa; abrir; T=90 conferir pronta $((N + 1))
+adb shell input keyevent KEYCODE_HOME; sleep 30; adb shell am start -W -n $P/.MainActivity; sleep 8; conferir versao $((N + 1)); conferir mantidos
+abrir; conferir mantidos
+kill $S
 grep -E "FATAL EXCEPTION" -A8 saida/log.txt && echo "(queda do app acima)"
 exit $R
