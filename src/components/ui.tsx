@@ -38,7 +38,7 @@ export function Icon({ n, s = 16 }: { n: string; s?: number }) {
 }
 
 export function Btn({ children, variant = '', ...p }: HTMLMotionProps<'button'> & { variant?: string }) {
-  return <motion.button whileTap={{ scale: .96 }} whileHover={{ y: -1 }} transition={spring} className={`btn ${variant}`} {...p}>{children}</motion.button>
+  return <motion.button whileTap={{ scale: .96 }} transition={spring} className={`btn ${variant}`} {...p}>{children}</motion.button>
 }
 
 export function Seg<T extends string>({ value, options, onChange }: { value: T; options: { v: T; l: string }[]; onChange: (v: T) => void }) {

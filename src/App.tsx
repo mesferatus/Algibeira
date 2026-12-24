@@ -212,7 +212,6 @@ function Casca() {
   const novo = novoAqui(view === 'calendario' && mob ? 'inicio' : view, parteDin, parteContas), criar = () => { if (view === 'compras') window.dispatchEvent(new Event('algibeira:novo-item')); else abrir(novo.abre) }
   const rotuloCriar = `${/^(conta|dívida|entrada|assinatura|meta|categoria)/i.test(novo.rotulo) ? 'Nova' : 'Novo'} ${novo.rotulo.toLowerCase()}`
   const criarRef = useRef(criar); criarRef.current = criar
-  view === 'compras' ? 'Novo item' : `Criar: ${novo.rotulo.toLowerCase()}`
   useEffect(() => {
     if (!pronto) return
     const h = (e: KeyboardEvent) => {
