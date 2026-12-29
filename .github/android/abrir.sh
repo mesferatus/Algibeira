@@ -47,7 +47,8 @@ abrir; conferir versao $((N + 1)) # continua nela
 echo "== versão que não abre"
 servir quebrada; abrir; T=90 conferir pronta $((N + 2))
 sleep 10 # o Android leva alguns segundos para gravar no disco
-for i in 1 2 3 4; do abrir 5; done
+# só abre e fecha: a versão quebrada não tem o que conferir, e procurar o WebView dela gastava minutos
+for i in 1 2 3 4; do timeout 20 adb shell am force-stop $P; timeout 60 adb shell am start -W -n $P/.MainActivity; sleep 8; done
 abrir; conferir versao "$N" # voltou para a do APK, com os dados
 kill $S
 echo "== valores dentro do APK"
