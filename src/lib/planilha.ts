@@ -1,6 +1,6 @@
 /* Planilha do Excel (.xlsx) feita aqui mesmo, com datas e valores de verdade, prontos para somar e filtrar. */
 import type { Data } from './types'
-import { evolucao, mesDe, noEnvelope, pontoEm, raiz, saldoConta } from './contas'
+import { evolucao, mesDe, naConta, noEnvelope, pontoEm, raiz } from './contas'
 import { mesAMes } from './analise'
 import { TIPOS_CONTA, TIPOS_INVEST } from './nomes'
 import { zipar } from './zip'
@@ -33,7 +33,7 @@ export function folhas(d: Data, hoje = today()): Folha[] {
   const fs: Folha[] = [
     { nome: 'Lançamentos', larg: [12, 13, 32, 14, 18, 18, 18, 18, 24], cab: ['Data', 'Tipo', 'Descrição', 'Valor', 'Categoria', 'Subcategoria', 'Conta', 'Etiquetas', 'Observação'], linhas: [...d.lancamentos].sort((a, b) => b.data.localeCompare(a.data)).map(l => { const c = cat(l.categoriaId), r = raiz(d.categorias, l.categoriaId); return [{ d: l.data }, { gasto: 'Gasto', entrada: 'Entrada', transferencia: 'Transferência' }[l.tipo], l.descricao, { r: l.tipo === 'gasto' ? -l.valor : l.valor }, r?.nome, c?.pai ? c.nome : '', l.tipo === 'transferencia' ? [conta(l.contaId), conta(l.paraContaId)].filter(Boolean).join(' para ') : conta(l.contaId), l.tags?.join(', '), l.obs] }) },
     { nome: 'Mês a mês', cab: ['Mês', 'Entrou', 'Saiu', 'Sobrou', 'Patrimônio', 'Investido'], linhas: mesAMes(d, meses, hoje).filter(m => m.entrou || m.saiu || ev.get(m.mes)?.total).map(m => [`${m.mes.slice(5)}/${m.mes.slice(0, 4)}`, { r: m.entrou }, { r: m.saiu }, { r: m.entrou - m.saiu }, { r: ev.get(m.mes)?.total ?? 0 }, { r: ev.get(m.mes)?.investido ?? 0 }]) },
-    { nome: 'Contas', cab: ['Conta', 'Tipo', 'Saldo hoje'], linhas: d.contas.map(c => [c.nome, TIPOS_CONTA[c.tipo].nome, { r: saldoConta(d, c.id, hoje) }]) },
+    { nome: 'Contas', cab: ['Conta', 'Tipo', 'Saldo hoje'], linhas: d.contas.map(c => [c.nome, TIPOS_CONTA[c.tipo].nome, { r: naConta(d, c.id, hoje) }]) },
   ]
   if (d.compromissos.length) fs.push({ nome: 'Contas fixas', larg: [28], cab: ['Nome', 'Pagar ou receber', 'Valor', 'Primeiro vencimento', 'Repete', 'Categoria'], linhas: d.compromissos.map(c => [c.nome, c.direcao === 'pagar' ? 'Pagar' : 'Receber', { r: c.valor }, { d: c.inicio }, c.repete === 'unica' ? 'uma vez' : c.repete, cat(c.categoriaId)?.nome]) })
   if (d.envelopes.length) fs.push({ nome: 'Envelopes', cab: ['Envelope', 'Guardado', 'Meta', 'Prazo'], linhas: d.envelopes.map(e => [e.nome, { r: noEnvelope(d, e.id) }, e.meta ? { r: e.meta } : undefined, e.prazo ? { d: e.prazo } : undefined]) })

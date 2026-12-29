@@ -6,7 +6,7 @@ import { useEditores } from '../components/editores'
 import { Card, CountUp, DoneToggle, Empty, Icon, Modal, Page, plural, useIsMobile } from '../components/ui'
 import { Area, Donut } from '../components/charts'
 import { Barra, LinhaLanc, LinhaVenc, quando } from '../components/linhas'
-import { agenda, comparaMes, diaNoMes, dividaCartoes, emAberto, evolucao, livreAgora, mais, mesDe, noEnvelope, orcamento, patrimonio, porCategoria, saldoTotal, somaMes } from '../lib/contas'
+import { agenda, comparaMes, diaNoMes, dividaCartoes, emAberto, evolucao, livreAgora, mais, mesDe, noEnvelope, orcamento, patrimonio, porCategoria, guardadoDaConta, guardadoTotal, naConta, nasContas, somaMes } from '../lib/contas'
 import { WD, addDays, daysBetween, fmt, iso, parse, today, MONTHS } from '../lib/date'
 import { CORES_NIVEL } from '../lib/nomes'
 import { pct } from '../lib/dinheiro'
@@ -25,7 +25,7 @@ export default function Inicio() {
   const hoje = today(), mes = mesDe(hoje), [sel, setSel] = useState(hoje), [organizar, setOrganizar] = useState(false)
   const n = useMemo(() => {
     const fimAnt = diaNoMes(somaMes(mes, -1), 31), pat = patrimonio(data)
-    return { saldo: saldoTotal(data), pat, patDif: pat - patrimonio(data, fimAnt), cmp: comparaMes(data), orc: orcamento(data, mes), livre: livreAgora(data), cats: porCategoria(data, mes), evo: evolucao(data), divida: dividaCartoes(data), abertas: emAberto(data, 7) }
+    return { saldo: nasContas(data), guardado: guardadoTotal(data), semSaldo: data.contas.find(c => guardadoDaConta(data, c.id) > 0 && naConta(data, c.id) < 0), pat, patDif: pat - patrimonio(data, fimAnt), cmp: comparaMes(data), orc: orcamento(data, mes), livre: livreAgora(data), cats: porCategoria(data, mes), evo: evolucao(data), divida: dividaCartoes(data), abertas: emAberto(data, 7) }
   }, [data, mes])
   const semana = useMemo(() => { const d = new Date(), volta = (d.getDay() - data.settings.weekStart + 7) % 7; return Array.from({ length: 7 }, (_, i) => iso(addDays(d, i - volta))) }, [data.settings.weekStart, hoje]) // eslint-disable-line react-hooks/exhaustive-deps
   const naSemana = useMemo(() => agenda(data, semana[0], semana[6]), [data, semana])
@@ -37,8 +37,10 @@ export default function Inicio() {
   const h = new Date().getHours(), ola = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'
 
   const hero = <motion.div className="hero" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ type: 'spring', stiffness: 260, damping: 26 }}>
-    <div className="k hero-k">Quanto eu tenho<button className="hero-olho" aria-label={data.settings.discreto ? 'Mostrar valores' : 'Esconder valores'} aria-pressed={!!data.settings.discreto} title="Esconder ou mostrar valores (H)" onClick={() => { play('tap'); setSettings({ discreto: !data.settings.discreto }) }}><Icon n={data.settings.discreto ? 'olhoFechado' : 'olho'} s={18} /></button></div>
+    <div className="k hero-k">{data.contas.filter(c => c.tipo !== 'cartao' && !c.arquivada).length > 1 ? 'Nas contas' : 'Na conta'}<button className="hero-olho" aria-label={data.settings.discreto ? 'Mostrar valores' : 'Esconder valores'} aria-pressed={!!data.settings.discreto} title="Esconder ou mostrar valores (H)" onClick={() => { play('tap'); setSettings({ discreto: !data.settings.discreto }) }}><Icon n={data.settings.discreto ? 'olhoFechado' : 'olho'} s={18} /></button></div>
     <div className="big"><CountUp value={n.saldo} fmt={brl} /></div>
+    {n.guardado > 0 && <div className="sub" {...clicavel(() => irPara('envelopes'))}>+ {brl(n.guardado)} guardados · {brl(n.saldo + n.guardado)} ao todo</div>}
+    {n.semSaldo && <div className="sub" {...clicavel(() => abrir({ k: 'conta', c: n.semSaldo }))}>{comIcones('⚠️ ')}Você guardou mais do que o app sabia que tinha em {n.semSaldo.nome}. Toque para acertar o saldo.</div>}
     {n.divida > 0 && <div className="sub">{brl(n.divida)} no cartão</div>}
     <div className="split">
       <div {...clicavel(() => irPara('gastos'))}><span className="k">Gastei em {MONTHS[Number(mes.slice(5)) - 1].toLowerCase()}</span><b className="gold">{brl(n.cmp.agora)}</b>{n.orc.limite > 0 && n.cmp.agora > n.orc.usado && <small>{brl(n.cmp.agora - n.orc.usado)} em contas e gastos sem limite</small>}{!mob && n.cmp.pct !== null && <small>{pct(n.cmp.pct, true)} que até dia {Number(hoje.slice(8))} do mês passado</small>}</div>

@@ -9,7 +9,7 @@ import { Bolinha, CampoValor, EscolheConta, emArvore } from '../components/campo
 import { AjusteNuvem, AjustePasta, useNuvem } from '../components/Nuvem'
 import { chaveDe, decifrar, estaCifrado, salDe, cifrar } from '../lib/cifra'
 import { avisar, confirmar, perguntar } from '../components/Dialogo'
-import { saldoConta } from '../lib/contas'
+import { guardadoDaConta, naConta } from '../lib/contas'
 import { TIPOS_CONTA } from '../lib/nomes'
 import { PASTAS, THEMES } from '../lib/temas'
 import { TEMA_PADRAO, contraste } from '../lib/tema'
@@ -147,7 +147,7 @@ export default function Ajustes() {
           <div className="field"><label htmlFor="aj-freio">Perguntar a partir de</label><CampoValor id="aj-freio" valor={s.freio ?? 0} onChange={v => setSettings({ freio: v || undefined })} /></div>
           <div className="field"><label htmlFor="aj-horas">Horas que você trabalha por mês</label><input id="aj-horas" className="input" type="number" inputMode="numeric" min={0} max={400} placeholder="ex.: 176" value={s.horasMes ?? ''} onChange={e => setSettings({ horasMes: Math.min(400, Math.max(0, Number(e.target.value))) || undefined })} /><small className="muted">{s.horasMes ? porHora(data) ? `Sua hora vale ${brl(Math.round(porHora(data)!))}. Os gastos mostram quantas horas custam.` : 'Cadastre seu salário em Contas, como recebimento que repete, para eu calcular a hora.' : '44 horas por semana dão mais ou menos 190 por mês.'}</small></div></Sec>
         <Sec id="contas" {...p} icon="🏦" title="Contas e cartões" sub={data.contas.filter(c => !c.arquivada).map(c => c.nome).join(', ')}>
-          <div>{data.contas.map(c => { const v = saldoConta(data, c.id); return <div key={c.id} className="list-row linha"><div className="linha-c" {...clicavel(() => abrir({ k: 'conta', c }))}><Bolinha icone={c.icone} cor={c.cor} /><span className="linha-t"><b>{c.nome}</b><small>{TIPOS_CONTA[c.tipo].nome}{c.arquivada ? ' · arquivada' : ''}</small></span><b className="num">{c.tipo === 'cartao' ? (v < 0 ? `deve ${brl(-v)}` : brl(v)) : brl(v)}</b></div></div> })}</div>
+          <div>{data.contas.map(c => { const v = naConta(data, c.id), g = guardadoDaConta(data, c.id); return <div key={c.id} className="list-row linha"><div className="linha-c" {...clicavel(() => abrir({ k: 'conta', c }))}><Bolinha icone={c.icone} cor={c.cor} /><span className="linha-t"><b>{c.nome}</b><small>{TIPOS_CONTA[c.tipo].nome}{c.arquivada ? ' · arquivada' : ''}{g ? ` · mais ${brl(g)} guardados` : ''}</small></span><b className="num">{c.tipo === 'cartao' ? (v < 0 ? `deve ${brl(-v)}` : brl(v)) : brl(v)}</b></div></div> })}</div>
           <div className="row wrap"><Btn variant="sm soft" onClick={() => abrir({ k: 'conta' })}>+ Conta ou cartão</Btn></div>
           <div className="field"><label htmlFor="aj-padrao">Conta que já vem escolhida nos lançamentos</label><EscolheConta id="aj-padrao" d={data} valor={s.contaPadrao} onChange={v => setSettings({ contaPadrao: v || undefined })} vazio="Automática" /></div></Sec>
         <Sec id="categorias" {...p} icon="🏷️" title="Categorias" sub={`${data.categorias.length} categorias`}><Seg value={cats} onChange={setCats} options={[{ v: 'gasto', l: 'Gastos' }, { v: 'entrada', l: 'Entradas' }]} />

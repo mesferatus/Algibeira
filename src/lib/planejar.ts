@@ -1,6 +1,6 @@
 /* Contas para olhar à frente: saldo futuro, reserva, regra 50/30/20, ano, dívidas e simuladores. Tudo em centavos e sem buscar nada fora. */
 import type { Categoria, Data, Divida, Envelope, Lancamento } from './types'
-import { REPETE, agenda, doMes, entrouNoMes, gastoAte, limiteEm, mais, mesDe, noEnvelope, porCategoria, raiz, saldoConta, saldoTotal, somaMes, totalInvestido, ATRAS } from './contas'
+import { REPETE, agenda, divisaoDe, doMes, entrouNoMes, gastoAte, limiteEm, mais, mesDe, nasContas, noEnvelope, porCategoria, raiz, saldoConta, saldoTotal, somaMes, totalInvestido, ATRAS, type Vencimento } from './contas'
 import { daysBetween, today } from './date'
 import { plano } from './frase'
 
@@ -13,16 +13,23 @@ export function gastoDoDia(d: Data, hoje = today()) {
 }
 export interface Dia { data: string; saldo: number; o: { nome: string; valor: number }[] }
 export interface ESe { /** muda todo mês, a partir do mês que vem (+ ganha, − gasta) */ mes?: number; /** uma vez só */ uma?: { valor: number; data: string }; /** tirar esta conta */ sem?: string; diaADia?: boolean }
-/** quanto deve haver nas contas em cada dia */
+/** quanto deve haver nas contas em cada dia, sem o dinheiro guardado */
 export function linhaDoSaldo(d: Data, dias = 90, e: ESe = {}, hoje = today()): Dia[] {
   const fim = mais(hoje, dias), ev = new Map<string, Dia['o']>(), por = (dia: string, nome: string, valor: number) => ev.set(dia, [...(ev.get(dia) ?? []), { nome, valor }])
-  for (const v of agenda(d, mais(hoje, -ATRAS), fim, 'pagar')) if (!v.pago && v.c.id !== e.sem) por(v.ref < hoje ? hoje : v.ref, v.c.nome, -v.valor)
-  for (const v of agenda(d, mais(hoje, -10), fim, 'receber')) if (!v.pago) por(v.ref < hoje ? hoje : v.ref, v.c.nome, v.valor)
+  // na ordem em que acontecem: a divisão combinada guarda parte do que entra, e a conta com envelope usa primeiro o que está guardado
+  const potes = new Map(d.envelopes.map(x => [x.id, Math.max(0, noEnvelope(d, x.id, hoje))])), quando = (v: Vencimento) => v.ref < hoje ? hoje : v.ref
+  const vs = [...agenda(d, mais(hoje, -10), fim, 'receber'), ...agenda(d, mais(hoje, -ATRAS), fim, 'pagar').filter(v => v.c.id !== e.sem)].filter(v => !v.pago).sort((a, b) => quando(a).localeCompare(quando(b)))
+  for (const v of vs) {
+    const entra = v.c.direcao === 'receber'; por(quando(v), v.c.nome, entra ? v.valor : -v.valor)
+    if (entra && !v.partes) for (const i of divisaoDe(d, v)?.itens ?? []) if (i.valor && potes.has(i.envelopeId)) { potes.set(i.envelopeId, potes.get(i.envelopeId)! + i.valor); por(quando(v), `Guardar em ${d.envelopes.find(x => x.id === i.envelopeId)!.nome}`, -i.valor) }
+    const usa = entra || !v.c.envelopeId ? 0 : Math.min(v.valor, potes.get(v.c.envelopeId) ?? 0)
+    if (usa) { potes.set(v.c.envelopeId!, potes.get(v.c.envelopeId!)! - usa); por(quando(v), `Do envelope ${d.envelopes.find(x => x.id === v.c.envelopeId)!.nome}`, usa) }
+  }
   const fora = new Set(d.contas.filter(c => c.tipo === 'cartao').map(c => c.id))
   for (const l of d.lancamentos) if (l.data > hoje && l.data <= fim && !l.compromissoId && !fora.has(l.contaId) && l.tipo !== 'transferencia') por(l.data, l.descricao, l.tipo === 'entrada' ? l.valor : -l.valor)
   if (e.mes) for (let m = somaMes(mesDe(hoje), 1); `${m}-05` <= fim; m = somaMes(m, 1)) por(`${m}-05`, 'E se…', e.mes)
   if (e.uma && e.uma.data >= hoje) por(e.uma.data, 'E se…', e.uma.valor)
-  const gasto = e.diaADia ? gastoDoDia(d, hoje) : 0; let s = saldoTotal(d, hoje)
+  const gasto = e.diaADia ? gastoDoDia(d, hoje) : 0; let s = nasContas(d, hoje)
   return Array.from({ length: dias + 1 }, (_, k) => { const data = mais(hoje, k), o = ev.get(data) ?? []; s += soma(o, x => x.valor) - (k ? gasto : 0); return { data, saldo: s, o } })
 }
 export const pior = (xs: Dia[]) => xs.reduce((a, b) => b.saldo < a.saldo ? b : a)

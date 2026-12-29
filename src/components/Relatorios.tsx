@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useBrl, useStore } from '../lib/store'
 import { useEditores } from './editores'
-import { agenda, liquidos, mesDe, noEnvelope, orcamento, patrimonio, raiz, saldoConta, somaMes, ultimoDia } from '../lib/contas'
+import { agenda, liquidos, mesDe, naConta, noEnvelope, orcamento, patrimonio, raiz, somaMes, ultimoDia } from '../lib/contas'
 import { resumoDoMes, retrospectiva } from '../lib/retro'
 import { resumoFalado } from '../lib/resumo'
 import { gerarIcs } from '../lib/agendaIcs'
@@ -47,7 +47,7 @@ export function RelatorioMes({ aberto, fechar }: P) {
       <div className="rel-k">{([['Entrou', r.entrou, dif(r.entrou, a.entrou)], ['Saiu', r.saiu, dif(r.saiu, a.saiu)], ['Sobrou', r.sobrou, r.entrou ? `${Math.round(r.sobrou / r.entrou * 100)}% do que entrou` : ''], ['Patrimônio', patrimonio(data, fim), `em ${fmt(fim)}`]] as const).map(([l, v, s]) => <div key={l}><small>{l}</small><b className="num">{brl(v)}</b><small>{s || '\u00a0'}</small></div>)}</div>
       <h3>Para onde foi</h3>{r.cats.length ? <div className="rel-cats">{r.cats.map(c => { const lim = o.itens.find(i => i.cat.id === c.id); return <div key={c.id}><span>{comIcones(c.cat?.icone ?? '💸')} {c.cat?.nome ?? 'Sem categoria'}</span><i><u style={{ width: `${c.total / r.cats[0].total * 100}%`, background: c.cat?.cor ?? 'var(--muted)' }} /></i><b className="num">{brl(c.total)}</b><small>{lim ? `${Math.round(lim.pct)}% do limite` : `${Math.round(c.total / r.saiu * 100)}%`}</small></div> })}</div> : <p>Nenhum gasto anotado.</p>}
       <div className="rel-2"><section><h3>Maiores gastos</h3><table><tbody>{maiores.map(l => <tr key={l.id}><td>{fmt(l.data)}</td><td>{l.descricao}</td><td className="num">{brl(l.valor)}</td></tr>)}</tbody></table></section>
-        <section><h3>Contas e reservas</h3><table><tbody>{data.contas.filter(c => !c.arquivada).map(c => <tr key={c.id}><td>{comIcones(c.icone)}</td><td>{c.nome}</td><td className="num">{brl(saldoConta(data, c.id, fim))}</td></tr>)}{data.envelopes.filter(e => !e.arquivado).map(e => <tr key={e.id}><td>{comIcones(e.icone)}</td><td>{e.nome} (envelope, hoje)</td><td className="num">{brl(noEnvelope(data, e.id))}</td></tr>)}</tbody></table>{vs.length > 0 && <p>{pagas} de {plural(vs.length, 'conta paga', 'contas pagas')} no mês.</p>}</section></div></article></Modal>
+        <section><h3>Contas e reservas</h3><table><tbody>{data.contas.filter(c => !c.arquivada).map(c => <tr key={c.id}><td>{comIcones(c.icone)}</td><td>{c.nome}</td><td className="num">{brl(naConta(data, c.id, fim))}</td></tr>)}{data.envelopes.filter(e => !e.arquivado).map(e => <tr key={e.id}><td>{comIcones(e.icone)}</td><td>{e.nome} (guardado)</td><td className="num">{brl(noEnvelope(data, e.id, fim))}</td></tr>)}</tbody></table>{vs.length > 0 && <p>{pagas} de {plural(vs.length, 'conta paga', 'contas pagas')} no mês.</p>}</section></div></article></Modal>
 }
 
 export function Retro({ aberto, fechar }: P) {

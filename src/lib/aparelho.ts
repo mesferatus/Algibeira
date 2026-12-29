@@ -4,7 +4,7 @@ import { registerPlugin, type PluginListenerHandle } from '@capacitor/core'
 import type { Data } from './types'
 import { nativo } from './nativo'
 import { brl } from './dinheiro'
-import { emAberto, livreAgora, saldoTotal } from './contas'
+import { emAberto, livreAgora, nasContas } from './contas'
 import { fmt, today } from './date'
 
 export interface Pedido { atalho?: string; texto?: string; titulo?: string; nome?: string; tipo?: string; base64?: string; erro?: string }
@@ -64,7 +64,7 @@ export function calar() { if (nativo) quieto(Aparelho.calar()); else if ('speech
 export function textoDoWidget(d: Data, hoje = today()) {
   const segredo = !!(d.settings.pinHash || d.settings.discreto || cofreAberto()), v = (c: number) => segredo ? 'R$ ••••' : brl(c), prox = emAberto(d, 31, hoje)[0], l = livreAgora(d, hoje)
   const falta = d.itens.filter(i => i.lista === 'urgentes' && !i.feito).length
-  return { titulo: `Tenho ${v(saldoTotal(d, hoje))}`, valor: `${v(l.livre)} livres`, linha: prox ? `${prox.c.nome} ${prox.ref < hoje ? 'venceu' : 'vence'} ${prox.ref === hoje ? 'hoje' : fmt(prox.ref)}` : falta ? `${falta} ${falta === 1 ? 'item urgente' : 'itens urgentes'} para comprar` : 'Nenhuma conta por perto' }
+  return { titulo: `Na conta: ${v(nasContas(d, hoje))}`, valor: `${v(l.livre)} livres`, linha: prox ? `${prox.c.nome} ${prox.ref < hoje ? 'venceu' : 'vence'} ${prox.ref === hoje ? 'hoje' : fmt(prox.ref)}` : falta ? `${falta} ${falta === 1 ? 'item urgente' : 'itens urgentes'} para comprar` : 'Nenhuma conta por perto' }
 }
 export const atualizarWidget = (d: Data) => { if (nativo) quieto(Aparelho.widget(textoDoWidget(d))) }
 

@@ -57,7 +57,7 @@ test('mercado: escreve, marca e termina a compra virando gasto', async ({ page }
   await expect(hero(page)).toHaveText(/987,50/)
 })
 
-test('envelope tira do livre sem tirar do saldo', async ({ page }) => {
+test('dinheiro guardado sai da conta e volta quando é tirado', async ({ page }) => {
   await entrar(page)
   await ir(page, 'Orçamento')
   await page.getByRole('button', { name: '+ Envelope' }).click()
@@ -66,7 +66,16 @@ test('envelope tira do livre sem tirar do saldo', async ({ page }) => {
   await janela(page).getByRole('button', { name: 'Salvar' }).click()
   await expect(page.locator('.sec-t', { hasText: 'Envelopes' })).toContainText('700,00')
   await ir(page, 'Início')
-  await expect(hero(page)).toHaveText(/1\.000,00/)
+  await expect(hero(page)).toHaveText(/R\$\s700,00/); await expect(page.locator('.hero')).toContainText(/300,00 guardados · R\$\s1\.000,00 ao todo/)
+  // guardar mais, tirar uma parte: a conta acompanha
+  await ir(page, 'Orçamento'); const env = page.locator('.env', { hasText: 'Reserva' })
+  await env.getByRole('button', { name: 'Guardar' }).click(); await janela(page).getByLabel('Valor', { exact: true }).fill('10000'); await expect(janela(page)).toContainText(/fica com R\$\s600,00/); await janela(page).getByRole('button', { name: 'Guardar', exact: true }).click()
+  await env.getByRole('button', { name: 'Tirar' }).click(); await janela(page).getByLabel('Valor', { exact: true }).fill('5000'); await janela(page).getByRole('button', { name: 'Tirar', exact: true }).click()
+  await ir(page, 'Início'); await expect(hero(page)).toHaveText(/650,00/)
+  // investimento novo com dinheiro da conta
+  await ir(page, 'Investimentos'); await page.locator('.head').getByRole('button', { name: '+ Investimento' }).click(); const j = janela(page)
+  await j.getByLabel('Nome', { exact: true }).fill('Cofre do banco'); await j.getByLabel('Total aplicado').fill('15000'); await j.getByRole('button', { name: 'Tirar da conta' }).click(); await j.getByRole('button', { name: 'Salvar' }).click()
+  await ir(page, 'Início'); await expect(hero(page)).toHaveText(/500,00/)
 })
 
 test('esconder valores cobre os números em todas as telas', async ({ page }) => {

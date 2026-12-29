@@ -235,7 +235,21 @@ export function cartaoSolto(d: Data, hoje = today()) {
 export const divisaoDe = (d: Data, v: Pick<Vencimento, 'c' | 'chave'>) => d.divisoes.find(x => x.id === `${v.c.id}:${v.chave}`) ?? d.divisoes.find(x => x.id.startsWith(`${v.c.id}:`) && mesmoVenc(v.c, x.id.slice(v.c.id.length + 1), v.chave))
 /** o que está no envelope mais o que ele tem investido: é o que conta para a meta */
 export const totalEnvelope = (d: Data, id: string) => Math.max(0, noEnvelope(d, id)) + soma(d.investimentos.filter(i => i.envelopeId === id), i => pontoEm(i).atual)
-export const noEnvelope = (d: Data, id: string) => soma(d.movs.filter(m => m.envelopeId === id), m => m.valor)
+export const noEnvelope = (d: Data, id: string, ate = '9999') => soma(d.movs.filter(m => m.envelopeId === id && m.data <= ate), m => m.valor)
+/** contas de onde dá para guardar dinheiro */
+export const contasDeGuardar = (d: Data) => d.contas.filter(c => c.tipo !== 'cartao' && c.tipo !== 'vale' && !c.arquivada)
+/** de qual conta saiu o dinheiro do envelope: a escolhida ou, sem escolha, a principal */
+export function contaDoEnvelope(d: Data, e: Envelope) {
+  const xs = contasDeGuardar(d)
+  return d.contas.find(c => c.id === e.contaId && c.tipo !== 'cartao') ?? xs.find(c => c.id === d.settings.contaPadrao) ?? xs.find(c => c.tipo === 'corrente') ?? xs[0] ?? d.contas.find(c => c.tipo !== 'cartao')
+}
+/** quanto desta conta está guardado em envelopes */
+export const guardadoDaConta = (d: Data, contaId: string, ate = today()) => soma(d.envelopes.filter(e => contaDoEnvelope(d, e)?.id === contaId), e => Math.max(0, noEnvelope(d, e.id, ate)))
+/** o que a conta mostra: o saldo sem o dinheiro guardado, como no app do banco */
+export const naConta = (d: Data, contaId: string, ate = today()) => saldoConta(d, contaId, ate) - guardadoDaConta(d, contaId, ate)
+/** a soma do que está nas contas, sem cartão e sem o dinheiro guardado */
+export const nasContas = (d: Data, ate = today()) => soma(d.contas.filter(c => c.tipo !== 'cartao'), c => naConta(d, c.id, ate))
+export const guardadoTotal = (d: Data, ate = today()) => saldoTotal(d, ate) - nasContas(d, ate)
 export const separado = (d: Data) => soma(d.envelopes, e => Math.max(0, noEnvelope(d, e.id)))
 /** quanto guardar por mês para bater a meta no prazo */
 export function porMes(guardado: number, meta?: number, prazo?: string, hoje = today()) {

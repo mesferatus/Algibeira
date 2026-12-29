@@ -8,7 +8,7 @@ import { remover } from '../lib/remover'
 import { quitar } from '../lib/quitar'
 import { irmas, parcelar, seguintes } from '../lib/parcelas'
 import { uid } from '../lib/padrao'
-import { REPETE, agenda, cicloDe, comAporte, cotasDe, comPonto, comprasDaFatura, divisaoDe, envelopesVivos, falta, mais, mais as somaDias, mesDe, mesmoVenc, noEnvelope, orcamento, pagamentosDe, pontoEm, raiz, rendeuNoMes, saldoConta, livreAgora, temFatura, usadoNoCartao, vencimentos, type Vencimento } from '../lib/contas'
+import { REPETE, agenda, cicloDe, comAporte, cotasDe, comPonto, comprasDaFatura, divisaoDe, envelopesVivos, falta, mais, mais as somaDias, mesDe, mesmoVenc, noEnvelope, orcamento, pagamentosDe, pontoEm, raiz, rendeuNoMes, contaDoEnvelope, contasDeGuardar, guardadoDaConta, naConta, saldoConta, livreAgora, temFatura, usadoNoCartao, vencimentos, type Vencimento } from '../lib/contas'
 import { SECOES, lerItem, norm, precosDe, secaoPara, secoesDe, separarLista, totalLista, ultimaCompra } from '../lib/mercado'
 import { MONTHS, fmt, today } from '../lib/date'
 import { play } from '../lib/sound'
@@ -197,7 +197,7 @@ function Lancar({ aberto, fechar, j }: P & { j: Extract<Janela, { k: 'lancar' }>
       </div>
       {Vezes}
       {tipo === 'transferencia' && <Campo rotulo="Para" dica="Pagar a fatura do cartão também é transferência: da conta para o cartão.">{id => <EscolheConta id={id} d={data} valor={para} onChange={setPara} vazio="Escolha…" filtro={c => c.id !== conta} />}</Campo>}
-      {tipo === 'gasto' && !preso && envelopesVivos(data).length > 0 && <Campo rotulo="Usar dinheiro de um envelope">{id => <select id={id} className="select" value={env} onChange={e => setEnv(e.target.value)}><option value="">Não, sai do dinheiro livre</option>{data.envelopes.filter(e => !e.arquivado || e.id === env).map(e => <option key={e.id} value={e.id}>{e.nome} · {brl(Math.max(0, noEnvelope(data, e.id)))}</option>)}</select>}</Campo>}
+      {tipo === 'gasto' && !preso && envelopesVivos(data).length > 0 && <Campo rotulo="Usar dinheiro de um envelope">{id => <select id={id} className="select" value={env} onChange={e => setEnv(e.target.value)}><option value="">Não, sai da conta</option>{data.envelopes.filter(e => !e.arquivado || e.id === env).map(e => <option key={e.id} value={e.id}>{e.nome} · {brl(Math.max(0, noEnvelope(data, e.id)))}</option>)}</select>}</Campo>}
       {tipo === 'entrada' && !preso && <Campo rotulo="É reembolso de um gasto?" dica="Abate da categoria do gasto e não conta como renda.">{id => <select id={id} className="select" value={volta} onChange={e => setVolta(e.target.value)}><option value="">Não</option>{devolviveis.map(x => <option key={x.id} value={x.id}>{x.descricao} · {brl(x.valor)} · {fmt(x.data)}</option>)}</select>}</Campo>}
       {tipo !== 'transferencia' && <Campo rotulo="Etiquetas">{id => <><input id={id} className="input" value={tags} onChange={e => setTags(e.target.value)} placeholder="ex.: viagem, presente" />{conhecidas.length > 0 && <span className="row wrap" style={{ marginTop: 6 }}>{conhecidas.filter(t => !lerTags(tags)?.includes(t)).slice(0, 6).map(t => <button key={t} type="button" className="chip" onClick={() => setTags([...(lerTags(tags) ?? []), t].join(', '))}>#{t}</button>)}</span>}</>}</Campo>}
       <Campo rotulo="Observação">{id => <input id={id} className="input" value={obs} onChange={e => setObs(e.target.value)} placeholder="Opcional" />}</Campo>
@@ -288,7 +288,7 @@ function Pagar({ aberto, fechar, v }: P & { v: Vencimento }) {
       <Campo rotulo={paga ? 'Paga em' : 'Recebido em'}>{id => <input id={id} type="date" className="input" value={dia} onChange={e => setDia(e.target.value || today())} />}</Campo>
       <Campo rotulo={paga ? 'Saiu de' : 'Entrou em'}>{id => <EscolheConta id={id} d={data} valor={conta} onChange={setConta} filtro={x => x.id !== c.cartaoId} />}</Campo>
     </div>
-    {env && <p className="muted">{comIcones(env.icone)} O envelope {env.nome} tem {brl(guardado)}.{guardado < valor ? ` Os outros ${brl(valor - guardado)} saem do dinheiro livre.` : ' Dá para cobrir tudo.'}</p>}
+    {env && <p className="muted">{comIcones(env.icone)} O envelope {env.nome} tem {brl(guardado)}.{guardado < valor ? ` Os outros ${brl(valor - guardado)} saem da conta.` : ' Dá para cobrir tudo.'}</p>}
     {div.length > 0 && !v.partes && <p className="muted">Ao confirmar, já separo: {div.map(i => `${brl(i.valor)} em ${data.envelopes.find(e => e.id === i.envelopeId)?.nome}`).join(', ')}.</p>}
     {compras.length > 0 && <Compras xs={compras} />}
   </Modal>
@@ -325,27 +325,29 @@ function EdEnvelope({ aberto, fechar, e }: P & { e?: Envelope }) {
     const id = e?.id ?? uid(), n = { ...f, id, nome: f.nome!.trim(), meta: f.meta || undefined, prazo: f.prazo || undefined } as Envelope
     mudar(d => ({ ...d, envelopes: e ? d.envelopes.map(x => x.id === id ? n : x) : [...d.envelopes, n], movs: ja ? [...d.movs, { id: uid(), envelopeId: id, valor: ja, data: today() }] : d.movs })); if (troco || data.settings.troco?.envelopeId === id) setSettings({ troco: troco ? { envelopeId: id, para: troco } : undefined }); toast('Envelope salvo ✓'); fechar()
   }
-  return <Modal open={aberto} onClose={fechar} title={e ? 'Editar envelope' : 'Novo envelope'} footer={<Pe pode={!!f.nome?.trim()} onOk={ok} apagar={e && (async () => { if (await confirmar(`Apagar o envelope "${e.nome}"? O dinheiro continua nas suas contas e volta a ser livre.`, { ok: 'Apagar', perigo: true })) { apagar('envelopes', e.id, 'Envelope apagado'); fechar() } })} />}>
+  return <Modal open={aberto} onClose={fechar} title={e ? 'Editar envelope' : 'Novo envelope'} footer={<Pe pode={!!f.nome?.trim()} onOk={ok} apagar={e && (async () => { if (await confirmar(`Apagar o envelope "${e.nome}"? O dinheiro que está nele volta para a conta.`, { ok: 'Apagar', perigo: true })) { apagar('envelopes', e.id, 'Envelope apagado'); fechar() } })} />}>
     <div className="nome-ico"><Campo rotulo="Ícone">{id => <input id={id} className="input" value={f.icone} onChange={x => m({ icone: x.target.value })} maxLength={8} />}</Campo>
       <Campo rotulo="Nome">{id => <input id={id} className="input" autoFocus={!e} value={f.nome} onChange={x => m({ nome: x.target.value })} placeholder="ex.: Reserva de emergência" />}</Campo></div>
     <EscolheCor valor={f.cor!} onChange={cor => m({ cor })} />
     <div className="duas"><Campo rotulo="Meta (opcional)">{id => <CampoValor id={id} valor={f.meta ?? 0} onChange={meta => m({ meta })} />}</Campo>
       <Campo rotulo="Até quando (opcional)">{id => <input id={id} type="date" className="input" value={f.prazo ?? ''} onChange={x => m({ prazo: x.target.value })} />}</Campo></div>
-    {e && <label className="marca"><input type="checkbox" checked={!!f.arquivado} onChange={x => m({ arquivado: x.target.checked || undefined })} /> Arquivar (some da tela; se tiver dinheiro, ele continua separado)</label>}
+    {e && <label className="marca"><input type="checkbox" checked={!!f.arquivado} onChange={x => m({ arquivado: x.target.checked || undefined })} /> Arquivar (some da tela; se tiver dinheiro, ele continua guardado)</label>}
     <label className="marca"><input type="checkbox" checked={!!troco} onChange={x => setTroco(x.target.checked ? 100 : 0)} /> Guardar o troco dos gastos aqui</label>
     {troco > 0 && <Campo rotulo="Arredondar cada gasto" dica="Um gasto de R$ 7,40 guarda R$ 0,60 no primeiro caso.">{id => <select id={id} className="select" value={troco} onChange={x => setTroco(Number(x.target.value))}><option value={100}>Para o próximo real</option><option value={500}>Para múltiplos de R$ 5</option><option value={1000}>Para múltiplos de R$ 10</option></select>}</Campo>}
-    {!e && <Campo rotulo="Já tem quanto guardado?" dica="Esse dinheiro continua na sua conta, só deixa de aparecer como livre.">{id => <CampoValor id={id} valor={ja} onChange={setJa} />}</Campo>}
+    {contasDeGuardar(data).length > 1 && <Campo rotulo="O dinheiro sai de qual conta?">{id => <EscolheConta id={id} d={data} valor={f.contaId ?? contaDoEnvelope(data, { ...f, id: '' } as Envelope)?.id} onChange={contaId => m({ contaId })} filtro={c => c.tipo !== 'cartao' && c.tipo !== 'vale'} />}</Campo>}
+    {!e && <Campo rotulo="Já tem quanto guardado?" dica="Esse valor sai do saldo que a conta mostra, sem contar como gasto.">{id => <CampoValor id={id} valor={ja} onChange={setJa} />}</Campo>}
   </Modal>
 }
 
 function Mover({ aberto, fechar, e, tira }: P & { e: Envelope; tira?: boolean }) {
   const { data, mudar } = useStore(), brl = useBrl(), tem = noEnvelope(data, e.id)
-  const [v, setV] = useState(0), [par, setPar] = useState(''), outros = envelopesVivos(data).filter(x => x.id !== e.id), p = outros.find(x => x.id === par), limite = tira ? tem : p ? Math.max(0, noEnvelope(data, p.id)) : Infinity, demais = v > limite
+  const [v, setV] = useState(0), [par, setPar] = useState(''), outros = envelopesVivos(data).filter(x => x.id !== e.id), p = outros.find(x => x.id === par), limite = tira ? tem : p ? Math.max(0, noEnvelope(data, p.id)) : Infinity, demais = v > limite, conta = contaDoEnvelope(data, e), fica = conta && !p ? naConta(data, conta.id) + (tira ? v : -v) : undefined
   return <Modal open={aberto} onClose={fechar} title={`${tira ? 'Tirar de' : 'Guardar em'} ${e.nome}`} footer={<Pe ok={tira ? 'Tirar' : 'Guardar'} pode={v > 0 && !demais} onOk={() => {
-    mudar(d => ({ ...d, movs: [...d.movs, { id: uid(), envelopeId: e.id, valor: tira ? -v : v, data: today(), obs: p ? `${tira ? 'para' : 'de'} ${p.nome}` : undefined }, ...(p ? [{ id: uid(), envelopeId: p.id, valor: tira ? v : -v, data: today(), obs: `${tira ? 'de' : 'para'} ${e.nome}` }] : [])] }), p && tira ? `${brl(v)} foi para ${p.nome} ✓` : tira ? `${brl(v)} voltou a ser livre` : `${brl(v)} em ${e.nome} ✓`); if (!tira) gibiDo(e.meta && tem + v >= e.meta && tem < e.meta ? 'cheer' : 'guardar'); fechar() }} />}>
+    mudar(d => ({ ...d, envelopes: d.envelopes.map(x => x.id === e.id && !x.contaId && conta ? { ...x, contaId: conta.id } : x), movs: [...d.movs, { id: uid(), envelopeId: e.id, valor: tira ? -v : v, data: today(), obs: p ? `${tira ? 'para' : 'de'} ${p.nome}` : undefined }, ...(p ? [{ id: uid(), envelopeId: p.id, valor: tira ? v : -v, data: today(), obs: `${tira ? 'de' : 'para'} ${e.nome}` }] : [])] }), p && tira ? `${brl(v)} foi para ${p.nome} ✓` : tira ? `${brl(v)} voltou para ${conta?.nome ?? 'a conta'} ✓` : p ? `${brl(v)} em ${e.nome} ✓` : `${brl(v)} saiu de ${conta?.nome ?? 'sua conta'} e foi para ${e.nome} ✓`); if (!tira) gibiDo(e.meta && tem + v >= e.meta && tem < e.meta ? 'cheer' : 'guardar'); fechar() }} />}>
     <CampoValor grande autoFocus valor={v} onChange={setV} rotulo="Valor" />
-    {outros.length > 0 && <Campo rotulo={tira ? 'Vai para' : 'Vem de'}>{id => <select id={id} className="select" value={par} onChange={x => setPar(x.target.value)}><option value="">Dinheiro livre</option>{outros.map(x => <option key={x.id} value={x.id}>{x.nome} · {brl(Math.max(0, noEnvelope(data, x.id)))}</option>)}</select>}</Campo>}
+    {outros.length > 0 && <Campo rotulo={tira ? 'Vai para' : 'Vem de'}>{id => <select id={id} className="select" value={par} onChange={x => setPar(x.target.value)}><option value="">{conta?.nome ?? 'Conta'}</option>{outros.map(x => <option key={x.id} value={x.id}>{x.nome} · {brl(Math.max(0, noEnvelope(data, x.id)))}</option>)}</select>}</Campo>}
     <p className={demais ? 'erro' : 'muted'}>{demais && p && !tira ? `${p.nome} só tem ${brl(limite)}. ` : ''}Hoje tem {brl(tem)}{e.meta && !tira && tem < e.meta ? `. Faltam ${brl(e.meta - tem)} para a meta` : ''}.</p>
+    {fica !== undefined && v > 0 && !demais && <p className={fica < 0 ? 'erro' : 'muted'}>{conta!.nome} fica com {brl(fica)}.{fica < 0 ? ' Confira se falta anotar alguma entrada.' : ''}</p>}
   </Modal>
 }
 
@@ -499,14 +501,18 @@ function Terminar({ aberto, fechar }: P) {
 }
 
 function EdInvest({ aberto, fechar, i }: P & { i?: Investimento }) {
-  const { salvar, apagar, toast } = useStore(), p = i ? pontoEm(i, '9999-12-31') : undefined
+  const { salvar, mudar, apagar, toast } = useStore(), p = i ? pontoEm(i, '9999-12-31') : undefined
   const [f, setF] = useState<Partial<Investimento>>({ nome: '', tipo: 'cdb', ...i }), m = (x: Partial<Investimento>) => setF(v => ({ ...v, ...x }))
   const [papel, setPapel] = useState(i?.papel ?? ''), [qtd, setQtd] = useState(mostraQtd(i?.qtd)), [cdiP, setCdiP] = useState(i?.cdi ? String(i.cdi).replace('.', ',') : ''), { data } = useStore(), rende = Number(cdiP.replace(',', '.')) || undefined
-  const [apl, setApl] = useState(p?.aplicado ?? 0), [at, setAt] = useState(p?.atual ?? 0), [dia, setDia] = useState(today())
+  const [apl, setApl] = useState(p?.aplicado ?? 0), [at, setAt] = useState(p?.atual ?? 0), [dia, setDia] = useState(today()), [sai, setSai] = useState<'ja' | 'conta'>('ja'), [conta, setConta] = useState(() => contasDeGuardar(data).find(c => c.id === contaPadrao(data))?.id ?? contasDeGuardar(data)[0]?.id ?? '')
   const cota = TEM_COTACAO.includes(f.tipo!), cripto = f.tipo === 'cripto', pp = limparPapel(papel), q = lerQtd(qtd), papelOk = !cota || (!pp && !qtd.trim()) || (papelCerto(f.tipo!, pp) && !!q)
   const ok = () => {
     const b = { ...f, papel: cota && pp ? pp : undefined, qtd: cota && pp ? q : undefined, nome: f.nome!.trim(), vencimento: f.vencimento || undefined, cdi: rende && rende <= 300 ? rende : undefined, envelopeId: f.envelopeId || undefined, hist: i?.hist ?? [], id: i?.id ?? uid() } as Investimento
-    salvar('investimentos', !p || p.aplicado !== apl || p.atual !== (at || apl) || dia !== today() ? comPonto(b, dia, apl, at || apl) : b); if (b.papel && (b.papel !== i?.papel || b.qtd !== i?.qtd)) buscarLogo(); toast('Carteira atualizada ✓'); fechar()
+    if (!i && sai === 'conta' && conta) {
+      const id = uid(), usa = b.envelopeId ? Math.min(apl, Math.max(0, noEnvelope(data, b.envelopeId))) : 0
+      mudar(d => ({ ...d, investimentos: [...d.investimentos, comPonto(b, dia, apl, at || apl)], movs: usa ? [...d.movs, { id: uid(), envelopeId: b.envelopeId!, valor: -usa, data: dia, lancId: id, obs: `Foi para ${b.nome}` }] : d.movs,
+        lancamentos: [...d.lancamentos, { id, tipo: 'transferencia' as const, valor: apl, data: dia, descricao: `Aporte: ${b.nome}`, contaId: conta, investimentoId: b.id, cotas: b.qtd, criadoEm: new Date().toISOString() }] }))
+    } else salvar('investimentos', !p || p.aplicado !== apl || p.atual !== (at || apl) || dia !== today() ? comPonto(b, dia, apl, at || apl) : b); if (b.papel && (b.papel !== i?.papel || b.qtd !== i?.qtd)) buscarLogo(); toast('Carteira atualizada ✓'); fechar()
   }
   const norma = norm(f.nome ?? '')
   return <Modal open={aberto} onClose={fechar} title={i ? 'Atualizar investimento' : 'Novo investimento'} footer={<Pe pode={!!norma && apl > 0 && papelOk} onOk={ok} apagar={i && (async () => { if (await confirmar(`Tirar "${i.nome}" da carteira? O histórico dele some junto.`, { ok: 'Tirar', perigo: true })) { apagar('investimentos', i.id, 'Investimento apagado'); fechar() } })} />}>
@@ -515,13 +521,15 @@ function EdInvest({ aberto, fechar, i }: P & { i?: Investimento }) {
       <Campo rotulo="Vencimento (opcional)">{id => <input id={id} type="date" className="input" value={f.vencimento ?? ''} onChange={e => m({ vencimento: e.target.value })} />}</Campo></div>
     <div className="duas"><Campo rotulo="Total aplicado">{id => <CampoValor id={id} valor={apl} onChange={setApl} />}</Campo>
       <Campo rotulo={dia === today() ? 'Vale hoje' : 'Valia'}>{id => <CampoValor id={id} valor={at} onChange={setAt} />}</Campo></div>
+    {!i && conta && <><div className="field"><span className="rot">De onde veio esse dinheiro?</span><Seg value={sai} onChange={setSai} options={[{ v: 'ja', l: 'Já estava investido' }, { v: 'conta', l: 'Tirar da conta' }]} /></div>
+      {sai === 'conta' && <Campo rotulo="Sai de">{id => <EscolheConta id={id} d={data} valor={conta} onChange={setConta} filtro={c => c.tipo !== 'cartao' && c.tipo !== 'vale'} />}</Campo>}</>}
     {cota && <><div className="duas"><Campo rotulo={cripto ? 'Sigla (opcional)' : 'Código na bolsa (opcional)'}>{id => <input id={id} className="input" autoCapitalize="characters" autoComplete="off" value={papel} onChange={e => setPapel(e.target.value)} placeholder={cripto ? 'ex.: BTC' : f.tipo === 'fii' ? 'ex.: HGLG11' : 'ex.: PETR4'} />}</Campo>
       <Campo rotulo="Quantidade">{id => <input id={id} className="input" inputMode="decimal" value={qtd} onChange={e => setQtd(e.target.value)} placeholder={cripto ? 'ex.: 0,015' : 'ex.: 10'} />}</Campo></div>
       <small className={papelOk ? 'muted' : 'erro'}>{papelOk ? `Com os dois, o valor de hoje chega sozinho pela internet. Só ${cripto ? 'a sigla' : 'o código'} é enviado, nunca a quantidade.` : cripto && pp && !papelCerto('cripto', pp) ? 'Ainda não conheço essa sigla. Deixe em branco e digite o valor.' : pp && !papelCerto(f.tipo!, pp) ? 'O código tem quatro letras e um número, como PETR4 ou HGLG11.' : 'Preencha o código e a quantidade, ou deixe os dois em branco.'}</small></>}
     {['cdb', 'lci', 'tesouro', 'fundo', 'outro'].includes(f.tipo!) && <Campo rotulo="Rende quantos % do CDI? (opcional)" dica={rende ? data.settings.taxas?.cdi ? 'O valor passa a subir sozinho nos dias úteis, antes do imposto. Ao digitar o valor do banco, eu recomeço dele.' : 'Falta o CDI de hoje: ponha em “Contra o CDI”, em Dinheiro, Investir.' : 'ex.: 100 para um CDB de 100% do CDI'}>{id => <input id={id} className="input" inputMode="decimal" value={cdiP} onChange={e => setCdiP(e.target.value)} />}</Campo>}
     {envelopesVivos(data).length > 0 && <Campo rotulo="Guarda o dinheiro de um envelope?" dica={f.envelopeId ? 'O que está aqui conta para a meta do envelope.' : undefined}>{id => <select id={id} className="select" value={f.envelopeId ?? ''} onChange={e => m({ envelopeId: e.target.value })}><option value="">Não</option>{envelopesVivos(data).map(e => <option key={e.id} value={e.id}>{e.nome}</option>)}</select>}</Campo>}
     <Campo rotulo="Valores deste dia" dica={i ? 'Mude a data para completar o histórico com um valor antigo.' : undefined}>{id => <input id={id} type="date" className="input" max={today()} value={dia} onChange={e => { const v = e.target.value || today(); setDia(v); if (i) { const q = pontoEm(i, v); if (q.atual) { setApl(q.aplicado); setAt(q.atual) } } }} />}</Campo>
-    <p className="muted" style={{ margin: 0 }}>{i ? 'Para dinheiro novo, use Aporte: ele sai da conta e entra aqui.' : 'Isto não mexe no saldo das contas. É para o que você já tinha investido.'}</p>
+    <p className="muted" style={{ margin: 0 }}>{i ? 'Para dinheiro novo, use Aporte: ele sai da conta e entra aqui.' : sai === 'conta' ? 'O valor sai da conta e não conta como gasto.' : 'Assim o saldo da conta não muda.'}</p>
   </Modal>
 }
 
@@ -550,20 +558,20 @@ function Aporte({ aberto, fechar, i }: P & { i: Investimento }) {
 }
 
 function EdConta({ aberto, fechar, c }: P & { c?: Conta }) {
-  const { data, mudar, apagar, toast } = useStore(), saldo = c ? saldoConta(data, c.id) : 0
+  const brl = useBrl(), { data, mudar, apagar, toast } = useStore(), saldo = c ? saldoConta(data, c.id) : 0, guardado = c ? guardadoDaConta(data, c.id) : 0
   const [f, setF] = useState<Partial<Conta>>({ nome: '', tipo: 'corrente', icone: TIPOS_CONTA.corrente.icone, cor: CORES[data.contas.length % CORES.length], ...c }), m = (x: Partial<Conta>) => setF(v => ({ ...v, ...x }))
-  const cartao = f.tipo === 'cartao', [atual, setAtual] = useState(c?.tipo === 'cartao' ? -saldo : saldo)
+  const cartao = f.tipo === 'cartao', [atual, setAtual] = useState(c?.tipo === 'cartao' ? -saldo : saldo - guardado)
   const usos = c ? data.lancamentos.filter(l => l.contaId === c.id || l.paraContaId === c.id).length + data.compromissos.filter(x => x.contaId === c.id || x.cartaoId === c.id).length : 0
   const ok = () => {
     // o saldo digitado é o de agora: ajusta o inicial para a conta bater, sem mexer nos lançamentos
-    const quer = cartao ? -atual : atual, id = c?.id ?? uid(), n = { ...f, id, nome: f.nome!.trim(), saldoInicial: (c?.saldoInicial ?? 0) + quer - saldo, ...(cartao && f.fecha && f.vence ? { desde: f.desde ?? today() } : { desde: undefined }) } as Conta
+    const quer = cartao ? -atual : atual + guardado, id = c?.id ?? uid(), n = { ...f, id, nome: f.nome!.trim(), saldoInicial: (c?.saldoInicial ?? 0) + quer - saldo, ...(cartao && f.fecha && f.vence ? { desde: f.desde ?? today() } : { desde: undefined }) } as Conta
     mudar(d => ({ ...d, contas: c ? d.contas.map(x => x.id === id ? n : x) : [...d.contas, n] })); toast('Conta salva ✓'); fechar()
   }
   return <Modal open={aberto} onClose={fechar} title={c ? 'Editar conta' : 'Nova conta'} footer={<Pe pode={!!f.nome?.trim()} onOk={ok} apagar={c && !usos && data.contas.length > 1 ? () => { apagar('contas', c.id, 'Conta apagada'); fechar() } : undefined} />}>
     <div className="nome-ico"><Campo rotulo="Ícone">{id => <input id={id} className="input" value={f.icone} onChange={e => m({ icone: e.target.value })} maxLength={8} />}</Campo>
       <Campo rotulo="Nome">{id => <input id={id} className="input" autoFocus={!c} value={f.nome} onChange={e => m({ nome: e.target.value })} placeholder="ex.: Conta corrente" />}</Campo></div>
     <Campo rotulo="Tipo">{id => <select id={id} className="select" value={f.tipo} disabled={!!usos} onChange={e => { const tipo = e.target.value as TipoConta; m({ tipo, icone: TIPOS_CONTA[tipo].icone }) }}>{Object.entries(TIPOS_CONTA).map(([k, t]) => <option key={k} value={k}>{t.nome}</option>)}</select>}</Campo>
-    <Campo rotulo={cartao ? 'Quanto deve no cartão hoje' : 'Saldo de hoje'} dica={cartao ? 'Some as faturas em aberto. O cartão não entra no saldo total, só desconta do patrimônio.' : 'Igual ao do app do banco. Conta no vermelho: comece com o sinal de menos.'}>{id => <CampoValor id={id} valor={atual} onChange={setAtual} negativo={!cartao} />}</Campo>
+    <Campo rotulo={cartao ? 'Quanto deve no cartão hoje' : 'Saldo de hoje'} dica={cartao ? 'Some as faturas em aberto. O cartão não entra no saldo total, só desconta do patrimônio.' : guardado ? `Sem os ${brl(guardado)} que estão guardados em envelopes.` : 'Igual ao do app do banco. Conta no vermelho: comece com o sinal de menos.'}>{id => <CampoValor id={id} valor={atual} onChange={setAtual} negativo={!cartao} />}</Campo>
     {cartao && <><div className="duas"><Campo rotulo="Fecha no dia">{id => <input id={id} className="input" type="number" min={1} max={28} inputMode="numeric" placeholder="ex.: 3" value={f.fecha ?? ''} onChange={e => m({ fecha: Math.min(28, Number(e.target.value)) || undefined })} />}</Campo>
       <Campo rotulo="Vence no dia">{id => <input id={id} className="input" type="number" min={1} max={31} inputMode="numeric" placeholder="ex.: 10" value={f.vence ?? ''} onChange={e => m({ vence: Math.min(31, Number(e.target.value)) || undefined })} />}</Campo></div>
       <p className="muted" style={{ margin: 0 }}>Com os dois dias, a fatura se soma sozinha com as compras que você anotar.</p>

@@ -6,7 +6,7 @@
  *  • O modelo é baixado uma vez do Hugging Face. As conversas e os dados não saem do aparelho.
  */
 import type { Data } from './types'
-import { emAberto, livreAgora, mesDe, orcamento, saldoTotal, entrouNoMes, gastoAte } from './contas'
+import { emAberto, guardadoTotal, livreAgora, mesDe, nasContas, orcamento, entrouNoMes, gastoAte } from './contas'
 import { fmt, today } from './date'
 
 export const CEREBROS = [
@@ -61,7 +61,7 @@ export async function desligarCerebro() {
 /** o que o modelo recebe sobre a pessoa: só um resumo, em texto */
 export function contexto(d: Data, brl: (v: number) => string, hoje = today()): string {
   const mes = mesDe(hoje), o = orcamento(d, mes), l = livreAgora(d, hoje)
-  return [`Hoje é ${hoje}.`, `Tem nas contas: ${brl(saldoTotal(d, hoje))}. Livre até o próximo dinheiro: ${brl(l.livre)}.`, `Neste mês gastou ${brl(gastoAte(d, mes, hoje))} e recebeu ${brl(entrouNoMes(d, mes, hoje))}.`,
+  return [`Hoje é ${hoje}.`, `Tem nas contas: ${brl(nasContas(d, hoje))}, mais ${brl(guardadoTotal(d, hoje))} guardados em envelopes. Livre até o próximo dinheiro: ${brl(l.livre)}.`, `Neste mês gastou ${brl(gastoAte(d, mes, hoje))} e recebeu ${brl(entrouNoMes(d, mes, hoje))}.`,
     `Limites do mês: ${o.itens.slice(0, 12).map(i => `${i.cat.nome} ${Math.round(i.pct)}% usado`).join('; ') || 'nenhum'}.`,
     `Contas dos próximos 30 dias: ${emAberto(d, 30, hoje).slice(0, 12).map(v => `${v.c.nome} ${brl(v.valor)} ${fmt(v.ref)}`).join('; ') || 'nenhuma'}.`,
     `Últimos gastos: ${d.lancamentos.filter(x => x.tipo === 'gasto' && x.data <= hoje).sort((a, b) => b.data.localeCompare(a.data)).slice(0, 12).map(x => `${fmt(x.data)} ${x.descricao || 'sem nome'} ${brl(x.valor)}`).join('; ') || 'nenhum'}.`,

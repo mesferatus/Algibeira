@@ -1,5 +1,9 @@
 /** O que mudou em cada versão, da mais nova para a mais antiga. */
 export const NOVIDADES: { id: string; itens: [string, string][] }[] = [
+  { id: '2026-12-29a', itens: [
+    ['🏦', 'Dinheiro guardado agora sai do saldo da conta. O Início mostra os dois: na conta e guardado'],
+    ['📈', 'Investimento novo pode sair direto da conta'],
+  ] },
   { id: '2026-12-24m', itens: [
     ['🔄', 'Atualização no topo dos Ajustes: versão, atualizar sozinho e o botão de procurar'],
     ['💾', 'Em Backup, o app mostra quando seus dados estão guardados só neste aparelho'],

@@ -360,3 +360,4 @@ html.eh-widget, html.eh-widget body, html.eh-widget #root { background: transpar
 .atz b { font-size: 15px; font-weight: 600; } .atz small { display: block; color: var(--muted); font-size: 13px; } .atz .btn { justify-content: center; }
 @media (min-width: 900px) { .atz { grid-template-columns: 1fr 1fr auto; align-items: center; } }
 @media (max-width: 899px) { .sec-h .sec-t b { white-space: nowrap; } .sec-h .sec-t small { min-width: 0; } }
+@media (max-width: 899px) { .page > .head { row-gap: 16px; } }

@@ -102,8 +102,8 @@ export interface Compromisso extends Base {
   envelopeId?: string
 }
 
-/** Dinheiro separado para um fim. Continua dentro das contas, só deixa de ser "livre". */
-export interface Envelope extends Base { nome: string; icone: string; cor: string; meta?: number; prazo?: string; ordem?: number; arquivado?: boolean }
+/** Dinheiro guardado para um fim. Sai do que a conta mostra, mas continua sendo da pessoa: não é gasto. */
+export interface Envelope extends Base { nome: string; icone: string; cor: string; meta?: number; prazo?: string; ordem?: number; arquivado?: boolean; /** conta de onde o dinheiro saiu; vazio = a principal */ contaId?: string }
 export interface MovEnvelope extends Base { envelopeId: string; valor: number; data: string; /** nasceu junto com este lançamento */ lancId?: string; /** de onde veio ou por quê */ obs?: string }
 /** Como um recebimento será dividido entre os envelopes. id = `${compromissoId}:${ref}` */
 export interface Divisao extends Base { itens: { envelopeId: string; valor: number }[] }

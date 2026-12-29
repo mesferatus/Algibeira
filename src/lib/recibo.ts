@@ -1,6 +1,6 @@
 /* As linhas do recibo do dia. */
 import type { Data } from './types'
-import { emAberto, gastoAte, livreAgora, mais, mesDe, orcamento, saldoTotal, agenda } from './contas'
+import { emAberto, gastoAte, guardadoTotal, livreAgora, mais, mesDe, nasContas, orcamento, agenda } from './contas'
 import { daCasa, habitosDeHoje } from './rotina'
 import { gibiLevel } from './niveis'
 import { WD, fmt, iso, parse } from './date'
@@ -20,7 +20,7 @@ export function linhasDoRecibo(d: Data, brl: (v: number) => string, agora = new 
   return [
     { k: 'big', t: '✿ ALGIBEIRA ✿' }, { k: 'small', t: `recibo nº ${String(n).padStart(3, '0')} · ${agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` },
     { k: 'big', t: `${WD[agora.getDay()].toUpperCase()} · ${fmt(hoje)}` }, { k: 'small', t: `${ola}${nome ? `, ${nome}` : ''}!` }, sep,
-    h('RESUMO'), l(pontos('Quanto eu tenho', brl(saldoTotal(d, hoje)))), l(pontos(`Livre até ${fmt(livre.ate)}`, brl(livre.livre))), l(pontos('Gastei no mês', brl(gastoAte(d, mes, hoje)))),
+    h('RESUMO'), l(pontos('Na conta', brl(nasContas(d, hoje)))), ...(guardadoTotal(d, hoje) ? [l(pontos('Guardado', brl(guardadoTotal(d, hoje))))] : []), l(pontos(`Livre até ${fmt(livre.ate)}`, brl(livre.livre))), l(pontos('Gastei no mês', brl(gastoAte(d, mes, hoje)))),
     ...(o.limite ? [l(pontos('Orçamento usado', `${Math.round(o.usado / o.limite * 100)}%`)), l(`${barra(o.usado / o.limite * 100)}`)] : []), sep,
     h('GASTOS DE HOJE'), ...(gastos.length ? [...gastos.map(x => l(pontos(x.descricao, brl(x.valor)))), l(pontos('TOTAL', brl(soma(gastos))))] : [l('nenhum até agora 🎉')]),
     ...(entradas.length ? [sep, h('ENTROU HOJE'), ...entradas.map(x => l(pontos(x.descricao, brl(x.valor))))] : []),
