@@ -13,7 +13,7 @@ import { plano } from './frase'
 import { preparar, type Achado, type Linha } from './extrato'
 import type { Data } from './types'
 
-export interface ContaBanco { id: string; item: string; nome: string; cartao: boolean; saldo?: number; /** conta do app que recebe os lançamentos; vazio = não usar */ para: string }
+export interface ContaBanco { id: string; item: string; nome: string; cartao: boolean; saldo?: number; /** banco e número: a mesma conta em duas conexões entra uma vez só */ chave?: string; repete?: boolean; /** conta do app que recebe os lançamentos; vazio = não usar */ para: string }
 export interface Banco { id: string; segredo: string; itens: string[]; contas: ContaBanco[]; desde: string; linhas: (Linha & { origem: string })[]; /** já conferidos: não voltam a ser oferecidos */ vistos: string[]; em?: number; tentou?: number; erro?: string }
 
 const K = 'banco', BASE = 'https://api.pluggy.ai', HORA = 3_600_000
@@ -110,6 +110,8 @@ export function palpite(d: Data, nome: string, cartao: boolean, usadas: string[]
 /** o que veio antes de usar o app já está no saldo inicial: começa no primeiro lançamento, no máximo 60 dias atrás */
 export function desdePadrao(d: Data, hoje = today()) { const min = mais(hoje, -60), xs = d.lancamentos.filter(l => !l.exemplo && l.data >= min && l.data <= hoje).map(l => l.data).sort(); return xs[0] ?? hoje }
 
+/** sem o número da conta, duas são a mesma quando mandam os mesmos lançamentos (três ou mais) */
+const jeito = (ls: Linha[]) => ls.length < 3 ? '' : ls.map(l => `${l.data}|${l.valor}|${l.descricao}`).sort().join('\n')
 /** uma volta completa: contas, saldos e lançamentos. Banco que falha não apaga o que já tinha chegado dos outros. */
 export async function buscar(b: Banco, d: Data, hoje = today()): Promise<Pick<Banco, 'contas' | 'linhas' | 'erro' | 'em'>> {
   const contas: ContaBanco[] = [], linhas: Banco['linhas'] = [], avisos = new Set<string>(); let boas = 0, moeda = 0
@@ -124,8 +126,14 @@ export async function buscar(b: Banco, d: Data, hoje = today()): Promise<Pick<Ba
     for (const c of cs) {
       const id = txt(c.id); if (!id) continue
       const cartao = txt(c.type) === 'CREDIT', base = txt(c.marketingName) || txt(c.name) || (cartao ? 'Cartão' : 'Conta'), nome = banco && !plano(base).includes(plano(banco)) ? `${banco} · ${base}` : base, antes = b.contas.find(x => x.id === id), saldo = num(c.balance)
-      const para = antes ? antes.para : palpite(d, nome, cartao, [...b.contas, ...contas, ...novas].map(x => x.para)); novas.push({ id, item, nome, cartao, para, ...(saldo === undefined ? {} : { saldo: Math.round(saldo * 100) }) })
-      for (const t of await transacoes(id, de, chave)) { const l = lerTransacao(t, cartao, hoje); if (l === 'moeda') moeda++; else if (l && l.data >= de) ls.push({ ...l, origem: id }) }
+      const para = antes && !antes.repete ? antes.para : palpite(d, nome, cartao, [...b.contas, ...contas, ...novas].map(x => x.para)); novas.push({ id, item, nome, cartao, para, ...(saldo === undefined ? {} : { saldo: Math.round(saldo * 100) }) })
+      const nc = novas[novas.length - 1], numero = txt(c.number).replace(/\W/g, ''), marca = numero.length > 3 ? `${cartao ? 'k' : 'c'}|${plano(banco)}|${numero}` : ''; if (marca) nc.chave = marca
+      const outras = contas.filter(x => x.item !== item && x.cartao === cartao && !x.repete)
+      if (marca && outras.some(x => x.chave === marca)) { nc.repete = true; nc.para = ''; continue }
+      const meus: Banco['linhas'] = []; let fora = 0
+      for (const t of await transacoes(id, de, chave)) { const l = lerTransacao(t, cartao, hoje); if (l === 'moeda') fora++; else if (l && l.data >= de) meus.push({ ...l, origem: id }) }
+      const eu = jeito(meus); if (eu && outras.some(x => !(marca && x.chave) && jeito(linhas.filter(l => l.origem === x.id)) === eu)) { nc.repete = true; nc.para = ''; continue }
+      ls.push(...meus); moeda += fora
     }
     contas.push(...novas); linhas.push(...ls); boas++
   } catch (e) { fica(item); avisos.add(explicarErro(e)) }
@@ -165,7 +173,7 @@ export const horaDeBuscar = (b: Banco | null, agora = Date.now()) => !!b && Math
 export async function atualizarBanco(d: () => Data) {
   const b = est.b; if (!b || est.ocupado) return
   mostra({ ocupado: true })
-  try { const r = await buscar(b, d()); if (est.b) await gravar({ ...est.b, ...r, contas: r.contas.map(c => ({ ...c, para: est.b!.contas.find(x => x.id === c.id)?.para ?? c.para })), tentou: Date.now() }) }
+  try { const r = await buscar(b, d()); if (est.b) await gravar({ ...est.b, ...r, contas: r.contas.map(c => c.repete ? c : ({ ...c, para: est.b!.contas.find(x => x.id === c.id && !x.repete)?.para ?? c.para })), tentou: Date.now() }) }
   catch (e) { await mudarBanco({ erro: explicarErro(e), tentou: Date.now() }) } finally { mostra({ ocupado: false }) }
 }
 /** conferidos: os que entraram e os que ficaram de fora não voltam a aparecer como novidade */

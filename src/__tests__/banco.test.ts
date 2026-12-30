@@ -69,6 +69,19 @@ describe('buscar', () => {
     expect(idas).toContain('GET /v2/transactions?accountId=ac&dateFrom=2026-05-01')
   })
   it('um banco com problema não apaga o que ele já tinha mandado', async () => { falha = true; const r = await buscar(banco({ itens: [A, B], contas: [{ id: 'cc', item: B, nome: 'Outro', cartao: true, para: 'k' }], linhas: [{ data: '2026-05-02', valor: -1, descricao: 'x', fit: 'pg:z', origem: 'cc' }] }), base(), HOJE); expect(r.linhas.some(l => l.fit === 'pg:z')).toBe(true); expect(r.erro).toMatch(/500/); expect(r.contas).toHaveLength(2) })
+  it('a mesma conta em duas conexões entra uma vez só; contas diferentes do mesmo banco entram as duas', async () => {
+    const roda = async (n1: string | null, n2: string | null, iguais: boolean) => {
+      vi.stubGlobal('fetch', async (u: string) => {
+        const url = new URL(u), seg = u.includes(B) || u.includes('acc2'), r = (j: unknown) => new Response(JSON.stringify(j))
+        if (url.pathname === '/auth') return r({ apiKey: 'k' })
+        if (url.pathname === '/accounts') return r({ results: [{ id: seg ? 'acc2' : 'acc1', type: 'BANK', name: 'Conta', number: seg ? n2 : n1 }] })
+        if (url.pathname.startsWith('/items/')) return r({ connector: { name: 'Itaú' } })
+        return r({ results: [1, 2, 3].map(i => tx(`${seg ? 'z' : 'y'}${i}`, seg && !iguais ? -i * 7 : -i)), next: null })
+      })
+      return buscar(banco({ contas: [], itens: [A, B] }), { ...base(), contas: [conta('c', 'Itaú'), conta('d', 'Outra')] }, HOJE)
+    }
+    for (const [a, b, igual, n] of [['0001/12345-6', '0001/12345-6', true, 3], ['0001/12345-6', '0001/99999-1', true, 6], [null, null, true, 3], [null, null, false, 6]] as const) { const r = await roda(a, b, igual); expect(r.linhas).toHaveLength(n); expect(r.contas.filter(c => c.repete)).toHaveLength(n === 3 ? 1 : 0) }
+  })
   it('chave errada explica o que fazer', async () => { const e = await buscar(banco({ segredo: 'errado' }), base(), HOJE).catch(x => x); expect(explicarErro(e)).toMatch(/não aceitou/); expect(explicarErro(new ErroBanco(401, 'CLIENT_SECRET_EXPIRED'))).toMatch(/venceu/) })
   it('hora de buscar e ponto de partida', () => { const n = 1e12; expect(horaDeBuscar(banco({ em: n }), n + 7 * 3_600_000)).toBe(true); expect(horaDeBuscar(banco({ em: n, tentou: n + 7 * 3_600_000 }), n + 7.5 * 3_600_000)).toBe(false); expect(desdePadrao(base(), HOJE)).toBe(HOJE); expect(palpite({ ...base(), contas: [conta('c', 'Nubank'), conta('i', 'Inter')] }, 'Banco Inter', false)).toBe('i') })
 })
