@@ -110,5 +110,11 @@ describe('deixar o app igual ao banco', () => {
     const r = alinhar(d, b(), HOJE); expect(naConta(r, 'c', HOJE)).toBe(48500); expect(alinhar(r, b(), HOJE)).toBe(r)
     expect(alinhar(d, banco(), HOJE)).toBe(d) // sem saldo do banco, não mexe
   })
+  it('poupança vazia do banco nunca zera o cofrinho do app, nem é ligada a ele sozinha', async () => {
+    const d: Data = { ...base(), contas: [conta('c', 'Conta'), { ...conta('p', 'Cofrinhos', 'poupanca'), saldoInicial: 88000 }] }, x = banco({ contas: [{ id: 'ap', item: A, nome: 'Poupança', cartao: false, para: 'p', saldo: 0 }] })
+    expect(alinhar(d, x, HOJE)).toBe(d); expect(palpite(d, 'Poupança', false, [], true)).toBe('')
+    vi.stubGlobal('fetch', async (u: string) => { const c = new URL(u).pathname; return new Response(JSON.stringify(c === '/auth' ? { apiKey: 'k' } : c === '/accounts' ? { results: [{ id: 'ap', type: 'BANK', subtype: 'SAVINGS_ACCOUNT', balance: 0 }] } : { results: [] })) })
+    expect((await buscar(x, d, HOJE)).contas[0].para).toBe(''); vi.unstubAllGlobals()
+  })
   it('o que já estava anotado fica com o dia do banco', () => { const d = base(); d.lancamentos = [l('m', 2000, '2026-05-08')]; const xs = chegou(d, b()); expect(comDiaDoBanco(d, xs).lancamentos[0].data).toBe('2026-05-10') })
 })

@@ -107,8 +107,9 @@ export function explicarErro(e: unknown) {
 
 /** palpite de qual conta do app é esta: pelo nome do banco ou, se só houver uma do tipo, ela */
 export function palpite(d: Data, nome: string, cartao: boolean, usadas: string[] = [], poupanca = false) {
-  // poupança do banco nunca cai na conta do dia a dia: sem uma poupança no app, fica em "Não usar"
-  const vivas = d.contas.filter(c => !c.arquivada && !c.exemplo && !usadas.includes(c.id) && c.tipo === (cartao ? 'cartao' : poupanca ? 'poupanca' : 'corrente')), n = plano(nome)
+  // poupança só quem liga é a pessoa: no app ela pode ser o cofrinho, que o banco mostra em outro lugar
+  if (poupanca) return ''
+  const vivas = d.contas.filter(c => !c.arquivada && !c.exemplo && !usadas.includes(c.id) && c.tipo === (cartao ? 'cartao' : 'corrente')), n = plano(nome)
   const pelonome = vivas.filter(c => plano(c.nome).split(/\W+/).some(p => p.length > 2 && !/^(conta|cartao|banco|principal|corrente|poupanca|credito)$/.test(p) && n.includes(p)))
   return pelonome.length === 1 ? pelonome[0].id : vivas.length === 1 ? vivas[0].id : ''
 }
@@ -128,12 +129,12 @@ export async function buscar(b: Banco, d: Data, hoje = today()): Promise<Pick<Ba
     let semItem = 0; const it = obj(await pedir(`/items/${encodeURIComponent(item)}`, chave).catch(e => { semItem = e instanceof ErroBanco ? e.status : 0 })), banco = txt(obj(it.connector).name).replace(/^(meu ?pluggy|pluggy passport)$/i, ''), estado = txt(it.status)
     const vencida = estado === 'LOGIN_ERROR' || /AUTHORIZATION_EXPIRED/.test(txt(obj(it.error).code)); if (vencida) avisos.add(PRECISA_AUTORIZAR)
     if (!cs.length) { if (b.contas.some(c => c.item === item)) { fica(item); avisos.add(PRECISA_AUTORIZAR) } else if (!vencida) avisos.add(semContas(estado, semItem)); continue }
-    // a versão 36 podia pôr a poupança no lugar da conta corrente: nesse caso, sugere tudo de novo
-    const trocada = !b.acertado && cs.some(c => ePoupanca(c) && d.contas.some(x => x.id === b.contas.find(y => y.id === txt(c.id))?.para && x.tipo !== 'poupanca'))
+    // a versão 36 podia pôr a poupança no lugar da conta corrente, e a 38, uma poupança vazia no lugar do cofrinho: nesses casos, sugere de novo
+    const trocada = !b.acertado && cs.some(c => ePoupanca(c) && d.contas.some(x => x.id === b.contas.find(y => y.id === txt(c.id))?.para && x.tipo !== 'poupanca')), vazia = new Set(b.acertado ? [] : cs.filter(c => ePoupanca(c) && !num(c.balance)).map(c => txt(c.id)))
     for (const c of cs) {
       const id = txt(c.id); if (!id) continue
       const cartao = txt(c.type) === 'CREDIT', poupanca = ePoupanca(c), base = poupanca ? 'Poupança' : txt(c.marketingName) || txt(c.name) || (cartao ? 'Cartão' : 'Conta'), nome = banco && !plano(base).includes(plano(banco)) ? `${banco} · ${base}` : base, antes = b.contas.find(x => x.id === id), saldo = num(c.balance)
-      const para = antes && !antes.repete && !trocada ? antes.para : palpite(d, nome, cartao, [...(trocada ? [] : b.contas), ...contas, ...novas].map(x => x.para), poupanca); novas.push({ id, item, nome, cartao, para, ...(saldo === undefined ? {} : { saldo: Math.round(saldo * 100) }) })
+      const para = antes && !antes.repete && !trocada && !vazia.has(id) ? antes.para : palpite(d, nome, cartao, [...(trocada ? [] : b.contas), ...contas, ...novas].map(x => x.para), poupanca); novas.push({ id, item, nome, cartao, para, ...(saldo === undefined ? {} : { saldo: Math.round(saldo * 100) }) })
       const nc = novas[novas.length - 1], numero = txt(c.number).replace(/\W/g, ''), marca = numero.length > 3 ? `${cartao ? 'k' : 'c'}|${plano(banco)}|${numero}` : ''; if (marca) nc.chave = marca
       const outras = contas.filter(x => x.item !== item && x.cartao === cartao && !x.repete)
       if (marca && outras.some(x => x.chave === marca)) { nc.repete = true; nc.para = ''; continue }
@@ -184,6 +185,8 @@ export function alinhar(d: Data, b: Banco, hoje = today()): Data {
   const novo = new Map<string, number>()
   for (const para of new Set(b.contas.map(c => c.para))) {
     const cs = b.contas.filter(c => c.para === para && !c.repete), conta = d.contas.find(c => c.id === para); if (!conta || conta.tipo === 'cartao' || cs.some(c => c.cartao || c.saldo === undefined)) continue
+    // conta zerada e sem movimento no banco não apaga o dinheiro que o app tem nela
+    if (cs.every(c => !c.saldo) && !periodo(b, para)) continue
     const recente = d.lancamentos.filter(l => !l.fit && l.data <= hoje && l.data >= mais(hoje, -2) && (l.contaId === para || l.paraContaId === para)).reduce((s, l) => s + (l.contaId === para && l.tipo !== 'entrada' ? -l.valor : l.valor), 0)
     const falta = cs.reduce((s, c) => s + c.saldo!, 0) + recente - naConta(d, para, hoje); if (falta) novo.set(para, conta.saldoInicial + falta)
   }
