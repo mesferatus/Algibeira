@@ -6,8 +6,8 @@ import { agenda, mais, type Vencimento } from './contas'
 import { quitar } from './quitar'
 import { uid } from './padrao'
 
-export interface Linha { data: string; valor: number; descricao: string; /** código do banco, único por lançamento */ fit?: string; /** categoria sugerida pelo banco, se o app não souber uma melhor */ pista?: string; /** o banco diz que é entre contas suas */ entreSuas?: boolean; /** recado do Pix ou o que a pessoa escreveu na conferência */ obs?: string }
-export type Achado = Linha & { categoriaId?: string; /** já existe no app */ ja?: Lancamento; /** pagamento de fatura ou transferência entre contas suas */ interno?: boolean; /** conta do app de onde saiu ou onde entrou */ conta: string; /** é o pagamento desta conta cadastrada; certo = o nome também bate */ paga?: { v: Vencimento; certo: boolean }; /** já foi conferido antes */ visto?: boolean }
+export interface Linha { data: string; valor: number; descricao: string; /** código do banco, único por lançamento */ fit?: string; /** categoria sugerida pelo banco, se o app não souber uma melhor */ pista?: string; /** o banco diz que é entre contas suas */ entreSuas?: boolean; /** o banco diz que é o pagamento da fatura do cartão */ fatura?: boolean; /** recado do Pix ou o que a pessoa escreveu na conferência */ obs?: string }
+export type Achado = Linha & { categoriaId?: string; /** já existe no app */ ja?: Lancamento; /** pagamento de fatura ou transferência entre contas suas */ interno?: boolean; /** conta do app de onde saiu ou onde entrou */ conta: string; /** é o pagamento desta conta cadastrada; certo = o nome também bate */ paga?: { v: Vencimento; certo: boolean }; /** só mudou de lugar: conta do app que está do outro lado (cofrinho ou cartão) */ destino?: string; /** já foi conferido antes */ visto?: boolean }
 
 const dia = (s: string): string | null => {
   const x = s.trim(); let m = /^(\d{4})-?(\d{2})-?(\d{2})/.exec(x), r = m && [m[1], m[2], m[3]]
@@ -61,7 +61,7 @@ export const lerExtrato = (t: string): Linha[] => /<STMTTRN>/i.test(t) ? lerOfx(
  * Repetido = mesmo código do banco, ou mesmo valor e tipo na mesma conta com até 3 dias de diferença (cada lançamento só casa uma vez).
  */
 /** `pronto`: os sinais já vêm certos (direto do banco), e `de` é o começo do período que o banco mandou */
-export function preparar(d: Data, linhas: Linha[], contaId: string, { pronto = false, de = '', usadas = new Set<string>() } = {}): Achado[] {
+export function preparar(d: Data, linhas: Linha[], contaId: string, { pronto = false, de = '', usadas = new Set<string>(), cartaoLigado = '' } = {}): Achado[] {
   const cartao = d.contas.find(c => c.id === contaId)?.tipo === 'cartao', pos = linhas.filter(l => l.valor > 0).length, vira = !pronto && cartao && pos > linhas.length / 2
   const usados = new Set<string>(), meus = d.lancamentos.filter(l => l.contaId === contaId || l.paraContaId === contaId), fits = new Set(linhas.map(l => l.fit)), primeiro = linhas.reduce((m, l) => l.data < m ? l.data : m, '9999')
   const direto = (f?: string) => !!f?.startsWith('pg:')
@@ -78,10 +78,14 @@ export function preparar(d: Data, linhas: Linha[], contaId: string, { pronto = f
     const n = plano(x.descricao), interno = x.entreSuas || /pagamento (de |da )?fatura|pagamento recebido|pagto.*cartao|aplicacao|resgate|cofrinho/.test(n) || /aplic\w* aut/.test(n) && !/rend/.test(n) || undefined
     const paga = ja || cartao && !sai ? undefined : contaPaga(contas, usadas, x, n, !!interno, contaId)
     if (paga?.certo) usadas.add(chaveVenc(paga.v))
+    // fatura só vira transferência quando o banco também manda as compras do cartão; senão elas sumiriam das contas
+    const destino = ja || cartao || !interno ? undefined : /cofrinho/.test(n) ? cofrinho(d, contaId) : sai && cartaoLigado && (x.fatura || /fatura|pagto.*cartao/.test(n)) ? cartaoLigado : undefined
     const pista = x.pista && d.categorias.some(c => c.id === x.pista && c.tipo === (sai ? 'gasto' : 'entrada')) ? x.pista : undefined
-    return { ...x, conta: contaId, ja, interno, paga, categoriaId: interno || SEM_NOME.test(n) ? undefined : adivinharCategoria(d, x.descricao, sai ? 'gasto' : 'entrada', x.descricao) ?? pista }
+    return { ...x, conta: contaId, ja, interno, paga, destino, categoriaId: interno || SEM_NOME.test(n) ? undefined : adivinharCategoria(d, x.descricao, sai ? 'gasto' : 'entrada', x.descricao) ?? pista }
   })
 }
+/** a conta do app que faz as vezes dos cofrinhos do banco */
+export function cofrinho(d: Data, menos = '') { const xs = d.contas.filter(c => c.tipo === 'poupanca' && !c.arquivada && c.id !== menos), y = xs.find(c => /cofr|caixinha/.test(plano(c.nome))); return (y ?? (xs.length === 1 ? xs[0] : undefined))?.id }
 const PERTO = 10
 /** "Pix enviado", sem dizer para quem: o que valeu para um não ensina nada sobre o outro */
 const SEM_NOME = /^(pix|ted|doc|transferencia|transf|enviad[ao]|recebid[ao]|realizad[ao]|por|via|[\s\-:.]|\d)+$/
@@ -104,7 +108,8 @@ export function porNoApp(d: Data, xs: (Achado & { pagar?: boolean })[], ja: Acha
   let r: Data = marca.size ? { ...d, lancamentos: d.lancamentos.map(l => marca.has(l.id) ? { ...l, fit: marca.get(l.id) } : l) } : d
   for (const x of xs) {
     if (x.pagar && x.paga) { const p = quitar(r, x.paga.v, Math.abs(x.valor), x.conta, x.data); if (p !== r) { const novo = p.lancamentos[p.lancamentos.length - 1]; r = { ...p, lancamentos: p.lancamentos.map(l => l === novo ? { ...l, fit: x.fit, ...(x.obs ? { obs: x.obs } : {}) } : l) }; continue } }
-    r = { ...r, lancamentos: [...r.lancamentos, virarLancamento(x, x.conta, uid())] }
+    const l = virarLancamento(x, x.conta, uid()), sai = x.valor < 0
+    r = { ...r, lancamentos: [...r.lancamentos, x.destino ? { ...l, tipo: 'transferencia', categoriaId: undefined, contaId: sai ? x.conta : x.destino, paraContaId: sai ? x.destino : x.conta } : l] }
   }
   return r
 }

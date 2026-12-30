@@ -365,3 +365,4 @@ html.eh-widget, html.eh-widget body, html.eh-widget #root { background: transpar
 .imp-l .imp-o { margin-left: 34px; width: auto; height: 40px; }
 .imp-l .imp-p { margin-left: 34px; justify-self: start; min-height: 36px; white-space: normal; text-align: left; }
 .banco-f { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; margin-bottom: 12px; border-radius: var(--r, 14px); background: var(--card); border: 1px solid var(--line); } .banco-f > span { min-width: 0; } .banco-f .btn { flex: none; }
+.imp-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; } .imp-h .btn { flex: none; }

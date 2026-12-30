@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { alinhar, buscar, chegou, comDiaDoBanco, diaDaqui, explicarErro, ErroBanco, horaDeBuscar, lerItens, lerTransacao, novos, palpite, periodo, pistaDe, sobras, type Banco } from '../lib/banco'
+import { alinhar, buscar, chegou, comDiaDoBanco, diaDaqui, explicarErro, ErroBanco, horaDeBuscar, lerItens, lerTransacao, manterCofrinho, novos, palpite, periodo, pistaDe, sobras, type Banco } from '../lib/banco'
 import { lerExtrato, porNoApp, preparar } from '../lib/extrato'
-import { naConta } from '../lib/contas'
+import { naConta, saldoConta } from '../lib/contas'
 import { vazio } from '../lib/padrao'
 import type { Compromisso, Conta, Data } from '../lib/types'
 
@@ -115,6 +115,20 @@ describe('deixar o app igual ao banco', () => {
     expect(alinhar(d, x, HOJE)).toBe(d); expect(palpite(d, 'Poupança', false, [], true)).toBe('')
     vi.stubGlobal('fetch', async (u: string) => { const c = new URL(u).pathname; return new Response(JSON.stringify(c === '/auth' ? { apiKey: 'k' } : c === '/accounts' ? { results: [{ id: 'ap', type: 'BANK', subtype: 'SAVINGS_ACCOUNT', balance: 0 }] } : { results: [] })) })
     expect((await buscar(x, d, HOJE)).contas[0].para).toBe(''); vi.unstubAllGlobals()
+  })
+  it('aplicação em cofrinho vira transferência, some do que é gasto e não muda quanto o cofrinho tem', async () => {
+    const d: Data = { ...base(), contas: [conta('c', 'Conta'), { ...conta('p', 'Cofrinhos', 'poupanca'), saldoInicial: 88000 }] }, x = banco({ contas: [{ id: 'ac', item: A, nome: 'x', cartao: false, para: 'c', saldo: 18622 }], linhas: linhas(tx('1', -50, { description: 'Saída APLICACAO COFRINHOS' }), tx('2', 20, { description: 'Entrada RESGATE COFRINHOS' }), tx('3', -9, { description: 'APLICACAO CDB' })) })
+    const xs = chegou(d, x); expect(novos(xs).map(l => l.fit).sort()).toEqual(['pg:1', 'pg:2']); const r = alinhar(manterCofrinho(d, porNoApp(d, novos(xs)), x, HOJE), x, HOJE)
+    expect(r.lancamentos.map(l => [l.tipo, l.contaId, l.paraContaId])).toEqual([['transferencia', 'c', 'p'], ['transferencia', 'p', 'c']]); expect(saldoConta(r, 'p', HOJE)).toBe(88000); expect(naConta(r, 'c', HOJE)).toBe(18622); expect(novos(chegou(r, x))).toHaveLength(0)
+    const com = { ...x, contas: [...x.contas, { id: 'inv:cofre:x', item: A, nome: 'Cofrinhos', cartao: false, para: 'p', saldo: 90000 }] }; expect(saldoConta(alinhar(manterCofrinho(d, r, com, HOJE), com, HOJE), 'p', HOJE)).toBe(90000)
+  })
+  it('com o cartão ligado, a fatura paga abate dele e a dívida fica a do banco; sem ele, fica de fora', () => {
+    const d = base(), l = linhas(tx('1', -300, { description: 'PAGTO FATURA CARTAO' })), so = banco({ linhas: l }), xs = chegou(d, so); expect(novos(xs)).toHaveLength(0)
+    const x = banco({ linhas: l, contas: [...so.contas, { id: 'cc', item: A, nome: 'Cartão', cartao: true, para: 'k', saldo: 4500 }] }), r = porNoApp(d, novos(chegou(d, x))); expect(r.lancamentos).toMatchObject([{ tipo: 'transferencia', paraContaId: 'k' }]); expect(saldoConta(alinhar(r, x, HOJE), 'k', HOJE)).toBe(-4500)
+  })
+  it('cofrinhos chegam como investimento e vão para a conta certa; os outros investimentos não entram sozinhos', async () => {
+    const d: Data = { ...base(), contas: [conta('c', 'Conta'), conta('p', 'Cofrinhos', 'poupanca')] }; vi.stubGlobal('fetch', async (u: string) => { const c = new URL(u).pathname; return new Response(JSON.stringify(c === '/auth' ? { apiKey: 'k' } : c === '/accounts' ? { results: [{ id: 'ac', type: 'BANK', subtype: 'CHECKING_ACCOUNT', balance: 1 }] } : c === '/investments' ? { results: [{ name: 'Cofrinho viagem', balance: 10.5 }, { name: 'COFRINHOS', balance: 2 }, { name: 'CDB', balance: 99 }, { name: 'Cofrinho velho', balance: 5, status: 'TOTAL_WITHDRAWAL' }] } : { results: [] })) })
+    expect((await buscar(banco({ contas: [] }), d, HOJE)).contas).toMatchObject([{ id: 'ac', para: 'c' }, { nome: 'Cofrinhos no banco', saldo: 1250, para: 'p' }, { nome: 'Investimentos no banco', saldo: 9900, para: '' }]); vi.unstubAllGlobals()
   })
   it('o que já estava anotado fica com o dia do banco', () => { const d = base(); d.lancamentos = [l('m', 2000, '2026-05-08')]; const xs = chegou(d, b()); expect(comDiaDoBanco(d, xs).lancamentos[0].data).toBe('2026-05-10') })
 })

@@ -7,10 +7,10 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core'
 import { guardar, pegar } from './cofre'
 import { kvDel } from './idb'
-import { mais, naConta } from './contas'
+import { mais, naConta, saldoConta, temFatura } from './contas'
 import { daysBetween, today } from './date'
 import { plano } from './frase'
-import { preparar, type Achado, type Linha } from './extrato'
+import { cofrinho, preparar, type Achado, type Linha } from './extrato'
 import type { Data, Lancamento } from './types'
 
 export interface ContaBanco { id: string; item: string; nome: string; cartao: boolean; saldo?: number; /** banco e número: a mesma conta em duas conexões entra uma vez só */ chave?: string; repete?: boolean; /** conta do app que recebe os lançamentos; vazio = não usar */ para: string }
@@ -77,7 +77,7 @@ export function lerTransacao(t: Obj, cartao: boolean, hoje = today()): Linha | n
   const pg = obj(t.paymentData), quem = txt(obj(sai ? pg.receiver : pg.payer).name).trim(), base = txt(t.description) || txt(t.descriptionRaw), recado = txt(pg.reason).trim().slice(0, 200)
   // Pix que só diz "Pix enviado" ganha o nome de quem recebeu, que é o que o app aprende
   const nome = (quem && !plano(base).includes(plano(quem)) ? `${base} ${quem}` : base).replace(/\s*\|\s*/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || (sai ? 'Gasto' : 'Entrada')
-  return { data, valor: sai ? -v : v, descricao: n && n > 1 && i && !/\d+\s*\/\s*\d+/.test(nome) ? `${nome} (${i}/${n})` : nome, fit: MARCA + id, pista: pistaDe(mcc, cat), ...(recado && plano(recado) !== plano(nome) ? { obs: recado } : {}), ...(ENTRE_SUAS.test(cat) ? { entreSuas: true } : {}) }
+  return { data, valor: sai ? -v : v, descricao: n && n > 1 && i && !/\d+\s*\/\s*\d+/.test(nome) ? `${nome} (${i}/${n})` : nome, fit: MARCA + id, pista: pistaDe(mcc, cat), ...(recado && plano(recado) !== plano(nome) ? { obs: recado } : {}), ...(ENTRE_SUAS.test(cat) ? { entreSuas: true } : {}), ...(/credit card payment/i.test(cat) ? { fatura: true } : {}) }
 }
 
 async function transacoes(conta: string, de: string, chave: string): Promise<Obj[]> {
@@ -118,6 +118,16 @@ export const desdeOComeco = (hoje = today()) => mais(hoje, -365)
 /** sem o número da conta, duas são a mesma quando mandam os mesmos lançamentos (três ou mais) */
 const jeito = (ls: Linha[]) => ls.length < 3 ? '' : ls.map(l => `${l.data}|${l.valor}|${l.descricao}`).sort().join('\n')
 const ePoupanca = (c: Obj) => txt(c.type) !== 'CREDIT' && (txt(c.subtype) === 'SAVINGS_ACCOUNT' || /poupan/i.test(`${txt(c.name)} ${txt(c.marketingName)}`))
+/** cofrinhos e caixinhas chegam como investimento; o resto dos investimentos só aparece para quem quiser ligar. Sem essa permissão no banco, segue sem. */
+async function guardados(item: string, chave: string, b: Banco, d: Data): Promise<ContaBanco[]> {
+  const xs = await pedir(`/investments?itemId=${encodeURIComponent(item)}`, chave).then(lista, () => null)
+  if (!xs) return b.contas.filter(c => c.item === item && c.id.startsWith('inv:'))
+  const vivos = xs.filter(x => txt(x.status) !== 'TOTAL_WITHDRAWAL' && (txt(x.currencyCode) || 'BRL') === 'BRL' && (num(x.balance) ?? 0) > 0), eCofre = (x: Obj) => /cofrinho|caixinha/i.test(txt(x.name))
+  return ([['cofre', 'Cofrinhos no banco', vivos.filter(eCofre)], ['resto', 'Investimentos no banco', vivos.filter(x => !eCofre(x))]] as const).flatMap(([k, nome, ys]) => {
+    const id = `inv:${k}:${item}`, antes = b.contas.find(c => c.id === id); if (!ys.length) return []
+    return [{ id, item, nome, cartao: false, saldo: Math.round(ys.reduce((s, y) => s + num(y.balance)!, 0) * 100), para: antes ? antes.para : k === 'cofre' ? cofrinho(d) ?? '' : '' }]
+  })
+}
 /** uma volta completa: contas, saldos e lançamentos. Banco que falha não apaga o que já tinha chegado dos outros. */
 export async function buscar(b: Banco, d: Data, hoje = today()): Promise<Pick<Banco, 'contas' | 'linhas' | 'erro' | 'em'>> {
   const contas: ContaBanco[] = [], linhas: Banco['linhas'] = [], avisos = new Set<string>(); let boas = 0, moeda = 0
@@ -138,12 +148,14 @@ export async function buscar(b: Banco, d: Data, hoje = today()): Promise<Pick<Ba
       const nc = novas[novas.length - 1], numero = txt(c.number).replace(/\W/g, ''), marca = numero.length > 3 ? `${cartao ? 'k' : 'c'}|${plano(banco)}|${numero}` : ''; if (marca) nc.chave = marca
       const outras = contas.filter(x => x.item !== item && x.cartao === cartao && !x.repete)
       if (marca && outras.some(x => x.chave === marca)) { nc.repete = true; nc.para = ''; continue }
-      const meus: Banco['linhas'] = []; let fora = 0
-      for (const t of await transacoes(id, de, chave)) { const l = lerTransacao(t, cartao, hoje); if (l === 'moeda') fora++; else if (l && l.data >= de) meus.push({ ...l, origem: id }) }
+      const meus: Banco['linhas'] = []; let fora = 0, depois = 0
+      for (const t of await transacoes(id, de, chave)) { const l = lerTransacao(t, cartao, hoje); if (cartao && diaDaqui(txt(t.date)) > hoje) depois += (txt(t.type) === 'CREDIT' ? -1 : 1) * Math.round(Math.abs(num(t.amountInAccountCurrency) ?? num(t.amount) ?? 0) * 100); if (l === 'moeda') fora++; else if (l && l.data >= de) meus.push({ ...l, origem: id }) }
       const eu = jeito(meus); if (eu && outras.some(x => !(marca && x.chave) && jeito(linhas.filter(l => l.origem === x.id)) === eu)) { nc.repete = true; nc.para = ''; continue }
+      // no cartão o banco conta também as parcelas que ainda vão cair; aqui fica só o que já caiu
+      if (cartao && nc.saldo !== undefined) nc.saldo = Math.max(0, nc.saldo - Math.max(0, depois))
       ls.push(...meus); moeda += fora
     }
-    contas.push(...novas); linhas.push(...ls); boas++
+    contas.push(...novas, ...await guardados(item, chave, b, d)); linhas.push(...ls); boas++
   } catch (e) { fica(item); avisos.add(explicarErro(e)) }
   if (moeda) avisos.add(`${moeda === 1 ? 'Uma compra em outra moeda veio' : `${moeda} compras em outra moeda vieram`} sem o valor em reais. Anote à mão.`)
   return { contas, linhas, erro: [...avisos].join(' ') || undefined, em: boas ? Date.now() : b.em }
@@ -152,12 +164,12 @@ export async function buscar(b: Banco, d: Data, hoje = today()): Promise<Pick<Ba
 // ---------------- o que chegou, já comparado com o que está no app ----------------
 export function chegou(d: Data, b: Banco | null): Achado[] {
   if (!b) return []
-  const vistos = new Set(b.vistos), usadas = new Set<string>()
+  const vistos = new Set(b.vistos), usadas = new Set<string>(), ligados = [...new Set(b.contas.filter(c => c.cartao && c.para).map(c => c.para))]
   // duas contas do banco podem cair na mesma conta do app: são conferidas juntas
-  return [...new Set(b.contas.map(c => c.para))].filter(p => d.contas.some(c => c.id === p)).flatMap(p => { const ids = b.contas.filter(c => c.para === p).map(c => c.id); return preparar(d, b.linhas.filter(l => ids.includes(l.origem)), p, { pronto: true, de: b.desde, usadas }) })
+  return [...new Set(b.contas.map(c => c.para))].filter(p => d.contas.some(c => c.id === p)).flatMap(p => { const ids = b.contas.filter(c => c.para === p).map(c => c.id); return preparar(d, b.linhas.filter(l => ids.includes(l.origem)), p, { pronto: true, de: b.desde, usadas, cartaoLigado: ligados.length === 1 ? ligados[0] : '' }) })
     .map(x => vistos.has(x.fit!) ? { ...x, visto: true } : x).sort((a, z) => z.data.localeCompare(a.data))
 }
-export const novos = (xs: Achado[]) => xs.filter(x => !x.ja && !x.visto && (!x.interno || x.paga?.certo))
+export const novos = (xs: Achado[]) => xs.filter(x => !x.ja && !x.visto && (!x.interno || x.paga?.certo || x.destino))
 
 // ---------------- deixar o app igual ao banco ----------------
 /** o que o banco mandou de cada conta do app: do primeiro ao último dia */
@@ -184,14 +196,16 @@ export function sobras(d: Data, b: Banco, xs: Achado[], hoje = today()): Sobra[]
 export function alinhar(d: Data, b: Banco, hoje = today()): Data {
   const novo = new Map<string, number>()
   for (const para of new Set(b.contas.map(c => c.para))) {
-    const cs = b.contas.filter(c => c.para === para && !c.repete), conta = d.contas.find(c => c.id === para); if (!conta || conta.tipo === 'cartao' || cs.some(c => c.cartao || c.saldo === undefined)) continue
+    const cs = b.contas.filter(c => c.para === para && !c.repete), conta = d.contas.find(c => c.id === para); if (!conta || cs.some(c => c.cartao !== (conta.tipo === 'cartao') || c.saldo === undefined) || temFatura(conta)) continue
     // conta zerada e sem movimento no banco não apaga o dinheiro que o app tem nela
     if (cs.every(c => !c.saldo) && !periodo(b, para)) continue
     const recente = d.lancamentos.filter(l => !l.fit && l.data <= hoje && l.data >= mais(hoje, -2) && (l.contaId === para || l.paraContaId === para)).reduce((s, l) => s + (l.contaId === para && l.tipo !== 'entrada' ? -l.valor : l.valor), 0)
-    const falta = cs.reduce((s, c) => s + c.saldo!, 0) + recente - naConta(d, para, hoje); if (falta) novo.set(para, conta.saldoInicial + falta)
+    const banco = cs.reduce((s, c) => s + c.saldo!, 0) * (conta.tipo === 'cartao' ? -1 : 1), falta = banco + recente - naConta(d, para, hoje); if (falta) novo.set(para, conta.saldoInicial + falta)
   }
   return novo.size ? { ...d, contas: d.contas.map(c => novo.has(c.id) ? { ...c, saldoInicial: novo.get(c.id)! } : c) } : d
 }
+/** Puxar um ano de idas ao cofrinho não muda quanto ele tem hoje: sem o saldo do banco para conferir, vale o que o app já mostrava. */
+export const manterCofrinho = (antes: Data, d: Data, b: Banco, hoje = today()): Data => { const id = cofrinho(d); if (!id || b.contas.some(c => c.para === id && c.saldo)) return d; const falta = saldoConta(antes, id, hoje) - saldoConta(d, id, hoje); return falta ? { ...d, contas: d.contas.map(c => c.id === id ? { ...c, saldoInicial: c.saldoInicial + falta } : c) } : d }
 /** já anotado à mão: fica com o dia do banco */
 export const comDiaDoBanco = (d: Data, xs: Achado[]): Data => { const dia = new Map(xs.filter(x => x.ja && !x.ja.fit && x.ja.data !== x.data).map(x => [x.ja!.id, x.data])); return dia.size ? { ...d, lancamentos: d.lancamentos.map(l => dia.has(l.id) ? { ...l, data: dia.get(l.id)! } : l) } : d }
 

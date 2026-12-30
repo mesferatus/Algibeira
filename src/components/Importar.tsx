@@ -5,7 +5,7 @@ import { chaveVenc, decodificar, lerExtrato, naoDiz, porNoApp, preparar, type Ac
 import { PdfComSenha, lerFatura, linhasDoPdf } from '../lib/pdf'
 import { avisar, perguntar } from './Dialogo'
 import { logErro } from '../lib/diag'
-import { alinhar, chegou, comDiaDoBanco, conferidos, estadoBanco, periodo, sobras } from '../lib/banco'
+import { alinhar, chegou, comDiaDoBanco, conferidos, estadoBanco, manterCofrinho, periodo, sobras } from '../lib/banco'
 import { remover } from '../lib/remover'
 import { makeBackup } from '../lib/backup'
 import { naConta } from '../lib/contas'
@@ -23,7 +23,7 @@ export function Importar({ aberto, fechar, texto, arquivo, banco, acerto }: { ab
   const xs = useMemo<Achado[]>(() => banco ? chegou(data, estadoBanco().b).filter(x => !x.ja).map(x => acerto ? { ...x, visto: false } : x) : linhas ? preparar(data, linhas, conta) : [], [linhas, conta, banco, acerto]) // eslint-disable-line react-hooks/exhaustive-deps
   /** a conta cadastrada que este lançamento paga, se a pessoa deixou marcado; cada vencimento é pago uma vez só */
   const paga = (i: number) => { const p = xs[i].paga; return !!p && (pagas[i] ?? p.certo) }
-  const vai = (i: number) => com.has(i) || !sem.has(i) && !xs[i].ja && !xs[i].visto && (!xs[i].interno || paga(i)), escolhidos = xs.map((x, i) => ({ x, i })).filter(({ i }) => vai(i)), repetidos = xs.filter(x => x.ja).length
+  const vai = (i: number) => com.has(i) || !sem.has(i) && !xs[i].ja && !xs[i].visto && (!xs[i].interno || paga(i) || !!xs[i].destino), escolhidos = xs.map((x, i) => ({ x, i })).filter(({ i }) => vai(i)), repetidos = xs.filter(x => x.ja).length
   const troca = (i: number) => { const a = new Set(sem), b = new Set(com); if (vai(i)) { a.add(i); b.delete(i) } else { a.delete(i); b.add(i) } setSem(a); setCom(b) }
   const [lendo, setLendo] = useState(false)
   /** na fatura a compra vem sem sinal; no extrato a saída vem com menos */
@@ -37,7 +37,11 @@ export function Importar({ aberto, fechar, texto, arquivo, banco, acerto }: { ab
   const [saem, setSaem] = useState<Set<string>>(() => new Set(sobra.filter(s => !s.preso).map(s => s.l.id)))
   const oQueEntra = () => escolhidos.map(({ x, i }) => ({ ...x, categoriaId: (i in cats ? cats[i] : x.categoriaId) || undefined, obs: (obs[i] ?? x.obs)?.trim() || undefined, pagar: paga(i) }))
   /** tira o que sobra, põe o que falta e acerta o saldo, tudo num passo só, que o Desfazer volta */
-  const acertar = (d: Data): Data => { const b = estadoBanco().b!, ja = chegou(d, b).filter(x => x.ja); return alinhar(porNoApp(comDiaDoBanco([...saem].reduce((r, id) => remover(r, 'lancamentos', id), d), ja), oQueEntra(), ja), b) }
+  const acertar = (d: Data): Data => { const b = estadoBanco().b!, ja = chegou(d, b).filter(x => x.ja); return alinhar(manterCofrinho(d, porNoApp(comDiaDoBanco([...saem].reduce((r, id) => remover(r, 'lancamentos', id), d), ja), oQueEntra(), ja), b), b) }
+  /** marca tudo que pode entrar; o que só mudou de lugar continua de fora, para não virar gasto */
+  const cabe = xs.map((_, i) => i).filter(i => !xs[i].ja && (!xs[i].interno || paga(i) || !!xs[i].destino) && (!banco || acerto || !xs[i].visto || fora))
+  const marcarTudo = (liga: boolean) => { setSem(new Set(liga ? [] : xs.map((_, i) => i))); setCom(new Set(liga ? cabe.filter(i => xs[i].visto) : [])) }
+  const tudo = cabe.length > 1 && <Btn variant="sm soft" onClick={() => marcarTudo(!cabe.every(vai))}>{cabe.every(vai) ? 'Desmarcar tudo' : 'Marcar tudo'}</Btn>
   const okAcerto = async () => {
     try { await makeBackup(data, true) } catch { await avisar('Não consegui guardar uma cópia antes, então não mudei nada. Baixe um backup nos Ajustes e tente de novo.'); return }
     mudar(acertar, 'App igual ao banco ✓'); void conferidos(xs.map(x => x.fit!), { acertado: true }).catch(e => logErro('banco', e)); fechar()
@@ -49,19 +53,20 @@ export function Importar({ aberto, fechar, texto, arquivo, banco, acerto }: { ab
     fechar()
   }
   const nomeConta = (id: string) => data.contas.find(c => c.id === id)?.nome ?? ''
-  const linha = (x: Achado, i: number) => <div key={i} className="imp-l"><label><input type="checkbox" checked={vai(i)} onChange={() => troca(i)} /><span><b>{x.descricao}</b><small className="muted">{fmt(x.data)}/{x.data.slice(2, 4)}{banco ? ` · ${nomeConta(x.conta)}` : ''}{x.interno && !vai(i) ? ' · entre contas suas' : ''}{x.ja ? ` · já anotado${x.ja.descricao !== x.descricao ? ` como “${x.ja.descricao}”` : ''}` : ''}</small></span><b className="num" style={{ color: x.valor > 0 ? 'var(--ok)' : undefined }}>{x.valor > 0 ? '+' : '−'}{brl(Math.abs(x.valor))}</b></label>
+  const linha = (x: Achado, i: number) => <div key={i} className="imp-l"><label><input type="checkbox" checked={vai(i)} onChange={() => troca(i)} /><span><b>{x.descricao}</b><small className="muted">{fmt(x.data)}/{x.data.slice(2, 4)}{banco ? ` · ${nomeConta(x.conta)}` : ''}{x.destino && !paga(i) ? ` · ${x.valor < 0 ? 'vai para' : 'volta de'} ${nomeConta(x.destino)}` : x.interno && !vai(i) ? ' · entre contas suas' : ''}{x.ja ? ` · já anotado${x.ja.descricao !== x.descricao ? ` como “${x.ja.descricao}”` : ''}` : ''}</small></span><b className="num" style={{ color: x.valor > 0 ? 'var(--ok)' : undefined }}>{x.valor > 0 ? '+' : '−'}{brl(Math.abs(x.valor))}</b></label>
     {vai(i) && x.paga && <button type="button" className={`chip imp-p ${paga(i) ? 'on' : ''}`} aria-pressed={paga(i)} onClick={() => marcaPaga(i)}>{paga(i) ? `${x.valor < 0 ? 'Paga' : 'É'} “${x.paga.v.c.nome}” de ${fmt(x.paga.v.ref)}` : `É a conta “${x.paga.v.c.nome}”?`}</button>}
-    {vai(i) && !paga(i) && <EscolheCategoria rotulo={`Categoria de ${x.descricao}`} d={data} tipo={x.valor < 0 ? 'gasto' : 'entrada'} valor={i in cats ? cats[i] : x.categoriaId} onChange={c => setCats(o => ({ ...o, ...Object.fromEntries(xs.flatMap((y, k) => k === i || !(k in o) && y.descricao === x.descricao && (y.valor < 0) === (x.valor < 0) ? [[k, c]] : [])) }))} />}
-    {vai(i) && !paga(i) && naoDiz(x.descricao) && <input className="input imp-o" aria-label={`O que foi: ${x.descricao}`} placeholder="O que foi? (se quiser)" maxLength={200} value={obs[i] ?? x.obs ?? ''} onChange={e => setObs(o => ({ ...o, [i]: e.target.value }))} />}</div>
+    {vai(i) && !paga(i) && !x.destino && <EscolheCategoria rotulo={`Categoria de ${x.descricao}`} d={data} tipo={x.valor < 0 ? 'gasto' : 'entrada'} valor={i in cats ? cats[i] : x.categoriaId} onChange={c => setCats(o => ({ ...o, ...Object.fromEntries(xs.flatMap((y, k) => k === i || !(k in o) && y.descricao === x.descricao && (y.valor < 0) === (x.valor < 0) ? [[k, c]] : [])) }))} />}
+    {vai(i) && !paga(i) && !x.destino && naoDiz(x.descricao) && <input className="input imp-o" aria-label={`O que foi: ${x.descricao}`} placeholder="O que foi? (se quiser)" maxLength={200} value={obs[i] ?? x.obs ?? ''} onChange={e => setObs(o => ({ ...o, [i]: e.target.value }))} />}</div>
+  const depois = useMemo(() => acerto && aberto ? acertar(data) : data, [acerto, aberto, data, saem, sem, com, pagas]) // eslint-disable-line react-hooks/exhaustive-deps
   if (acerto) {
-    const b = estadoBanco().b!, depois = aberto ? acertar(data) : data, contas = [...new Set(b.contas.map(c => c.para))].filter(p => data.contas.some(c => c.id === p && c.tipo !== 'cartao')), ano = (s: string) => `${fmt(s)}/${s.slice(0, 4)}`
+    const b = estadoBanco().b!, contas = [...new Set(b.contas.map(c => c.para))].filter(p => data.contas.some(c => c.id === p)), ano = (s: string) => `${fmt(s)}/${s.slice(0, 4)}`
     return <Modal open={aberto} onClose={fechar} title="Acertar pelo banco" footer={<Btn variant="primary" onClick={() => void okAcerto()}>Acertar</Btn>}>
       {[...new Set(b.contas.map(c => c.para))].map(p => { const q = periodo(b, p); return p && q ? <p key={p} style={{ margin: 0 }}><b>{nomeConta(p)}</b>: o banco mandou de {ano(q.de)} até {ano(q.ate)}.</p> : null })}
-      {contas.map(p => { const [x, y] = [naConta(data, p), naConta(depois, p)]; return <p key={p} style={{ margin: 0 }}>{x === y ? <>Saldo igual ao do banco: <b className="num">{brl(y)}</b></> : <>O saldo passa de {brl(x)} para <b className="num">{brl(y)}</b></>}</p> })}
+      {contas.map(p => { const [x, y] = [naConta(data, p), naConta(depois, p)]; return <p key={p} style={{ margin: 0 }}>{x === y ? <>{nomeConta(p)} continua com <b className="num">{brl(y)}</b></> : <>{contas.length > 1 ? `${nomeConta(p)}: o` : 'O'} saldo passa de {brl(x)} para <b className="num">{brl(y)}</b></>}</p> })}
       <p className="muted" style={{ margin: 0 }}>Nada muda até você tocar em Acertar. Eu guardo uma cópia antes, dá para desfazer, e o que sai fica 30 dias na lixeira.</p>
-      {sobra.length > 0 && <section className="pilha" aria-label="Sai do app"><b>Sai do app ({saem.size} de {sobra.length})</b><small className="muted">Está no app, mas não no banco nesses dias. Desmarque o que for certo, como algo pago em dinheiro.</small>
+      {sobra.length > 0 && <section className="pilha" aria-label="Sai do app"><div className="imp-h"><b>Sai do app ({saem.size} de {sobra.length})</b>{sobra.length > 1 && <Btn variant="sm soft" onClick={() => setSaem(new Set(saem.size === sobra.length ? [] : sobra.map(s => s.l.id)))}>{saem.size === sobra.length ? 'Desmarcar tudo' : 'Marcar tudo'}</Btn>}</div><small className="muted">Está no app, mas não no banco nesses dias. Desmarque o que for certo, como algo pago em dinheiro.</small>
         <div>{sobra.map(({ l, repetido, preso }) => <div key={l.id} className="imp-l"><label><input type="checkbox" checked={saem.has(l.id)} onChange={() => setSaem(o => { const n = new Set(o); if (!n.delete(l.id)) n.add(l.id); return n })} /><span><b>{l.descricao}</b><small className="muted">{fmt(l.data)}/{l.data.slice(2, 4)} · {repetido ? 'repetido' : preso ? 'ligado a outra coisa, confira' : 'não está no banco'}</small></span><b className="num">{l.tipo === 'entrada' ? '+' : '−'}{brl(l.valor)}</b></label></div>)}</div></section>}
-      <section className="pilha" aria-label="Entra no app"><b>Entra no app ({escolhidos.length})</b>{xs.length > escolhidos.length && <small className="muted">Desmarcados: dinheiro que só mudou de lugar, como poupança, aplicação e fatura paga.</small>}
+      <section className="pilha" aria-label="Entra no app"><div className="imp-h"><b>Entra no app ({escolhidos.length} de {xs.length})</b>{tudo}</div>{xs.length > escolhidos.length && <small className="muted">O que só mudou de lugar, como aplicação e fatura paga, fica desmarcado para não virar gasto. O saldo já conta com ele.</small>}
         <div>{xs.slice(0, n).map(linha)}</div>{xs.length > n && <Btn variant="sm ghost" onClick={() => setN(n + 200)}>Ver mais {xs.length - n}</Btn>}</section>
     </Modal>
   }
@@ -69,6 +74,7 @@ export function Importar({ aberto, fechar, texto, arquivo, banco, acerto }: { ab
     const idx = xs.map((_, i) => i), mostra = idx.filter(i => !xs[i].visto || fora), escondidos = idx.length - idx.filter(i => !xs[i].visto).length
     return <Modal open={aberto} onClose={fechar} title="Chegou do banco" footer={idx.length > escondidos || escolhidos.length ? <Btn variant="primary" onClick={ok}>{escolhidos.length ? `Pôr ${plural(escolhidos.length, 'lançamento', 'lançamentos')}` : 'Deixar todos de fora'}</Btn> : undefined}>
       <p className="muted" style={{ margin: 0 }}>{mostra.length ? 'Desmarque o que não quer no app. O que ficar de fora não aparece de novo como novidade.' : 'Nada novo por enquanto. O banco costuma atualizar uma vez por dia.'}</p>
+      {tudo && <div className="row">{tudo}</div>}
       <div>{mostra.slice(0, n).map(i => linha(xs[i], i))}</div>
       {mostra.length > n && <Btn variant="sm ghost" onClick={() => setN(n + 200)}>Ver mais {mostra.length - n}</Btn>}
       {escondidos > 0 && !fora && <Btn variant="sm ghost" onClick={() => setFora(true)}>Ver o que ficou de fora ({escondidos})</Btn>}
@@ -80,6 +86,7 @@ export function Importar({ aberto, fechar, texto, arquivo, banco, acerto }: { ab
     {!linhas ? <><p className="muted" style={{ margin: 0 }}>No app ou site do banco, exporte o extrato ou a fatura em OFX, CSV ou PDF. OFX é o que vem mais certinho. O arquivo é lido aqui no aparelho e não vai para lugar nenhum.</p><div className="row"><Btn variant="primary" disabled={lendo} onClick={() => arq.current?.click()}>{lendo ? 'Lendo…' : 'Escolher arquivo'}</Btn><Btn variant="ghost" onClick={() => { lembrarDe('ajustes.abrir', 'bancos'); fechar(); irPara('ajustes') }}>Buscar direto do banco</Btn></div></>
       : !linhas.length ? <><p className="erro">Não achei lançamentos nesse arquivo. Precisa ter data, descrição e valor. Se era um PDF, tente o OFX ou o CSV do mesmo banco.</p><div className="row"><Btn onClick={() => arq.current?.click()}>Escolher outro</Btn></div></>
         : <><p className="muted" style={{ margin: 0 }}>{plural(xs.length, 'lançamento no arquivo', 'lançamentos no arquivo')}{repetidos ? `, ${repetidos} já ${repetidos === 1 ? 'estava' : 'estavam'} no app` : ''}. Pagamento de fatura e aplicação vêm desmarcados, para não contar duas vezes.</p><div className="row"><Btn variant="sm ghost" onClick={() => setLinhas(linhas.map(x => ({ ...x, valor: -x.valor })))}>{comIcones('⇅ ')}Trocar entradas e saídas</Btn></div>
+          {tudo && <div className="row">{tudo}</div>}
           <div>{xs.slice(0, n).map(linha)}</div>
           {xs.length > n && <Btn variant="sm ghost" onClick={() => setN(n + 200)}>Ver mais {xs.length - n}</Btn>}</>}
   </Modal>
