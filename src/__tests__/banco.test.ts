@@ -1,0 +1,74 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { buscar, chegou, desdePadrao, diaDaqui, explicarErro, ErroBanco, horaDeBuscar, lerItens, lerTransacao, novos, palpite, pistaDe, type Banco } from '../lib/banco'
+import { lerExtrato, porNoApp, preparar } from '../lib/extrato'
+import { vazio } from '../lib/padrao'
+import type { Compromisso, Conta, Data } from '../lib/types'
+
+const HOJE = '2026-05-20', A = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-222222222222'
+const conta = (id: string, nome: string, tipo: Conta['tipo'] = 'corrente'): Conta => ({ id, nome, tipo, icone: '🏦', cor: '#fff', saldoInicial: 0 })
+const base = (): Data => ({ ...vazio(), contas: [conta('c', 'Nubank'), conta('k', 'Cartão roxo', 'cartao')] })
+const banco = (p: Partial<Banco> = {}): Banco => ({ id: 'cli', segredo: 'seg', itens: [A], contas: [{ id: 'ac', item: A, nome: 'Nubank', cartao: false, para: 'c' }], desde: '2026-05-01', linhas: [], vistos: [], ...p })
+const tx = (id: string, amount: number, p: object = {}) => ({ id, amount, type: amount < 0 ? 'DEBIT' : 'CREDIT', status: 'POSTED', date: '2026-05-10T15:00:00.000Z', description: 'Padaria Sol', currencyCode: 'BRL', ...p })
+const linhas = (...xs: object[]) => xs.map(x => ({ ...(lerTransacao(x as Record<string, unknown>, false, HOJE) as Exclude<ReturnType<typeof lerTransacao>, null | 'moeda'>), origem: 'ac' }))
+
+describe('ler o que a Pluggy manda', () => {
+  it('sinal, dia de Brasília, parcela e o que fica de fora', () => {
+    expect(lerTransacao(tx('1', -12.5), false, HOJE)).toMatchObject({ valor: -1250, data: '2026-05-10', fit: 'pg:1', descricao: 'Padaria Sol' })
+    expect(lerTransacao(tx('2', 30, { type: 'DEBIT', status: 'PENDING', creditCardMetadata: { installmentNumber: 2, totalInstallments: 5, payeeMCC: 5411 } }), true, HOJE)).toMatchObject({ valor: -3000, descricao: 'Padaria Sol (2/5)', pista: 'mercado' })
+    expect(lerTransacao(tx('3', -5, { status: 'PENDING' }), false, HOJE)).toBeNull()
+    expect(lerTransacao(tx('4', 30, { type: 'DEBIT', date: '2026-06-10T12:00:00.000Z' }), true, HOJE)).toBeNull()
+    expect(lerTransacao(tx('5', 10, { currencyCode: 'USD' }), true, HOJE)).toBe('moeda')
+    expect(lerTransacao(tx('6', 10, { currencyCode: 'USD', amountInAccountCurrency: 55.1, type: 'DEBIT' }), true, HOJE)).toMatchObject({ valor: -5510 })
+    expect(diaDaqui('2026-05-11T01:30:00.000Z')).toBe('2026-05-10'); expect(diaDaqui('2026-05-11T00:00:00.000Z')).toBe('2026-05-11')
+    expect(pistaDe(undefined, 'Taxi and ride-hailing')).toBe('transporte'); expect(pistaDe(undefined, 'Credit card payment')).toBeUndefined()
+  })
+  it('códigos colados de qualquer jeito', () => expect(lerItens(`Nubank: ${A.toUpperCase()}\n${B}, ${A} xx`)).toEqual([A, B]))
+  it('Pix ganha o nome de quem recebeu e o recado', () => expect(lerTransacao(tx('7', -40, { description: 'Pix enviado', paymentData: { receiver: { name: 'SHPP BRASIL' }, reason: 'capinha' } }), false, HOJE)).toMatchObject({ descricao: 'Pix enviado SHPP BRASIL', obs: 'capinha' }))
+})
+describe('conferir', () => {
+  it('entra uma vez só, mesmo já anotado à mão, vindo de arquivo ou com o código trocado', () => {
+    let d = base(); d.lancamentos = [{ id: 'm', tipo: 'gasto', valor: 1250, data: '2026-05-09', descricao: 'Pão', contaId: 'c', criadoEm: '' }]
+    const b = banco({ linhas: linhas(tx('1', -12.5), tx('2', -7)) }); expect(novos(chegou(d, b)).map(x => x.fit)).toEqual(['pg:2'])
+    const xs = chegou(d, b); d = porNoApp(d, novos(xs), xs); expect(d.lancamentos).toHaveLength(2); expect(d.lancamentos[0].fit).toBe('pg:1'); expect(novos(chegou(d, b))).toHaveLength(0)
+    expect(novos(chegou(d, banco({ linhas: linhas(tx('9', -12.5), tx('8', -7)) })))).toHaveLength(0) // reconectou: códigos novos
+    const ofx = preparar(d, lerExtrato('<OFX><STMTTRN><DTPOSTED>20260510<TRNAMT>-7.00<FITID>Z<MEMO>PADARIA</STMTTRN></OFX>'), 'c'); expect(ofx[0].ja).toBeTruthy()
+  })
+  it('duas compras iguais no mesmo dia são duas', () => { let d = base(); const b = banco({ linhas: linhas(tx('1', -5)) }); d = porNoApp(d, chegou(d, b)); expect(novos(chegou(d, banco({ linhas: linhas(tx('1', -5), tx('2', -5)) }))).map(x => x.fit)).toEqual(['pg:2']) })
+  it('o que ficou de fora não volta, e conta sem destino não aparece', () => { const l = linhas(tx('1', -5)); expect(novos(chegou(base(), banco({ linhas: l, vistos: ['pg:1'] })))).toHaveLength(0); expect(chegou(base(), banco({ linhas: l, contas: [{ id: 'ac', item: A, nome: 'x', cartao: false, para: '' }] }))).toHaveLength(0) })
+  const luz: Compromisso = { id: 'luz', nome: 'Luz', direcao: 'pagar', valor: 9000, inicio: '2026-05-08', repete: 'mensal', categoriaId: 'casa' }
+  it('conta cadastrada é paga uma vez; só o valor igual vira pergunta', () => {
+    let d: Data = { ...base(), compromissos: [luz] }; const l = linhas(tx('1', -90, { description: 'PAG LUZ SA' }), tx('2', -90, { description: 'Loja' }))
+    const xs = chegou(d, banco({ linhas: l })), p = xs.find(x => x.fit === 'pg:1')!; expect(p.paga).toMatchObject({ certo: true })
+    d = porNoApp(d, xs.map(x => ({ ...x, pagar: x.paga?.certo }))); expect(d.lancamentos.filter(x => x.compromissoId === 'luz')).toMatchObject([{ fit: 'pg:1', valor: 9000 }]); expect(d.lancamentos).toHaveLength(2)
+    expect(chegou({ ...base(), compromissos: [luz] }, banco({ linhas: linhas(tx('2', -90, { description: 'Loja' })) }))[0].paga).toMatchObject({ certo: false })
+  })
+  it('fatura do cartão vira transferência; dinheiro entre contas suas vem desmarcado', () => {
+    const d: Data = { ...base(), compromissos: [{ ...luz, id: 'f', nome: 'Fatura', cartaoId: 'k', valor: 30000 }] }, xs = chegou(d, banco({ linhas: linhas(tx('1', -300, { description: 'Pagamento de fatura' }), tx('2', -50, { category: 'Same person transfer' })) }))
+    expect(novos(xs).map(x => x.fit)).toEqual(['pg:1']); expect(porNoApp(d, novos(xs).map(x => ({ ...x, pagar: true }))).lancamentos).toMatchObject([{ tipo: 'transferencia', paraContaId: 'k', fit: 'pg:1' }])
+  })
+  it('aprende com quem recebeu, mas não com um Pix sem nome', () => {
+    const d = base(), j = { tipo: 'gasto' as const, valor: 1, data: '2026-05-02', contaId: 'c', categoriaId: 'beleza', criadoEm: '' }
+    d.lancamentos = [{ ...j, id: 'a', descricao: 'Pix enviado SHPP BRASIL' }, { ...j, id: 'b', descricao: 'Pix enviado' }]
+    const xs = chegou(d, banco({ linhas: linhas(tx('1', -40, { description: 'Pix enviado SHPP BRASIL' }), tx('2', -41, { description: 'Pix enviado' })) }))
+    expect(xs.find(x => x.fit === 'pg:1')!.categoriaId).toBe('beleza'); expect(xs.find(x => x.fit === 'pg:2')!.categoriaId).toBeUndefined()
+  })
+})
+describe('buscar', () => {
+  const idas: string[] = []; let falha = false
+  beforeEach(() => { idas.length = 0; falha = false; vi.stubGlobal('fetch', async (u: string, o: RequestInit) => {
+    const url = new URL(u); idas.push(`${o.method} ${url.pathname}${url.search}`); const r = (j: unknown, status = 200) => new Response(JSON.stringify(j), { status })
+    if (url.pathname === '/auth') return JSON.parse(o.body as string).clientSecret === 'errado' ? r({ codeDescription: 'CLIENT_KEYS_UNAUTHORIZED' }, 401) : r({ apiKey: 'k' })
+    if (falha && u.includes(B)) return r({}, 500)
+    if (url.pathname === '/accounts') return r({ results: url.searchParams.get('itemId') === A ? [{ id: 'ac', type: 'BANK', name: 'Conta', balance: 10.5 }] : [{ id: 'cc', type: 'CREDIT', name: 'Cartão', balance: 99 }] })
+    if (url.pathname.startsWith('/items/')) return r({ connector: { name: 'Nubank' }, status: 'UPDATED' })
+    return r(url.searchParams.get('after') ? { results: [tx('2', -2)], next: null } : { results: [tx('1', -1), tx('0', -9, { date: '2026-04-01T12:00:00.000Z' })], next: `?accountId=${url.searchParams.get('accountId')}&after=x` }) }) })
+  afterEach(() => vi.unstubAllGlobals())
+  it('segue as páginas, sugere a conta e respeita a data de começo', async () => {
+    const r = await buscar(banco({ contas: [], itens: [A, B] }), base(), HOJE)
+    expect(r.contas).toMatchObject([{ id: 'ac', nome: 'Nubank · Conta', para: 'c', saldo: 1050 }, { id: 'cc', cartao: true, para: 'k' }]); expect(r.linhas.map(l => l.fit)).toEqual(['pg:1', 'pg:2', 'pg:1', 'pg:2']); expect(r.erro).toBeUndefined()
+    expect(idas).toContain('GET /v2/transactions?accountId=ac&dateFrom=2026-05-01')
+  })
+  it('um banco com problema não apaga o que ele já tinha mandado', async () => { falha = true; const r = await buscar(banco({ itens: [A, B], contas: [{ id: 'cc', item: B, nome: 'Outro', cartao: true, para: 'k' }], linhas: [{ data: '2026-05-02', valor: -1, descricao: 'x', fit: 'pg:z', origem: 'cc' }] }), base(), HOJE); expect(r.linhas.some(l => l.fit === 'pg:z')).toBe(true); expect(r.erro).toMatch(/500/); expect(r.contas).toHaveLength(2) })
+  it('chave errada explica o que fazer', async () => { const e = await buscar(banco({ segredo: 'errado' }), base(), HOJE).catch(x => x); expect(explicarErro(e)).toMatch(/não aceitou/); expect(explicarErro(new ErroBanco(401, 'CLIENT_SECRET_EXPIRED'))).toMatch(/venceu/) })
+  it('hora de buscar e ponto de partida', () => { const n = 1e12; expect(horaDeBuscar(banco({ em: n }), n + 7 * 3_600_000)).toBe(true); expect(horaDeBuscar(banco({ em: n, tentou: n + 7 * 3_600_000 }), n + 7.5 * 3_600_000)).toBe(false); expect(desdePadrao(base(), HOJE)).toBe(HOJE); expect(palpite({ ...base(), contas: [conta('c', 'Nubank'), conta('i', 'Inter')] }, 'Banco Inter', false)).toBe('i') })
+})

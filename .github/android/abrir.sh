@@ -33,6 +33,7 @@ timeout 40 adb exec-out screencap -p > saida/tela.png
 abrir 15; conferir reaberto
 echo "ligações com os serviços do Google: $(adb shell dumpsys activity providers | grep -E "$P" | grep -iE "gms" | sort -u | head -5)"
 conferir cupom
+T=120 conferir banco
 sleep 5; timeout 40 adb exec-out screencap -p > saida/reaberto.png
 echo "== atalho e compartilhar de outro app"
 timeout 60 adb shell am start -W -n $P/.MainActivity --es atalho gasto; conferir janela 'Novo lançamento'

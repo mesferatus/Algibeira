@@ -28,6 +28,15 @@ if (modo === 'procurar') { await js(`window.dispatchEvent(new CustomEvent('algib
 if (modo === 'janela') { await ate(`janela com ${versao}`, `(m => m && (m.innerText + [...m.querySelectorAll('input')].map(i => i.value).join(' ')).includes('${versao}'))([...document.querySelectorAll('.overlay .modal')].at(-1))`); process.exit(0) }
 // uma foto de cupom desenhada aqui: o leitor de texto do APK precisa achar o total
 if (modo === 'cupom') { const lido = await js(`(async () => { const c = document.createElement('canvas'); c.width = 700; c.height = 420; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 700, 420); g.fillStyle = '#000'; g.font = '34px monospace'; ['PADARIA EXEMPLO', '20/12/2026 08:15', 'PAO FRANCES     5,00', 'TOTAL R$       10,49'].forEach((t, i) => g.fillText(t, 30, 70 + i * 80)); try { return JSON.stringify(await Capacitor.Plugins.Aparelho.lerFoto({ base64: c.toDataURL('image/png').split(',')[1] })) } catch (e) { return 'erro: ' + e.message + ' ' + (e.code ?? '') } })()`); console.log('texto lido da foto:', lido); process.exit(/TOTAL.*10,49/.test(lido) ? 0 : 1) }
+// a chamada de verdade à Pluggy, com chaves inventadas: a resposta dela tem de chegar pelo Android e virar o aviso certo na tela
+if (modo === 'banco') {
+  const cod = '00000000-0000-4000-8000-000000000000', clica = t => js(`[...document.querySelectorAll('.main button')].find(b => b.innerText.includes('${t}') && !b.disabled)?.click()`)
+  await js(`window.dispatchEvent(new CustomEvent('algibeira:ir', { detail: 'ajustes' }))`); await ate('Meus bancos nos Ajustes', `[...document.querySelectorAll('.main button')].some(b => b.innerText.includes('Meus bancos'))`); await clica('Meus bancos'); await ate('campos das chaves', `document.querySelectorAll('.passos').length > 0`); await new Promise(r => setTimeout(r, 1000))
+  await js(`(() => { const f = document.querySelector('.passos').parentElement.querySelector('form'); for (const c of f.querySelectorAll('input, textarea')) { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(c), 'value').set.call(c, '${cod}'); c.dispatchEvent(new Event('input', { bubbles: true })) } setTimeout(() => f.requestSubmit(), 500) })()`)
+  console.log('direto do WebView:', await js(`fetch('https://api.pluggy.ai/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then(r => 'respondeu ' + r.status, e => 'recusou ' + e.message)`))
+  await ate('a Pluggy respondeu às chaves inventadas', `document.querySelector('.main [role=alert]')?.innerText.length > 5`, 60); console.log('aviso:', await js(`document.querySelector('.main [role=alert]').innerText`))
+  await ate('aviso certo', `document.querySelector('.main [role=alert]').innerText.includes('não aceitou')`, 1); process.exit(0)
+}
 if (modo === 'reaberto') { await ate('reabriu com os dados', `!document.querySelector('.ob') && /R\\$\\s*\\d/.test(document.querySelector('.hero')?.innerText ?? '')`); process.exit(0) }
 await ate('boas-vindas', `document.body.innerText.includes('Eu sou o Gibi')`)
 await toca('Continuar'); await ate('começo', `document.body.innerText.includes('Como quer começar')`)

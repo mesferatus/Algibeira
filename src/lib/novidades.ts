@@ -1,5 +1,9 @@
 /** O que mudou em cada versão, da mais nova para a mais antiga. */
 export const NOVIDADES: { id: string; itens: [string, string][] }[] = [
+  { id: '2026-12-30a', itens: [
+    ['🏦', 'Meus bancos, nos Ajustes: os gastos chegam do banco e você só confere. Grátis para até 5 bancos'],
+    ['🧾', 'O app reconhece quando um lançamento do banco é uma conta sua e já dá ela como paga'],
+  ] },
   { id: '2026-12-29a', itens: [
     ['🏦', 'Dinheiro guardado agora sai do saldo da conta. O Início mostra os dois: na conta e guardado'],
     ['📈', 'Investimento novo pode sair direto da conta'],

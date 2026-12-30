@@ -53,7 +53,7 @@ async function desembrulhar(v: Cifrado, c: Chave): Promise<unknown> {
 }
 export const guardar = async (k: string, v: unknown) => kvSet(k, chave ? await embrulhar(v, chave) : v)
 export async function pegar<T>(k: string): Promise<T | undefined> { const v = await kvGet<unknown>(k); if (!eCifrado(v)) return v as T | undefined; return chave ? await desembrulhar(v, chave) as T : undefined }
-const extras = async () => ['backups', ...await kvKeys('anexo:')]
+const extras = async () => ['backups', 'banco', ...await kvKeys('anexo:')]
 
 /** Liga a cifra. Só apaga a cópia sem senha depois de ler a cifrada de volta e conferir que é igual. */
 export async function ligarCofre(senha: string, json: string, apagarAberta: () => Promise<void>): Promise<void> {

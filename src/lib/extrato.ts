@@ -2,9 +2,12 @@
 import type { Data, Lancamento } from './types'
 import { adivinharCategoria, plano } from './frase'
 import { daysBetween } from './date'
+import { agenda, mais, type Vencimento } from './contas'
+import { quitar } from './quitar'
+import { uid } from './padrao'
 
-export interface Linha { data: string; valor: number; descricao: string; /** código do banco, único por lançamento */ fit?: string }
-export type Achado = Linha & { categoriaId?: string; /** já existe no app */ ja?: Lancamento; /** pagamento de fatura ou transferência entre contas suas */ interno?: boolean }
+export interface Linha { data: string; valor: number; descricao: string; /** código do banco, único por lançamento */ fit?: string; /** categoria sugerida pelo banco, se o app não souber uma melhor */ pista?: string; /** o banco diz que é entre contas suas */ entreSuas?: boolean; /** recado do Pix ou o que a pessoa escreveu na conferência */ obs?: string }
+export type Achado = Linha & { categoriaId?: string; /** já existe no app */ ja?: Lancamento; /** pagamento de fatura ou transferência entre contas suas */ interno?: boolean; /** conta do app de onde saiu ou onde entrou */ conta: string; /** é o pagamento desta conta cadastrada; certo = o nome também bate */ paga?: { v: Vencimento; certo: boolean }; /** já foi conferido antes */ visto?: boolean }
 
 const dia = (s: string): string | null => {
   const x = s.trim(); let m = /^(\d{4})-?(\d{2})-?(\d{2})/.exec(x), r = m && [m[1], m[2], m[3]]
@@ -57,15 +60,51 @@ export const lerExtrato = (t: string): Linha[] => /<STMTTRN>/i.test(t) ? lerOfx(
  * Prepara para a conferência. Numa fatura de cartão em que as compras vêm positivas, inverte o sinal.
  * Repetido = mesmo código do banco, ou mesmo valor e tipo na mesma conta com até 3 dias de diferença (cada lançamento só casa uma vez).
  */
-export function preparar(d: Data, linhas: Linha[], contaId: string): Achado[] {
-  const cartao = d.contas.find(c => c.id === contaId)?.tipo === 'cartao', pos = linhas.filter(l => l.valor > 0).length, vira = cartao && pos > linhas.length / 2
-  const usados = new Set<string>(), meus = d.lancamentos.filter(l => l.contaId === contaId || l.paraContaId === contaId)
-  return linhas.map(x => ({ ...x, valor: vira ? -x.valor : x.valor })).sort((a, b) => b.data.localeCompare(a.data)).map(x => {
+/** `pronto`: os sinais já vêm certos (direto do banco), e `de` é o começo do período que o banco mandou */
+export function preparar(d: Data, linhas: Linha[], contaId: string, { pronto = false, de = '', usadas = new Set<string>() } = {}): Achado[] {
+  const cartao = d.contas.find(c => c.id === contaId)?.tipo === 'cartao', pos = linhas.filter(l => l.valor > 0).length, vira = !pronto && cartao && pos > linhas.length / 2
+  const usados = new Set<string>(), meus = d.lancamentos.filter(l => l.contaId === contaId || l.paraContaId === contaId), fits = new Set(linhas.map(l => l.fit)), primeiro = linhas.reduce((m, l) => l.data < m ? l.data : m, '9999')
+  const direto = (f?: string) => !!f?.startsWith('pg:')
+  /** sem código, ou com código de outra origem (arquivo × banco direto), ou de uma versão que o banco trocou: pode ser o mesmo */
+  const livre = (l: Lancamento, x: Linha) => !l.fit || !fits.has(l.fit) && (direto(l.fit) !== direto(x.fit) || direto(x.fit) && l.data >= (de || primeiro))
+  const xs = linhas.map(x => ({ ...x, valor: vira ? -x.valor : x.valor })).sort((a, b) => b.data.localeCompare(a.data))
+  // primeiro quem tem o mesmo código; só o que sobrar é comparado por valor e data
+  const mesmo = xs.map(x => { const l = x.fit ? meus.find(l => l.fit === x.fit && !usados.has(l.id)) : undefined; if (l) usados.add(l.id); return l })
+  const contas = xs.length ? agenda(d, mais(primeiro, -PERTO), mais(xs[0].data, PERTO)).filter(v => !v.pago && !v.c.exemplo && v.valor > 0) : []
+  return xs.map((x, i) => {
     const sai = x.valor < 0, v = Math.abs(x.valor), serve = (l: Lancamento) => !usados.has(l.id) && l.valor === v && (l.contaId === contaId && l.tipo !== 'entrada') === sai
-    const ja = meus.find(l => x.fit && l.fit === x.fit && !usados.has(l.id)) ?? meus.filter(l => !l.fit && serve(l) && Math.abs(daysBetween(l.data, x.data)) <= 3).sort((a, b) => Math.abs(daysBetween(a.data, x.data)) - Math.abs(daysBetween(b.data, x.data)))[0]
+    const ja = mesmo[i] ?? meus.filter(l => livre(l, x) && serve(l) && Math.abs(daysBetween(l.data, x.data)) <= 3).sort((a, b) => Math.abs(daysBetween(a.data, x.data)) - Math.abs(daysBetween(b.data, x.data)))[0]
     if (ja) usados.add(ja.id)
-    const interno = /pagamento (de |da )?fatura|pagamento recebido|pagto.*cartao|aplicacao|resgate/.test(plano(x.descricao)) || undefined
-    return { ...x, ja, interno, categoriaId: interno ? undefined : adivinharCategoria(d, x.descricao, sai ? 'gasto' : 'entrada', x.descricao) }
+    const n = plano(x.descricao), interno = x.entreSuas || /pagamento (de |da )?fatura|pagamento recebido|pagto.*cartao|aplicacao|resgate/.test(n) || undefined
+    const paga = ja || cartao && !sai ? undefined : contaPaga(contas, usadas, x, n, !!interno, contaId)
+    if (paga?.certo) usadas.add(chaveVenc(paga.v))
+    const pista = x.pista && d.categorias.some(c => c.id === x.pista && c.tipo === (sai ? 'gasto' : 'entrada')) ? x.pista : undefined
+    return { ...x, conta: contaId, ja, interno, paga, categoriaId: interno || SEM_NOME.test(n) ? undefined : adivinharCategoria(d, x.descricao, sai ? 'gasto' : 'entrada', x.descricao) ?? pista }
   })
 }
-export const virarLancamento = (x: Achado, contaId: string, id: string): Lancamento => ({ id, tipo: x.valor < 0 ? 'gasto' : 'entrada', valor: Math.abs(x.valor), data: x.data, descricao: x.descricao, contaId, categoriaId: x.categoriaId, fit: x.fit, criadoEm: new Date().toISOString() })
+const PERTO = 10
+/** "Pix enviado", sem dizer para quem: o que valeu para um não ensina nada sobre o outro */
+const SEM_NOME = /^(pix|ted|doc|transferencia|transf|enviad[ao]|recebid[ao]|realizad[ao]|por|via|[\s\-:.]|\d)+$/
+/** Pix, transferência e lojas que vendem de tudo: o nome não diz o que foi */
+export const naoDiz = (s: string) => /\b(pix|ted|transf\w*|shopee|shpp|mercado ?livre|mercado ?pago|amazon|aliexpress|shein|magalu|temu|pagseguro|picpay)\b/.test(plano(s))
+export const chaveVenc = (v: Vencimento) => `${v.c.id}|${v.chave}`
+/** A conta cadastrada que este lançamento paga: mesmo valor (ou o nome, se ela varia) e vencimento a até 10 dias. Sem o nome bater, é só uma sugestão. */
+function contaPaga(contas: Vencimento[], usadas: Set<string>, x: Linha, n: string, interno: boolean, contaId: string): Achado['paga'] {
+  const v = Math.abs(x.valor), dir = x.valor < 0 ? 'pagar' : 'receber', dist = (c: Vencimento) => Math.abs(daysBetween(c.ref, x.data))
+  const nome = (c: Vencimento) => c.c.cartaoId ? interno : plano(c.c.nome).split(/\W+/).some(p => p.length > 2 && !/^(conta|pagamento|mensal|dos|das|para|com)$/.test(p) && new RegExp(`\\b${p}`).test(n))
+  const xs = contas.filter(c => c.c.direcao === dir && !usadas.has(chaveVenc(c)) && dist(c) <= PERTO && c.c.cartaoId !== contaId && !!c.c.cartaoId === (interno && dir === 'pagar'))
+    .map(c => ({ v: c, certo: nome(c), igual: c.valor === v })).filter(c => c.igual || c.certo && c.v.c.varia && !c.v.c.cartaoId && v > c.v.valor / 2 && v < c.v.valor * 2)
+    .sort((a, b) => Number(b.certo) - Number(a.certo) || Number(b.igual) - Number(a.igual) || dist(a.v) - dist(b.v))
+  return xs[0] && { v: xs[0].v, certo: xs[0].certo }
+}
+export const virarLancamento = (x: Achado, contaId: string, id: string): Lancamento => ({ id, tipo: x.valor < 0 ? 'gasto' : 'entrada', valor: Math.abs(x.valor), data: x.data, descricao: x.descricao, contaId, categoriaId: x.categoriaId, fit: x.fit, ...(x.obs ? { obs: x.obs } : {}), criadoEm: new Date().toISOString() })
+/** Põe no app o que foi escolhido: conta cadastrada é dada como paga (fatura vira transferência); o resto entra como lançamento. O que já existia só ganha o código do banco. */
+export function porNoApp(d: Data, xs: (Achado & { pagar?: boolean })[], ja: Achado[] = []): Data {
+  const marca = new Map(ja.filter(x => x.ja && x.fit && x.ja.fit !== x.fit && (!x.ja.fit || x.fit.startsWith('pg:'))).map(x => [x.ja!.id, x.fit!]))
+  let r: Data = marca.size ? { ...d, lancamentos: d.lancamentos.map(l => marca.has(l.id) ? { ...l, fit: marca.get(l.id) } : l) } : d
+  for (const x of xs) {
+    if (x.pagar && x.paga) { const p = quitar(r, x.paga.v, Math.abs(x.valor), x.conta, x.data); if (p !== r) { const novo = p.lancamentos[p.lancamentos.length - 1]; r = { ...p, lancamentos: p.lancamentos.map(l => l === novo ? { ...l, fit: x.fit, ...(x.obs ? { obs: x.obs } : {}) } : l) }; continue } }
+    r = { ...r, lancamentos: [...r.lancamentos, virarLancamento(x, x.conta, uid())] }
+  }
+  return r
+}
