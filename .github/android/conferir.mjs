@@ -35,7 +35,9 @@ if (modo === 'banco') {
   await js(`(() => { const f = document.querySelector('.passos').parentElement.querySelector('form'); for (const c of f.querySelectorAll('input, textarea')) { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(c), 'value').set.call(c, '${cod}'); c.dispatchEvent(new Event('input', { bubbles: true })) } setTimeout(() => f.requestSubmit(), 500) })()`)
   console.log('direto do WebView:', await js(`fetch('https://api.pluggy.ai/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then(r => 'respondeu ' + r.status, e => 'recusou ' + e.message)`))
   await ate('a Pluggy respondeu às chaves inventadas', `document.querySelector('.main [role=alert]')?.innerText.length > 5`, 60); console.log('aviso:', await js(`document.querySelector('.main [role=alert]').innerText`))
-  await ate('aviso certo', `document.querySelector('.main [role=alert]').innerText.includes('não aceitou')`, 1); process.exit(0)
+  await ate('aviso certo', `document.querySelector('.main [role=alert]').innerText.includes('não aceitou')`, 1)
+  // volta para o Início: os passos seguintes procuram o saldo na tela em que o app reabre
+  await js(`window.dispatchEvent(new CustomEvent('algibeira:ir', { detail: 'inicio' }))`); await ate('de volta ao Início', `!!document.querySelector('.hero .big')`); await new Promise(r => setTimeout(r, 3000)); process.exit(0)
 }
 if (modo === 'reaberto') { await ate('reabriu com os dados', `!document.querySelector('.ob') && /R\\$\\s*\\d/.test(document.querySelector('.hero')?.innerText ?? '')`); process.exit(0) }
 await ate('boas-vindas', `document.body.innerText.includes('Eu sou o Gibi')`)
