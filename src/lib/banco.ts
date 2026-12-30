@@ -130,6 +130,8 @@ async function guardados(item: string, chave: string, b: Banco, d: Data): Promis
 }
 /** uma volta completa: contas, saldos e lançamentos. Banco que falha não apaga o que já tinha chegado dos outros. */
 export async function buscar(b: Banco, d: Data, hoje = today()): Promise<Pick<Banco, 'contas' | 'linhas' | 'erro' | 'em'>> {
+  // conexão trocada: a conta nova herda o lugar da antiga, senão ela pareceria ocupado
+  const daqui = b.contas.filter(c => b.itens.includes(c.item)), antigas = b.contas.filter(c => !b.itens.includes(c.item) && !c.repete && c.para)
   const contas: ContaBanco[] = [], linhas: Banco['linhas'] = [], avisos = new Set<string>(); let boas = 0, moeda = 0
   const fica = (item: string) => { const cs = b.contas.filter(c => c.item === item); contas.push(...cs); linhas.push(...b.linhas.filter(l => cs.some(c => c.id === l.origem))) }
   const chave = await entrar(b), min = desdeOComeco(hoje), de = b.desde > min ? b.desde : min
@@ -141,10 +143,11 @@ export async function buscar(b: Banco, d: Data, hoje = today()): Promise<Pick<Ba
     if (!cs.length) { if (b.contas.some(c => c.item === item)) { fica(item); avisos.add(PRECISA_AUTORIZAR) } else if (!vencida) avisos.add(semContas(estado, semItem)); continue }
     // a versão 36 podia pôr a poupança no lugar da conta corrente, e a 38, uma poupança vazia no lugar do cofrinho: nesses casos, sugere de novo
     const trocada = !b.acertado && cs.some(c => ePoupanca(c) && d.contas.some(x => x.id === b.contas.find(y => y.id === txt(c.id))?.para && x.tipo !== 'poupanca')), vazia = new Set(b.acertado ? [] : cs.filter(c => ePoupanca(c) && !num(c.balance)).map(c => txt(c.id)))
+    const heranca = (numero: string, cartao: boolean, nome: string) => { if (trocada) return undefined; const n = numero.replace(/\W/g, ''), xs = antigas.filter(x => x.cartao === cartao && ![...contas, ...novas].some(y => y.para === x.para)), y = xs.find(x => n.length > 3 && x.chave?.endsWith(`|${n}`)) ?? xs.find(x => x.nome === nome); return y?.para }
     for (const c of cs) {
       const id = txt(c.id); if (!id) continue
       const cartao = txt(c.type) === 'CREDIT', poupanca = ePoupanca(c), base = poupanca ? 'Poupança' : txt(c.marketingName) || txt(c.name) || (cartao ? 'Cartão' : 'Conta'), nome = banco && !plano(base).includes(plano(banco)) ? `${banco} · ${base}` : base, antes = b.contas.find(x => x.id === id), saldo = num(c.balance)
-      const para = antes && !antes.repete && !trocada && !vazia.has(id) ? antes.para : palpite(d, nome, cartao, [...(trocada ? [] : b.contas), ...contas, ...novas].map(x => x.para), poupanca); novas.push({ id, item, nome, cartao, para, ...(saldo === undefined ? {} : { saldo: Math.round(saldo * 100) }) })
+      const para = antes && !antes.repete && !trocada && !vazia.has(id) ? antes.para : heranca(txt(c.number), cartao, nome) ?? palpite(d, nome, cartao, [...(trocada ? [] : daqui), ...contas, ...novas].map(x => x.para), poupanca); novas.push({ id, item, nome, cartao, para, ...(saldo === undefined ? {} : { saldo: Math.round(saldo * 100) }) })
       const nc = novas[novas.length - 1], numero = txt(c.number).replace(/\W/g, ''), marca = numero.length > 3 ? `${cartao ? 'k' : 'c'}|${plano(banco)}|${numero}` : ''; if (marca) nc.chave = marca
       const outras = contas.filter(x => x.item !== item && x.cartao === cartao && !x.repete)
       if (marca && outras.some(x => x.chave === marca)) { nc.repete = true; nc.para = ''; continue }
@@ -224,7 +227,11 @@ export async function desligarBanco() { passe = null; mostra({ b: null }); await
 export async function ligarBanco(id: string, segredo: string, itens: string[], d: Data) {
   const b: Banco = { id: id.trim(), segredo: segredo.trim(), itens, contas: est.b?.contas ?? [], desde: desdeOComeco(), linhas: est.b?.linhas ?? [], vistos: est.b?.vistos ?? [] }
   mostra({ ocupado: true })
-  try { const r = await buscar(b, d); await gravar({ ...b, ...r, tentou: Date.now() }); return r.contas.length > 0 }
+  try { const r = await buscar(b, d), jeitoDe = (l: Linha) => `${l.data}|${l.valor}|${l.descricao}`, eram = new Set(b.vistos), antes = new Map<string, number>()
+    // o que já tinha sido conferido na conexão antiga não volta como novidade só porque o código mudou
+    for (const l of b.linhas) if (eram.has(l.fit!) && !r.linhas.some(x => x.fit === l.fit)) antes.set(jeitoDe(l), (antes.get(jeitoDe(l)) ?? 0) + 1)
+    for (const l of antes.size ? r.linhas : []) { const k = jeitoDe(l), n = antes.get(k) ?? 0; if (n && !eram.has(l.fit!)) { eram.add(l.fit!); antes.set(k, n - 1) } }
+    await gravar({ ...b, ...r, vistos: [...eram].slice(-8000), tentou: Date.now() }); return r.contas.length > 0 }
   catch (e) { throw new Error(explicarErro(e), { cause: e }) } finally { mostra({ ocupado: false }) }
 }
 /** ao abrir o app: a Pluggy atualiza uma vez por dia, então de seis em seis horas basta; se falhou, espera uma */

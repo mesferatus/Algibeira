@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { alinhar, buscar, chegou, comDiaDoBanco, diaDaqui, explicarErro, ErroBanco, horaDeBuscar, lerItens, lerTransacao, manterCofrinho, novos, palpite, periodo, pistaDe, sobras, type Banco } from '../lib/banco'
+import { alinhar, buscar, chegou, comDiaDoBanco, diaDaqui, explicarErro, ErroBanco, estadoBanco, horaDeBuscar, lerItens, lerTransacao, ligarBanco, manterCofrinho, novos, palpite, periodo, pistaDe, sobras, type Banco } from '../lib/banco'
 import { lerExtrato, porNoApp, preparar } from '../lib/extrato'
 import { naConta, saldoConta } from '../lib/contas'
 import { vazio } from '../lib/padrao'
@@ -52,6 +52,19 @@ describe('conferir', () => {
     d.lancamentos = [{ ...j, id: 'a', descricao: 'Pix enviado SHPP BRASIL' }, { ...j, id: 'b', descricao: 'Pix enviado' }]
     const xs = chegou(d, banco({ linhas: linhas(tx('1', -40, { description: 'Pix enviado SHPP BRASIL' }), tx('2', -41, { description: 'Pix enviado' })) }))
     expect(xs.find(x => x.fit === 'pg:1')!.categoriaId).toBe('beleza'); expect(xs.find(x => x.fit === 'pg:2')!.categoriaId).toBeUndefined()
+  })
+})
+vi.mock('../lib/idb', () => ({ kvGet: async () => undefined, kvSet: async () => undefined, kvDel: async () => undefined, kvKeys: async () => [] }))
+describe('trocar a conexão', () => {
+  it('a conta nova fica no lugar da antiga e nada entra em dobro nem volta como novidade', async () => {
+    vi.stubGlobal('fetch', async (u: string) => { const c = new URL(u), novo = u.includes(B) || u.includes('=n'), r = (j: unknown) => new Response(JSON.stringify(j)); const p = novo ? 'n' : 'v'
+      return c.pathname === '/auth' ? r({ apiKey: 'k' }) : c.pathname === '/accounts' ? r({ results: [{ id: `${p}p`, type: 'BANK', subtype: 'SAVINGS_ACCOUNT', name: 'x', balance: 0 }, { id: `${p}c`, type: 'BANK', name: 'Conta', number: '123/4567-8', balance: 10 }, ...(novo ? [{ id: 'nk', type: 'CREDIT', name: 'Cartão', number: '9999', balance: 5 }] : [])] }) : c.pathname.startsWith('/items/') ? r({ connector: { name: 'Itaú' } }) : c.pathname === '/investments' ? r({ results: [] })
+        : r({ results: u.includes('=nk') || u.includes(`=${p}p`) ? [] : [1, 2, 3, 3].map((v, i) => tx(`${p}${i}`, -v, { date: new Date(Date.now() - 5 * 86400000).toISOString() })), next: null }) })
+    let d: Data = { ...base(), contas: [conta('c', 'Conta principal'), conta('outra', 'Outra'), conta('k', 'Cartão', 'cartao')] }
+    await ligarBanco('i', 's', [A], d); const b = () => estadoBanco().b!; b().contas.find(c => c.id === 'vc')!.para = 'c'
+    const xs = novos(chegou(d, b())); expect(xs).toHaveLength(4); d = porNoApp(d, xs.slice(0, 3)); b().vistos = xs.map(x => x.fit!)
+    await ligarBanco('', '', [B], d).catch(() => undefined); await ligarBanco('i', 's', [B], d)
+    expect(b().contas.map(c => [c.id, c.para])).toEqual([['np', ''], ['nc', 'c'], ['nk', 'k']]); expect(novos(chegou(d, b()))).toHaveLength(0); expect(chegou(d, b()).filter(x => x.ja)).toHaveLength(3); vi.unstubAllGlobals()
   })
 })
 describe('buscar', () => {
