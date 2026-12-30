@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { buscar, chegou, desdePadrao, diaDaqui, explicarErro, ErroBanco, horaDeBuscar, lerItens, lerTransacao, novos, palpite, pistaDe, type Banco } from '../lib/banco'
+import { alinhar, buscar, chegou, comDiaDoBanco, diaDaqui, explicarErro, ErroBanco, horaDeBuscar, lerItens, lerTransacao, novos, palpite, periodo, pistaDe, sobras, type Banco } from '../lib/banco'
 import { lerExtrato, porNoApp, preparar } from '../lib/extrato'
+import { naConta } from '../lib/contas'
 import { vazio } from '../lib/padrao'
 import type { Compromisso, Conta, Data } from '../lib/types'
 
@@ -89,8 +90,25 @@ describe('buscar', () => {
   it('poupança vem antes da conta corrente e não toma o lugar dela; aplicação automática não vira gasto', async () => {
     vi.stubGlobal('fetch', async (u: string) => { const c = new URL(u), r = (j: unknown) => new Response(JSON.stringify(j)); return c.pathname === '/auth' ? r({ apiKey: 'k' }) : c.pathname === '/accounts' ? r({ results: [{ id: 'p', type: 'BANK', subtype: 'SAVINGS_ACCOUNT', name: 'x', balance: 5 }, { id: 'cc', type: 'BANK', subtype: 'CHECKING_ACCOUNT', name: 'Conta Corrente', balance: 100, bankData: { automaticallyInvestedBalance: 100 } }] }) : c.pathname.startsWith('/items/') ? r({}) : r({ results: [], next: null }) })
     const d = { ...base(), contas: [conta('principal', 'Conta principal'), conta('k', 'Cartão', 'cartao')] }, x = await buscar(banco({ contas: [] }), d, HOJE); expect(x.contas).toMatchObject([{ id: 'p', nome: 'Poupança', para: '' }, { id: 'cc', para: 'principal', saldo: 10000 }])
+    // quem ligou na versão 36 ficou com as duas trocadas
+    const antes = (acertado: boolean) => banco({ acertado, contas: [{ id: 'p', item: A, nome: 'x', cartao: false, para: 'principal' }, { id: 'cc', item: A, nome: 'y', cartao: false, para: '' }] }); expect((await buscar(antes(false), d, HOJE)).contas.map(c => c.para)).toEqual(['', 'principal']); expect((await buscar(antes(true), d, HOJE)).contas.map(c => c.para)).toEqual(['principal', ''])
     const xs = chegou(base(), banco({ linhas: linhas(tx('1', -50, { description: 'APL APLIC AUT MAIS' }), tx('2', 0.1, { description: 'REND PAGO APLIC AUT MAIS' })) })); expect(novos(xs).map(l => l.fit)).toEqual(['pg:2'])
   })
   it('chave errada explica o que fazer', async () => { const e = await buscar(banco({ segredo: 'errado' }), base(), HOJE).catch(x => x); expect(explicarErro(e)).toMatch(/não aceitou/); expect(explicarErro(new ErroBanco(401, 'CLIENT_SECRET_EXPIRED'))).toMatch(/venceu/) })
-  it('hora de buscar e ponto de partida', () => { const n = 1e12; expect(horaDeBuscar(banco({ em: n }), n + 7 * 3_600_000)).toBe(true); expect(horaDeBuscar(banco({ em: n, tentou: n + 7 * 3_600_000 }), n + 7.5 * 3_600_000)).toBe(false); expect(desdePadrao(base(), HOJE)).toBe(HOJE); expect(palpite({ ...base(), contas: [conta('c', 'Nubank'), conta('i', 'Inter')] }, 'Banco Inter', false)).toBe('i') })
+  it('hora de buscar e ponto de partida', () => { const n = 1e12; expect(horaDeBuscar(banco({ em: n }), n + 7 * 3_600_000)).toBe(true); expect(horaDeBuscar(banco({ em: n, tentou: n + 7 * 3_600_000 }), n + 7.5 * 3_600_000)).toBe(false); expect(palpite({ ...base(), contas: [conta('c', 'Nubank'), conta('i', 'Inter')] }, 'Banco Inter', false)).toBe('i') })
+})
+describe('deixar o app igual ao banco', () => {
+  const l = (id: string, valor: number, data: string, p: object = {}) => ({ id, tipo: 'gasto' as const, valor, data, descricao: id, contaId: 'c', criadoEm: id, ...p })
+  const b = () => banco({ contas: [{ id: 'ac', item: A, nome: 'Nubank', cartao: false, para: 'c', saldo: 50000 }], linhas: linhas(tx('1', -10, { date: '2026-05-01T00:00:00.000Z' }), tx('2', -20), tx('3', 300)) })
+  it('acha o que sobra e o repetido, sem mexer no que é de fora do período, recente ou ligado a uma conta', () => {
+    const d = base(); d.lancamentos = [l('certo', 2000, '2026-05-09'), l('igual', 2000, '2026-05-10'), l('errado', 777, '2026-05-06'), l('antigo', 5, '2026-04-20'), l('ontem', 900, '2026-05-19'), l('pagou', 800, '2026-05-07', { compromissoId: 'x', ref: '2026-05-07' }), l('outra', 1, '2026-05-06', { contaId: 'k' })]
+    const xs = chegou(d, b()); expect(periodo(b(), 'c')).toEqual({ de: '2026-05-01', ate: '2026-05-10' })
+    expect(sobras(d, b(), xs, HOJE).map(s => [s.l.id, s.repetido, s.preso]).sort()).toEqual([['certo', true, false], ['errado', false, false], ['pagou', false, true]])
+  })
+  it('o saldo fica o do banco, com o guardado à parte e o que você acabou de anotar', () => {
+    const d: Data = { ...base(), envelopes: [{ id: 'e', nome: 'Cofre', icone: '', cor: '' }], movs: [{ id: 'm', envelopeId: 'e', valor: 10000, data: '2026-05-02' }] }; d.lancamentos = [l('hoje', 1500, HOJE), l('velho', 3000, '2026-05-02')]
+    const r = alinhar(d, b(), HOJE); expect(naConta(r, 'c', HOJE)).toBe(48500); expect(alinhar(r, b(), HOJE)).toBe(r)
+    expect(alinhar(d, banco(), HOJE)).toBe(d) // sem saldo do banco, não mexe
+  })
+  it('o que já estava anotado fica com o dia do banco', () => { const d = base(); d.lancamentos = [l('m', 2000, '2026-05-08')]; const xs = chegou(d, b()); expect(comDiaDoBanco(d, xs).lancamentos[0].data).toBe('2026-05-10') })
 })

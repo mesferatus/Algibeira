@@ -7,14 +7,14 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core'
 import { guardar, pegar } from './cofre'
 import { kvDel } from './idb'
-import { mais } from './contas'
-import { today } from './date'
+import { mais, naConta } from './contas'
+import { daysBetween, today } from './date'
 import { plano } from './frase'
 import { preparar, type Achado, type Linha } from './extrato'
-import type { Data } from './types'
+import type { Data, Lancamento } from './types'
 
 export interface ContaBanco { id: string; item: string; nome: string; cartao: boolean; saldo?: number; /** banco e número: a mesma conta em duas conexões entra uma vez só */ chave?: string; repete?: boolean; /** conta do app que recebe os lançamentos; vazio = não usar */ para: string }
-export interface Banco { id: string; segredo: string; itens: string[]; contas: ContaBanco[]; desde: string; linhas: (Linha & { origem: string })[]; /** já conferidos: não voltam a ser oferecidos */ vistos: string[]; em?: number; tentou?: number; erro?: string }
+export interface Banco { id: string; segredo: string; itens: string[]; contas: ContaBanco[]; desde: string; linhas: (Linha & { origem: string })[]; /** já conferidos: não voltam a ser oferecidos */ vistos: string[]; em?: number; tentou?: number; erro?: string; /** a pessoa já acertou o app pelo banco: daí em diante o saldo segue o de lá */ acertado?: boolean }
 
 const K = 'banco', BASE = 'https://api.pluggy.ai', HORA = 3_600_000
 export const MARCA = 'pg:'
@@ -112,26 +112,28 @@ export function palpite(d: Data, nome: string, cartao: boolean, usadas: string[]
   const pelonome = vivas.filter(c => plano(c.nome).split(/\W+/).some(p => p.length > 2 && !/^(conta|cartao|banco|principal|corrente|poupanca|credito)$/.test(p) && n.includes(p)))
   return pelonome.length === 1 ? pelonome[0].id : vivas.length === 1 ? vivas[0].id : ''
 }
-/** o que veio antes de usar o app já está no saldo inicial: começa no primeiro lançamento, no máximo 60 dias atrás */
-export function desdePadrao(d: Data, hoje = today()) { const min = mais(hoje, -60), xs = d.lancamentos.filter(l => !l.exemplo && l.data >= min && l.data <= hoje).map(l => l.data).sort(); return xs[0] ?? hoje }
-
+/** a Pluggy guarda até 12 meses */
+export const desdeOComeco = (hoje = today()) => mais(hoje, -365)
 /** sem o número da conta, duas são a mesma quando mandam os mesmos lançamentos (três ou mais) */
 const jeito = (ls: Linha[]) => ls.length < 3 ? '' : ls.map(l => `${l.data}|${l.valor}|${l.descricao}`).sort().join('\n')
+const ePoupanca = (c: Obj) => txt(c.type) !== 'CREDIT' && (txt(c.subtype) === 'SAVINGS_ACCOUNT' || /poupan/i.test(`${txt(c.name)} ${txt(c.marketingName)}`))
 /** uma volta completa: contas, saldos e lançamentos. Banco que falha não apaga o que já tinha chegado dos outros. */
 export async function buscar(b: Banco, d: Data, hoje = today()): Promise<Pick<Banco, 'contas' | 'linhas' | 'erro' | 'em'>> {
   const contas: ContaBanco[] = [], linhas: Banco['linhas'] = [], avisos = new Set<string>(); let boas = 0, moeda = 0
   const fica = (item: string) => { const cs = b.contas.filter(c => c.item === item); contas.push(...cs); linhas.push(...b.linhas.filter(l => cs.some(c => c.id === l.origem))) }
-  const chave = await entrar(b), min = mais(hoje, -90), de = b.desde > min ? b.desde : min
+  const chave = await entrar(b), min = desdeOComeco(hoje), de = b.desde > min ? b.desde : min
   for (const item of b.itens) try {
     const cs = lista(await pedir(`/accounts?itemId=${encodeURIComponent(item)}`, chave)), novas: ContaBanco[] = [], ls: Banco['linhas'] = []
     // o nome do banco e o aviso de autorização vencida vêm daqui; se não vier, segue sem
     let semItem = 0; const it = obj(await pedir(`/items/${encodeURIComponent(item)}`, chave).catch(e => { semItem = e instanceof ErroBanco ? e.status : 0 })), banco = txt(obj(it.connector).name).replace(/^(meu ?pluggy|pluggy passport)$/i, ''), estado = txt(it.status)
     const vencida = estado === 'LOGIN_ERROR' || /AUTHORIZATION_EXPIRED/.test(txt(obj(it.error).code)); if (vencida) avisos.add(PRECISA_AUTORIZAR)
     if (!cs.length) { if (b.contas.some(c => c.item === item)) { fica(item); avisos.add(PRECISA_AUTORIZAR) } else if (!vencida) avisos.add(semContas(estado, semItem)); continue }
+    // a versão 36 podia pôr a poupança no lugar da conta corrente: nesse caso, sugere tudo de novo
+    const trocada = !b.acertado && cs.some(c => ePoupanca(c) && d.contas.some(x => x.id === b.contas.find(y => y.id === txt(c.id))?.para && x.tipo !== 'poupanca'))
     for (const c of cs) {
       const id = txt(c.id); if (!id) continue
-      const cartao = txt(c.type) === 'CREDIT', poupanca = !cartao && (txt(c.subtype) === 'SAVINGS_ACCOUNT' || /poupan/i.test(`${txt(c.name)} ${txt(c.marketingName)}`)), base = poupanca ? 'Poupança' : txt(c.marketingName) || txt(c.name) || (cartao ? 'Cartão' : 'Conta'), nome = banco && !plano(base).includes(plano(banco)) ? `${banco} · ${base}` : base, antes = b.contas.find(x => x.id === id), saldo = num(c.balance)
-      const para = antes && !antes.repete ? antes.para : palpite(d, nome, cartao, [...b.contas, ...contas, ...novas].map(x => x.para), poupanca); novas.push({ id, item, nome, cartao, para, ...(saldo === undefined ? {} : { saldo: Math.round(saldo * 100) }) })
+      const cartao = txt(c.type) === 'CREDIT', poupanca = ePoupanca(c), base = poupanca ? 'Poupança' : txt(c.marketingName) || txt(c.name) || (cartao ? 'Cartão' : 'Conta'), nome = banco && !plano(base).includes(plano(banco)) ? `${banco} · ${base}` : base, antes = b.contas.find(x => x.id === id), saldo = num(c.balance)
+      const para = antes && !antes.repete && !trocada ? antes.para : palpite(d, nome, cartao, [...(trocada ? [] : b.contas), ...contas, ...novas].map(x => x.para), poupanca); novas.push({ id, item, nome, cartao, para, ...(saldo === undefined ? {} : { saldo: Math.round(saldo * 100) }) })
       const nc = novas[novas.length - 1], numero = txt(c.number).replace(/\W/g, ''), marca = numero.length > 3 ? `${cartao ? 'k' : 'c'}|${plano(banco)}|${numero}` : ''; if (marca) nc.chave = marca
       const outras = contas.filter(x => x.item !== item && x.cartao === cartao && !x.repete)
       if (marca && outras.some(x => x.chave === marca)) { nc.repete = true; nc.para = ''; continue }
@@ -156,6 +158,40 @@ export function chegou(d: Data, b: Banco | null): Achado[] {
 }
 export const novos = (xs: Achado[]) => xs.filter(x => !x.ja && !x.visto && (!x.interno || x.paga?.certo))
 
+// ---------------- deixar o app igual ao banco ----------------
+/** o que o banco mandou de cada conta do app: do primeiro ao último dia */
+export const periodo = (b: Banco, para: string) => { const ids = b.contas.filter(c => c.para === para).map(c => c.id), ds = b.linhas.filter(l => ids.includes(l.origem)).map(l => l.data).sort(); return ds.length ? { de: ds[0], ate: ds[ds.length - 1] } : undefined }
+export interface Sobra { l: Lancamento; /** repetido: há outro igual que já é o do banco */ repetido: boolean; /** ligado a uma conta, dívida, investimento ou transferência: só sai se a pessoa marcar */ preso: boolean }
+/** o que está no app, no período que o banco cobre, e o banco não tem. Os últimos dias ficam de fora: o banco demora a mostrar. */
+export function sobras(d: Data, b: Banco, xs: Achado[], hoje = today()): Sobra[] {
+  const casados = new Map(xs.filter(x => x.ja).map(x => [x.ja!.id, x])), limite = mais(hoje, -3), out: Sobra[] = []
+  for (const para of new Set(b.contas.map(c => c.para))) {
+    const p = para && periodo(b, para); if (!p) continue
+    const meus = d.lancamentos.filter(l => l.contaId === para || l.paraContaId === para)
+    for (const l of meus) {
+      if (casados.has(l.id) || out.some(s => s.l.id === l.id) || l.data < p.de || l.data > hoje) continue
+      const v = l.contaId === para && l.tipo !== 'entrada' ? -l.valor : l.valor, repetido = xs.some(x => x.conta === para && x.ja && x.valor === v && Math.abs(daysBetween(x.data, l.data)) <= 3)
+      if (l.data > limite && !repetido) continue
+      // partes de um gasto separado em categorias nasceram juntas
+      const parte = meus.some(o => o !== l && o.criadoEm && o.criadoEm === l.criadoEm && o.data === l.data && o.descricao === l.descricao && o.categoriaId !== l.categoriaId)
+      out.push({ l, repetido, preso: parte || l.tipo === 'transferencia' || !!(l.compromissoId || l.dividaId || l.investimentoId || l.proventoDe || l.reembolsoDe) })
+    }
+  }
+  return out.sort((a, z) => z.l.data.localeCompare(a.l.data))
+}
+/** O saldo do app passa a ser o do banco, mexendo só no saldo inicial. O que foi anotado à mão nos últimos dias e o banco ainda não mostrou continua valendo. */
+export function alinhar(d: Data, b: Banco, hoje = today()): Data {
+  const novo = new Map<string, number>()
+  for (const para of new Set(b.contas.map(c => c.para))) {
+    const cs = b.contas.filter(c => c.para === para && !c.repete), conta = d.contas.find(c => c.id === para); if (!conta || conta.tipo === 'cartao' || cs.some(c => c.cartao || c.saldo === undefined)) continue
+    const recente = d.lancamentos.filter(l => !l.fit && l.data <= hoje && l.data >= mais(hoje, -2) && (l.contaId === para || l.paraContaId === para)).reduce((s, l) => s + (l.contaId === para && l.tipo !== 'entrada' ? -l.valor : l.valor), 0)
+    const falta = cs.reduce((s, c) => s + c.saldo!, 0) + recente - naConta(d, para, hoje); if (falta) novo.set(para, conta.saldoInicial + falta)
+  }
+  return novo.size ? { ...d, contas: d.contas.map(c => novo.has(c.id) ? { ...c, saldoInicial: novo.get(c.id)! } : c) } : d
+}
+/** já anotado à mão: fica com o dia do banco */
+export const comDiaDoBanco = (d: Data, xs: Achado[]): Data => { const dia = new Map(xs.filter(x => x.ja && !x.ja.fit && x.ja.data !== x.data).map(x => [x.ja!.id, x.data])); return dia.size ? { ...d, lancamentos: d.lancamentos.map(l => dia.has(l.id) ? { ...l, data: dia.get(l.id)! } : l) } : d }
+
 // ---------------- guardado neste aparelho ----------------
 export interface EstadoBanco { b: Banco | null; ocupado: boolean }
 let est: EstadoBanco = { b: null, ocupado: false }, lido = false
@@ -169,18 +205,25 @@ export async function mudarBanco(p: Partial<Banco>) { if (est.b) await gravar({ 
 export async function desligarBanco() { passe = null; mostra({ b: null }); await kvDel(K) }
 /** devolve false quando as chaves valem mas nenhuma conta veio ainda: fica guardado, e o app tenta de novo sozinho */
 export async function ligarBanco(id: string, segredo: string, itens: string[], d: Data) {
-  const b: Banco = { id: id.trim(), segredo: segredo.trim(), itens, contas: est.b?.contas ?? [], desde: est.b?.desde ?? desdePadrao(d), linhas: est.b?.linhas ?? [], vistos: est.b?.vistos ?? [] }
+  const b: Banco = { id: id.trim(), segredo: segredo.trim(), itens, contas: est.b?.contas ?? [], desde: desdeOComeco(), linhas: est.b?.linhas ?? [], vistos: est.b?.vistos ?? [] }
   mostra({ ocupado: true })
   try { const r = await buscar(b, d); await gravar({ ...b, ...r, tentou: Date.now() }); return r.contas.length > 0 }
   catch (e) { throw new Error(explicarErro(e), { cause: e }) } finally { mostra({ ocupado: false }) }
 }
 /** ao abrir o app: a Pluggy atualiza uma vez por dia, então de seis em seis horas basta; se falhou, espera uma */
 export const horaDeBuscar = (b: Banco | null, agora = Date.now()) => !!b && Math.abs(agora - (b.em ?? 0)) > 6 * HORA && Math.abs(agora - (b.tentou ?? 0)) > HORA
-export async function atualizarBanco(d: () => Data) {
+let rodando: Promise<void> | null = null
+export function atualizarBanco(d: () => Data): Promise<void> { return rodando ??= volta(d).finally(() => { rodando = null }) }
+/** puxa tudo que o banco liberar, desde o começo; devolve o erro, se não conseguiu */
+export async function puxarTudo(d: () => Data): Promise<string | undefined> {
+  await rodando; const antes = Date.now(); await mudarBanco({ desde: desdeOComeco() }); await atualizarBanco(d)
+  return (est.b?.em ?? 0) >= antes ? undefined : est.b?.erro ?? 'Não consegui buscar agora. Tente de novo em alguns minutos.'
+}
+async function volta(d: () => Data) {
   const b = est.b; if (!b || est.ocupado) return
   mostra({ ocupado: true })
-  try { const r = await buscar(b, d()); if (est.b) await gravar({ ...est.b, ...r, contas: r.contas.map(c => c.repete ? c : ({ ...c, para: est.b!.contas.find(x => x.id === c.id && !x.repete)?.para ?? c.para })), tentou: Date.now() }) }
+  try { const r = await buscar(b, d()); if (est.b) await gravar({ ...est.b, ...r, contas: r.contas.map(c => { const eu = (y: Banco) => y.contas.find(x => x.id === c.id)?.para, agora = eu(est.b!); return agora !== undefined && agora !== eu(b) ? { ...c, para: agora } : c }), tentou: Date.now() }) }
   catch (e) { await mudarBanco({ erro: explicarErro(e), tentou: Date.now() }) } finally { mostra({ ocupado: false }) }
 }
 /** conferidos: os que entraram e os que ficaram de fora não voltam a aparecer como novidade */
-export const conferidos = (fits: string[]) => mudarBanco({ vistos: [...new Set([...est.b?.vistos ?? [], ...fits])].slice(-4000) })
+export const conferidos = (fits: string[], mais: Partial<Banco> = {}) => mudarBanco({ ...mais, vistos: [...new Set([...est.b?.vistos ?? [], ...fits])].slice(-8000) })

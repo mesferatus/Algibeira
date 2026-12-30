@@ -448,11 +448,11 @@ test('ajustes: a atualização fica à vista, responde ali mesmo e pode ser desl
 })
 test('meus bancos: liga, confere o que chegou, lembra a categoria e dá a conta como paga', async ({ page }) => {
   const id = '11111111-1111-4111-8111-111111111111', dia = new Date().toISOString().slice(0, 10), h = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }
-  const tx = (i: string, valor: number, description: string) => ({ id: i, amount: -valor, type: 'DEBIT', status: 'POSTED', date: `${dia}T00:00:00.000Z`, description, currencyCode: 'BRL' }); let liberado = false, lista = [tx('a', 30, 'Pix enviado Shopee'), tx('b', 45, 'Pix enviado Shopee'), tx('c', 80, 'Conta Internet')]
+  const tx = (i: string, valor: number, description: string) => ({ id: i, amount: -valor, type: 'DEBIT', status: 'POSTED', date: `${dia}T00:00:00.000Z`, description, currencyCode: 'BRL' }); const velho = new Date(Date.now() - 20 * 86400000).toISOString().slice(0, 10); let liberado = false, lista = [{ ...tx('v', 50, 'Mercado Azul'), date: `${velho}T00:00:00.000Z` }, tx('a', 30, 'Pix enviado Shopee'), tx('b', 45, 'Pix enviado Shopee'), tx('c', 80, 'Conta Internet')]
   await page.route('https://api.pluggy.ai/**', r => {
     const q = r.request(), u = new URL(q.url()); if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: h })
     if (u.pathname === '/auth') { const ok = q.postDataJSON().clientSecret === 'segredo-certo'; return r.fulfill({ status: ok ? 200 : 401, headers: h, json: ok ? { apiKey: 'k' } : {} }) }
-    return r.fulfill({ headers: h, json: u.pathname === '/accounts' ? { results: liberado ? [{ id: 'conta', type: 'BANK', name: 'Conta', balance: 1000 }] : [] } : u.pathname.startsWith('/items') ? { connector: { name: 'Banco Azul' } } : { results: lista, next: null } })
+    return r.fulfill({ headers: h, json: u.pathname === '/accounts' ? { results: liberado ? [{ id: 'conta', type: 'BANK', name: 'Conta', balance: 640 }] : [] } : u.pathname.startsWith('/items') ? { connector: { name: 'Banco Azul' } } : { results: lista, next: null } })
   })
   await entrar(page); await ir(page, 'Contas'); await page.locator('.head').getByRole('button', { name: '+ Conta' }).click(); let j = janela(page)
   await j.getByLabel(/^(Nome|O que é)/).first().fill('Internet'); await j.getByLabel(/^Valor/).first().fill('8000'); await j.getByRole('button', { name: 'Salvar' }).click(); await expect(j).toBeHidden()
@@ -460,10 +460,14 @@ test('meus bancos: liga, confere o que chegou, lembra a categoria e dá a conta 
   await page.getByLabel('Client ID').fill(id); await page.getByLabel('Client Secret').fill('errado'); await page.getByLabel(/Código da conexão/).fill(id); await page.getByRole('button', { name: 'Ligar', exact: true }).click(); await expect(page.getByRole('alert')).toContainText('não aceitou')
   await page.getByLabel('Client Secret').fill('segredo-certo'); await page.getByRole('button', { name: 'Ligar', exact: true }).click(); // chaves certas, banco ainda não liberado: fica guardado e basta tentar de novo
   await expect(page.getByText(/não está liberada para o app/)).toBeVisible(); liberado = true; await page.getByRole('button', { name: 'Buscar agora' }).click(); await expect(page.getByLabel('Banco Azul · Conta')).toBeVisible()
-  await ir(page, 'Início'); await page.getByRole('button', { name: 'Conferir' }).click(); j = janela(page)
+  // um gasto que o banco não tem, no meio do período
+  await page.evaluate(dia => { const d = JSON.parse(localStorage.getItem('algibeira:data')!); d.lancamentos.push({ id: 'errado', tipo: 'gasto', valor: 77700, data: dia, descricao: 'Digitei errado', contaId: d.contas[0].id, criadoEm: 'x' }); d.updatedAt = new Date(Date.now() + 1000).toISOString(); localStorage.setItem('algibeira:data', JSON.stringify(d)); localStorage.setItem('algibeira:view', 'inicio') }, new Date(Date.now() - 10 * 86400000).toISOString().slice(0, 10)); await page.reload()
+  await page.getByRole('button', { name: 'Ver', exact: true }).click(); j = janela(page)
+  await expect(j.getByRole('region', { name: 'Sai do app' })).toContainText('Digitei errado'); await expect(j.getByText(/O saldo passa de/)).toContainText('640,00')
   await expect(j.getByRole('button', { name: /Paga “Internet”/ })).toHaveAttribute('aria-pressed', 'true')
   const cat = j.getByLabel('Categoria de Pix enviado Shopee'); await cat.first().selectOption('casa'); await expect(cat.nth(1)).toHaveValue('casa'); await cat.nth(1).selectOption('beleza'); await expect(cat.first()).toHaveValue('casa')
-  await j.getByLabel('O que foi: Pix enviado Shopee').first().fill('capinha'); await j.getByRole('button', { name: 'Pôr 3 lançamentos' }).click(); await expect(hero(page)).toHaveText(/845,00/); await expect(page.getByRole('button', { name: 'Conferir' })).toHaveCount(0)
+  await j.getByLabel('O que foi: Pix enviado Shopee').first().fill('capinha'); await j.getByRole('button', { name: 'Acertar', exact: true }).click(); await expect(hero(page)).toHaveText(/640,00/); await expect(page.locator('.banco-f')).toHaveCount(0)
+  await ir(page, 'Gastos'); await filtros(page); await page.getByRole('button', { name: 'Lixeira' }).click(); await expect(janela(page)).toContainText('Digitei errado'); await page.keyboard.press('Escape')
   // no dia seguinte chega mais um: a loja já vem com a última categoria, e o que entrou não volta
   lista = [...lista, tx('d', 12, 'Pix enviado Shopee')]; await page.evaluate(() => { localStorage.setItem('algibeira:view', 'ajustes') }); await page.reload(); await page.getByRole('button', { name: /Meus bancos/ }).click(); await page.getByRole('button', { name: 'Buscar agora' }).click()
   await page.getByRole('button', { name: 'Conferir 1 novo' }).click(); await expect(janela(page).getByLabel('Categoria de Pix enviado Shopee')).toHaveValue(/casa|beleza/)

@@ -1,6 +1,7 @@
 /** O que mudou em cada versão, da mais nova para a mais antiga. */
 export const NOVIDADES: { id: string; itens: [string, string][] }[] = [
   { id: '2026-12-30b', itens: [
+    ['🏦', 'Acertar pelo banco: puxa tudo que o banco liberar, mostra o que entra e o que sai, e iguala o saldo'],
     ['💰', 'O saldo do Início mostra só o dinheiro da conta. Poupança e guardado ficam à parte'],
     ['🏦', 'Meus bancos guarda as chaves e diz o que falta quando o banco ainda não foi liberado'],
   ] },

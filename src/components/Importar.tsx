@@ -3,9 +3,13 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { contaPadrao, useBrl, useStore } from '../lib/store'
 import { chaveVenc, decodificar, lerExtrato, naoDiz, porNoApp, preparar, type Achado, type Linha } from '../lib/extrato'
 import { PdfComSenha, lerFatura, linhasDoPdf } from '../lib/pdf'
-import { perguntar } from './Dialogo'
+import { avisar, perguntar } from './Dialogo'
 import { logErro } from '../lib/diag'
-import { chegou, conferidos, estadoBanco } from '../lib/banco'
+import { alinhar, chegou, comDiaDoBanco, conferidos, estadoBanco, periodo, sobras } from '../lib/banco'
+import { remover } from '../lib/remover'
+import { makeBackup } from '../lib/backup'
+import { naConta } from '../lib/contas'
+import type { Data } from '../lib/types'
 import { lembrarDe } from '../lib/lembrar'
 import { irPara } from '../lib/nav'
 import { fmt } from '../lib/date'
@@ -13,10 +17,10 @@ import { Btn, Modal, plural } from './ui'
 import { Campo, EscolheCategoria, EscolheConta } from './campos'
 
 /** Extrato do banco ou fatura do cartão: escolhe o arquivo, confere e só entra o que é novo. Com `banco`, confere o que chegou direto do banco. */
-export function Importar({ aberto, fechar, texto, arquivo, banco }: { aberto: boolean; fechar: () => void; texto?: string; arquivo?: File; banco?: boolean }) {
+export function Importar({ aberto, fechar, texto, arquivo, banco, acerto }: { aberto: boolean; fechar: () => void; texto?: string; arquivo?: File; banco?: boolean; /** deixa o app igual ao banco: põe o que falta, tira o que sobra e acerta o saldo */ acerto?: boolean }) {
   const { data, mudar } = useStore(), brl = useBrl(), arq = useRef<HTMLInputElement>(null)
   const [linhas, setLinhas] = useState<Linha[] | null>(() => texto ? lerExtrato(texto) : null), [conta, setConta] = useState(contaPadrao(data)), [sem, setSem] = useState<Set<number>>(new Set()), [com, setCom] = useState<Set<number>>(new Set()), [cats, setCats] = useState<Record<number, string>>({}), [n, setN] = useState(80), [pagas, setPagas] = useState<Record<number, boolean>>({}), [fora, setFora] = useState(false), [obs, setObs] = useState<Record<number, string>>({})
-  const xs = useMemo<Achado[]>(() => banco ? chegou(data, estadoBanco().b).filter(x => !x.ja) : linhas ? preparar(data, linhas, conta) : [], [linhas, conta, banco]) // eslint-disable-line react-hooks/exhaustive-deps
+  const xs = useMemo<Achado[]>(() => banco ? chegou(data, estadoBanco().b).filter(x => !x.ja).map(x => acerto ? { ...x, visto: false } : x) : linhas ? preparar(data, linhas, conta) : [], [linhas, conta, banco, acerto]) // eslint-disable-line react-hooks/exhaustive-deps
   /** a conta cadastrada que este lançamento paga, se a pessoa deixou marcado; cada vencimento é pago uma vez só */
   const paga = (i: number) => { const p = xs[i].paga; return !!p && (pagas[i] ?? p.certo) }
   const vai = (i: number) => com.has(i) || !sem.has(i) && !xs[i].ja && !xs[i].visto && (!xs[i].interno || paga(i)), escolhidos = xs.map((x, i) => ({ x, i })).filter(({ i }) => vai(i)), repetidos = xs.filter(x => x.ja).length
@@ -29,9 +33,18 @@ export function Importar({ aberto, fechar, texto, arquivo, banco }: { aberto: bo
   const abrirArq = async (f?: File) => { if (f) { let ls: Linha[] | null; if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') { setLendo(true); try { ls = await doPdf(f) } catch (e) { logErro('ler pdf', e); ls = [] } setLendo(false); if (!ls) return } else ls = lerExtrato(decodificar(await f.arrayBuffer())); setLinhas(ls); setSem(new Set()); setCom(new Set()); setCats({}) } }
   useEffect(() => { void abrirArq(arquivo) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const marcaPaga = (i: number) => { const k = chaveVenc(xs[i].paga!.v), liga = !paga(i); setPagas(o => ({ ...o, ...(liga ? Object.fromEntries(xs.flatMap((y, j) => j !== i && y.paga && chaveVenc(y.paga.v) === k ? [[j, false]] : [])) : {}), [i]: liga })) }
+  const sobra = useMemo(() => acerto && estadoBanco().b ? sobras(data, estadoBanco().b!, chegou(data, estadoBanco().b)) : [], [acerto]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [saem, setSaem] = useState<Set<string>>(() => new Set(sobra.filter(s => !s.preso).map(s => s.l.id)))
+  const oQueEntra = () => escolhidos.map(({ x, i }) => ({ ...x, categoriaId: (i in cats ? cats[i] : x.categoriaId) || undefined, obs: (obs[i] ?? x.obs)?.trim() || undefined, pagar: paga(i) }))
+  /** tira o que sobra, põe o que falta e acerta o saldo, tudo num passo só, que o Desfazer volta */
+  const acertar = (d: Data): Data => { const b = estadoBanco().b!, ja = chegou(d, b).filter(x => x.ja); return alinhar(porNoApp(comDiaDoBanco([...saem].reduce((r, id) => remover(r, 'lancamentos', id), d), ja), oQueEntra(), ja), b) }
+  const okAcerto = async () => {
+    try { await makeBackup(data, true) } catch { await avisar('Não consegui guardar uma cópia antes, então não mudei nada. Baixe um backup nos Ajustes e tente de novo.'); return }
+    mudar(acertar, 'App igual ao banco ✓'); void conferidos(xs.map(x => x.fit!), { acertado: true }).catch(e => logErro('banco', e)); fechar()
+  }
   const ok = () => {
-    const poe = escolhidos.map(({ x, i }) => ({ ...x, categoriaId: (i in cats ? cats[i] : x.categoriaId) || undefined, obs: (obs[i] ?? x.obs)?.trim() || undefined, pagar: paga(i) }))
-    if (poe.length || !banco) mudar(d => porNoApp(d, poe, banco ? chegou(d, estadoBanco().b).filter(x => x.ja) : xs), `${plural(poe.length, 'lançamento entrou', 'lançamentos entraram')} ✓`)
+    const poe = oQueEntra()
+    if (poe.length || !banco) mudar(d => { const b = estadoBanco().b, r = porNoApp(d, poe, banco ? chegou(d, b).filter(x => x.ja) : xs); return banco && b?.acertado ? alinhar(r, b) : r }, `${plural(poe.length, 'lançamento entrou', 'lançamentos entraram')} ✓`)
     if (banco) void conferidos(xs.map(x => x.fit!)).catch(e => logErro('banco', e))
     fechar()
   }
@@ -40,6 +53,18 @@ export function Importar({ aberto, fechar, texto, arquivo, banco }: { aberto: bo
     {vai(i) && x.paga && <button type="button" className={`chip imp-p ${paga(i) ? 'on' : ''}`} aria-pressed={paga(i)} onClick={() => marcaPaga(i)}>{paga(i) ? `${x.valor < 0 ? 'Paga' : 'É'} “${x.paga.v.c.nome}” de ${fmt(x.paga.v.ref)}` : `É a conta “${x.paga.v.c.nome}”?`}</button>}
     {vai(i) && !paga(i) && <EscolheCategoria rotulo={`Categoria de ${x.descricao}`} d={data} tipo={x.valor < 0 ? 'gasto' : 'entrada'} valor={i in cats ? cats[i] : x.categoriaId} onChange={c => setCats(o => ({ ...o, ...Object.fromEntries(xs.flatMap((y, k) => k === i || !(k in o) && y.descricao === x.descricao && (y.valor < 0) === (x.valor < 0) ? [[k, c]] : [])) }))} />}
     {vai(i) && !paga(i) && naoDiz(x.descricao) && <input className="input imp-o" aria-label={`O que foi: ${x.descricao}`} placeholder="O que foi? (se quiser)" maxLength={200} value={obs[i] ?? x.obs ?? ''} onChange={e => setObs(o => ({ ...o, [i]: e.target.value }))} />}</div>
+  if (acerto) {
+    const b = estadoBanco().b!, depois = aberto ? acertar(data) : data, contas = [...new Set(b.contas.map(c => c.para))].filter(p => data.contas.some(c => c.id === p && c.tipo !== 'cartao')), ano = (s: string) => `${fmt(s)}/${s.slice(0, 4)}`
+    return <Modal open={aberto} onClose={fechar} title="Acertar pelo banco" footer={<Btn variant="primary" onClick={() => void okAcerto()}>Acertar</Btn>}>
+      {[...new Set(b.contas.map(c => c.para))].map(p => { const q = periodo(b, p); return p && q ? <p key={p} style={{ margin: 0 }}><b>{nomeConta(p)}</b>: o banco mandou de {ano(q.de)} até {ano(q.ate)}.</p> : null })}
+      {contas.map(p => { const [x, y] = [naConta(data, p), naConta(depois, p)]; return <p key={p} style={{ margin: 0 }}>{x === y ? <>Saldo igual ao do banco: <b className="num">{brl(y)}</b></> : <>O saldo passa de {brl(x)} para <b className="num">{brl(y)}</b></>}</p> })}
+      <p className="muted" style={{ margin: 0 }}>Nada muda até você tocar em Acertar. Eu guardo uma cópia antes, dá para desfazer, e o que sai fica 30 dias na lixeira.</p>
+      {sobra.length > 0 && <section className="pilha" aria-label="Sai do app"><b>Sai do app ({saem.size} de {sobra.length})</b><small className="muted">Está no app, mas não no banco nesses dias. Desmarque o que for certo, como algo pago em dinheiro.</small>
+        <div>{sobra.map(({ l, repetido, preso }) => <div key={l.id} className="imp-l"><label><input type="checkbox" checked={saem.has(l.id)} onChange={() => setSaem(o => { const n = new Set(o); if (!n.delete(l.id)) n.add(l.id); return n })} /><span><b>{l.descricao}</b><small className="muted">{fmt(l.data)}/{l.data.slice(2, 4)} · {repetido ? 'repetido' : preso ? 'ligado a outra coisa, confira' : 'não está no banco'}</small></span><b className="num">{l.tipo === 'entrada' ? '+' : '−'}{brl(l.valor)}</b></label></div>)}</div></section>}
+      <section className="pilha" aria-label="Entra no app"><b>Entra no app ({escolhidos.length})</b>{xs.length > escolhidos.length && <small className="muted">Desmarcados: dinheiro que só mudou de lugar, como poupança, aplicação e fatura paga.</small>}
+        <div>{xs.slice(0, n).map(linha)}</div>{xs.length > n && <Btn variant="sm ghost" onClick={() => setN(n + 200)}>Ver mais {xs.length - n}</Btn>}</section>
+    </Modal>
+  }
   if (banco) {
     const idx = xs.map((_, i) => i), mostra = idx.filter(i => !xs[i].visto || fora), escondidos = idx.length - idx.filter(i => !xs[i].visto).length
     return <Modal open={aberto} onClose={fechar} title="Chegou do banco" footer={idx.length > escondidos || escolhidos.length ? <Btn variant="primary" onClick={ok}>{escolhidos.length ? `Pôr ${plural(escolhidos.length, 'lançamento', 'lançamentos')}` : 'Deixar todos de fora'}</Btn> : undefined}>
