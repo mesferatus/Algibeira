@@ -75,7 +75,7 @@ export function preparar(d: Data, linhas: Linha[], contaId: string, { pronto = f
     const sai = x.valor < 0, v = Math.abs(x.valor), serve = (l: Lancamento) => !usados.has(l.id) && l.valor === v && (l.contaId === contaId && l.tipo !== 'entrada') === sai
     const ja = mesmo[i] ?? meus.filter(l => livre(l, x) && serve(l) && Math.abs(daysBetween(l.data, x.data)) <= 3).sort((a, b) => Math.abs(daysBetween(a.data, x.data)) - Math.abs(daysBetween(b.data, x.data)))[0]
     if (ja) usados.add(ja.id)
-    const n = plano(x.descricao), interno = x.entreSuas || /pagamento (de |da )?fatura|pagamento recebido|pagto.*cartao|aplicacao|resgate/.test(n) || undefined
+    const n = plano(x.descricao), interno = x.entreSuas || /pagamento (de |da )?fatura|pagamento recebido|pagto.*cartao|aplicacao|resgate/.test(n) || /aplic\w* aut/.test(n) && !/rend/.test(n) || undefined
     const paga = ja || cartao && !sai ? undefined : contaPaga(contas, usadas, x, n, !!interno, contaId)
     if (paga?.certo) usadas.add(chaveVenc(paga.v))
     const pista = x.pista && d.categorias.some(c => c.id === x.pista && c.tipo === (sai ? 'gasto' : 'entrada')) ? x.pista : undefined

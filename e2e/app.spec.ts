@@ -448,17 +448,18 @@ test('ajustes: a atualização fica à vista, responde ali mesmo e pode ser desl
 })
 test('meus bancos: liga, confere o que chegou, lembra a categoria e dá a conta como paga', async ({ page }) => {
   const id = '11111111-1111-4111-8111-111111111111', dia = new Date().toISOString().slice(0, 10), h = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }
-  const tx = (i: string, valor: number, description: string) => ({ id: i, amount: -valor, type: 'DEBIT', status: 'POSTED', date: `${dia}T00:00:00.000Z`, description, currencyCode: 'BRL' }); let lista = [tx('a', 30, 'Pix enviado Shopee'), tx('b', 45, 'Pix enviado Shopee'), tx('c', 80, 'Conta Internet')]
+  const tx = (i: string, valor: number, description: string) => ({ id: i, amount: -valor, type: 'DEBIT', status: 'POSTED', date: `${dia}T00:00:00.000Z`, description, currencyCode: 'BRL' }); let liberado = false, lista = [tx('a', 30, 'Pix enviado Shopee'), tx('b', 45, 'Pix enviado Shopee'), tx('c', 80, 'Conta Internet')]
   await page.route('https://api.pluggy.ai/**', r => {
     const q = r.request(), u = new URL(q.url()); if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: h })
     if (u.pathname === '/auth') { const ok = q.postDataJSON().clientSecret === 'segredo-certo'; return r.fulfill({ status: ok ? 200 : 401, headers: h, json: ok ? { apiKey: 'k' } : {} }) }
-    return r.fulfill({ headers: h, json: u.pathname === '/accounts' ? { results: [{ id: 'conta', type: 'BANK', name: 'Conta', balance: 1000 }] } : u.pathname.startsWith('/items') ? { connector: { name: 'Banco Azul' } } : { results: lista, next: null } })
+    return r.fulfill({ headers: h, json: u.pathname === '/accounts' ? { results: liberado ? [{ id: 'conta', type: 'BANK', name: 'Conta', balance: 1000 }] : [] } : u.pathname.startsWith('/items') ? { connector: { name: 'Banco Azul' } } : { results: lista, next: null } })
   })
   await entrar(page); await ir(page, 'Contas'); await page.locator('.head').getByRole('button', { name: '+ Conta' }).click(); let j = janela(page)
   await j.getByLabel(/^(Nome|O que é)/).first().fill('Internet'); await j.getByLabel(/^Valor/).first().fill('8000'); await j.getByRole('button', { name: 'Salvar' }).click(); await expect(j).toBeHidden()
   await page.getByRole('button', { name: 'Gastos', exact: true }).first().click(); await filtros(page); await page.getByRole('button', { name: 'Importar extrato' }).click(); await page.getByRole('button', { name: 'Buscar direto do banco' }).click()
   await page.getByLabel('Client ID').fill(id); await page.getByLabel('Client Secret').fill('errado'); await page.getByLabel(/Código da conexão/).fill(id); await page.getByRole('button', { name: 'Ligar', exact: true }).click(); await expect(page.getByRole('alert')).toContainText('não aceitou')
-  await page.getByLabel('Client Secret').fill('segredo-certo'); await page.getByRole('button', { name: 'Ligar', exact: true }).click(); await expect(page.getByLabel('Banco Azul · Conta')).toBeVisible()
+  await page.getByLabel('Client Secret').fill('segredo-certo'); await page.getByRole('button', { name: 'Ligar', exact: true }).click(); // chaves certas, banco ainda não liberado: fica guardado e basta tentar de novo
+  await expect(page.getByText(/não está liberada para o app/)).toBeVisible(); liberado = true; await page.getByRole('button', { name: 'Buscar agora' }).click(); await expect(page.getByLabel('Banco Azul · Conta')).toBeVisible()
   await ir(page, 'Início'); await page.getByRole('button', { name: 'Conferir' }).click(); j = janela(page)
   await expect(j.getByRole('button', { name: /Paga “Internet”/ })).toHaveAttribute('aria-pressed', 'true')
   const cat = j.getByLabel('Categoria de Pix enviado Shopee'); await cat.first().selectOption('casa'); await expect(cat.nth(1)).toHaveValue('casa'); await cat.nth(1).selectOption('beleza'); await expect(cat.first()).toHaveValue('casa')

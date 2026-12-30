@@ -82,6 +82,15 @@ describe('buscar', () => {
     }
     for (const [a, b, igual, n] of [['0001/12345-6', '0001/12345-6', true, 3], ['0001/12345-6', '0001/99999-1', true, 6], [null, null, true, 3], [null, null, false, 6]] as const) { const r = await roda(a, b, igual); expect(r.linhas).toHaveLength(n); expect(r.contas.filter(c => c.repete)).toHaveLength(n === 3 ? 1 : 0) }
   })
+  it('conexão sem conta nenhuma diz o que falta, pelo que a Pluggy responde dela', async () => {
+    const roda = (item: object, status = 200) => { vi.stubGlobal('fetch', async (u: string) => { const c = new URL(u).pathname; return c === '/auth' ? new Response('{"apiKey":"k"}') : c === '/accounts' ? new Response('{"results":[],"total":0}') : new Response(JSON.stringify(item), { status }) }); return buscar(banco({ contas: [] }), base(), HOJE).then(r => r.erro) }
+    expect(await roda({}, 404)).toMatch(/Conexões na API.*404/); expect(await roda({ status: 'UPDATING' })).toMatch(/ainda está puxando/); expect(await roda({ status: 'UPDATED' })).toMatch(/UPDATED/); expect(await roda({ status: 'LOGIN_ERROR' })).toMatch(/reconecte/)
+  })
+  it('poupança vem antes da conta corrente e não toma o lugar dela; aplicação automática não vira gasto', async () => {
+    vi.stubGlobal('fetch', async (u: string) => { const c = new URL(u), r = (j: unknown) => new Response(JSON.stringify(j)); return c.pathname === '/auth' ? r({ apiKey: 'k' }) : c.pathname === '/accounts' ? r({ results: [{ id: 'p', type: 'BANK', subtype: 'SAVINGS_ACCOUNT', name: 'x', balance: 5 }, { id: 'cc', type: 'BANK', subtype: 'CHECKING_ACCOUNT', name: 'Conta Corrente', balance: 100, bankData: { automaticallyInvestedBalance: 100 } }] }) : c.pathname.startsWith('/items/') ? r({}) : r({ results: [], next: null }) })
+    const d = { ...base(), contas: [conta('principal', 'Conta principal'), conta('k', 'Cartão', 'cartao')] }, x = await buscar(banco({ contas: [] }), d, HOJE); expect(x.contas).toMatchObject([{ id: 'p', nome: 'Poupança', para: '' }, { id: 'cc', para: 'principal', saldo: 10000 }])
+    const xs = chegou(base(), banco({ linhas: linhas(tx('1', -50, { description: 'APL APLIC AUT MAIS' }), tx('2', 0.1, { description: 'REND PAGO APLIC AUT MAIS' })) })); expect(novos(xs).map(l => l.fit)).toEqual(['pg:2'])
+  })
   it('chave errada explica o que fazer', async () => { const e = await buscar(banco({ segredo: 'errado' }), base(), HOJE).catch(x => x); expect(explicarErro(e)).toMatch(/não aceitou/); expect(explicarErro(new ErroBanco(401, 'CLIENT_SECRET_EXPIRED'))).toMatch(/venceu/) })
   it('hora de buscar e ponto de partida', () => { const n = 1e12; expect(horaDeBuscar(banco({ em: n }), n + 7 * 3_600_000)).toBe(true); expect(horaDeBuscar(banco({ em: n, tentou: n + 7 * 3_600_000 }), n + 7.5 * 3_600_000)).toBe(false); expect(desdePadrao(base(), HOJE)).toBe(HOJE); expect(palpite({ ...base(), contas: [conta('c', 'Nubank'), conta('i', 'Inter')] }, 'Banco Inter', false)).toBe('i') })
 })

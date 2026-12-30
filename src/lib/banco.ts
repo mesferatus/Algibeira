@@ -26,7 +26,7 @@ export const lerItens = (s: string) => [...new Set((s.match(UUID) ?? []).map(x =
 export class ErroBanco extends Error { constructor(public status: number, public codigo = '') { super(`${status} ${codigo}`.trim()) } }
 type Obj = Record<string, unknown>
 const obj = (v: unknown): Obj => v && typeof v === 'object' ? v as Obj : {}
-const lista = (v: unknown) => Array.isArray(obj(v).results) ? (obj(v).results as unknown[]).map(obj) : []
+const lista = (v: unknown) => (Array.isArray(v) ? v : Array.isArray(obj(v).results) ? obj(v).results as unknown[] : []).map(obj)
 const txt = (v: unknown) => typeof v === 'string' ? v : ''
 const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v) ? v : undefined
 async function pedir(caminho: string, chave: string, corpo?: Obj): Promise<unknown> {
@@ -91,6 +91,10 @@ async function transacoes(conta: string, de: string, chave: string): Promise<Obj
 }
 
 const PRECISA_AUTORIZAR = 'Um dos bancos pediu autorização de novo. Abra o Pluggy Passport e reconecte.'
+/** as chaves valem, mas a conexão não trouxe conta nenhuma: o que falta depende do que a Pluggy diz dela */
+export const semContas = (estado: string, status = 0) => /UPDATING|MERGING/.test(estado) ? 'As chaves estão certas. A Pluggy ainda está puxando os dados do banco; eu tento de novo sozinho.'
+  : estado === 'WAITING_USER_INPUT' || estado === 'WAITING_USER_ACTION' ? 'As chaves estão certas, mas o banco espera uma confirmação sua. Abra o Pluggy Passport e termine a conexão.'
+    : `As chaves estão certas, mas esta conexão não está liberada para o app. No Passport, em Acesso via API, Conexões na API, escolha o banco, espere “Disponível na API” e copie o itemId dali. (Resposta da Pluggy: ${estado || status || 'sem detalhes'}, nenhuma conta)`
 export function explicarErro(e: unknown) {
   if (!(e instanceof ErroBanco)) return 'Não consegui falar com a Pluggy. Confira a internet; eu tento de novo sozinho.'
   if (/SECRET_EXPIRED/.test(e.codigo)) return 'O Client Secret venceu. Gere outro no Pluggy Passport e cole aqui.'
@@ -102,8 +106,9 @@ export function explicarErro(e: unknown) {
 }
 
 /** palpite de qual conta do app é esta: pelo nome do banco ou, se só houver uma do tipo, ela */
-export function palpite(d: Data, nome: string, cartao: boolean, usadas: string[] = []) {
-  const vivas = d.contas.filter(c => !c.arquivada && !c.exemplo && !usadas.includes(c.id) && (c.tipo === 'cartao') === cartao && c.tipo !== 'dinheiro' && c.tipo !== 'vale'), n = plano(nome)
+export function palpite(d: Data, nome: string, cartao: boolean, usadas: string[] = [], poupanca = false) {
+  // poupança do banco nunca cai na conta do dia a dia: sem uma poupança no app, fica em "Não usar"
+  const vivas = d.contas.filter(c => !c.arquivada && !c.exemplo && !usadas.includes(c.id) && c.tipo === (cartao ? 'cartao' : poupanca ? 'poupanca' : 'corrente')), n = plano(nome)
   const pelonome = vivas.filter(c => plano(c.nome).split(/\W+/).some(p => p.length > 2 && !/^(conta|cartao|banco|principal|corrente|poupanca|credito)$/.test(p) && n.includes(p)))
   return pelonome.length === 1 ? pelonome[0].id : vivas.length === 1 ? vivas[0].id : ''
 }
@@ -120,13 +125,13 @@ export async function buscar(b: Banco, d: Data, hoje = today()): Promise<Pick<Ba
   for (const item of b.itens) try {
     const cs = lista(await pedir(`/accounts?itemId=${encodeURIComponent(item)}`, chave)), novas: ContaBanco[] = [], ls: Banco['linhas'] = []
     // o nome do banco e o aviso de autorização vencida vêm daqui; se não vier, segue sem
-    const it = obj(await pedir(`/items/${encodeURIComponent(item)}`, chave).catch(() => undefined)), banco = txt(obj(it.connector).name).replace(/^(meu ?pluggy|pluggy passport)$/i, '')
-    if (txt(it.status) === 'LOGIN_ERROR' || /AUTHORIZATION_EXPIRED/.test(txt(obj(it.error).code))) avisos.add(PRECISA_AUTORIZAR)
-    if (!cs.length && b.contas.some(c => c.item === item)) { fica(item); avisos.add(PRECISA_AUTORIZAR); continue }
+    let semItem = 0; const it = obj(await pedir(`/items/${encodeURIComponent(item)}`, chave).catch(e => { semItem = e instanceof ErroBanco ? e.status : 0 })), banco = txt(obj(it.connector).name).replace(/^(meu ?pluggy|pluggy passport)$/i, ''), estado = txt(it.status)
+    const vencida = estado === 'LOGIN_ERROR' || /AUTHORIZATION_EXPIRED/.test(txt(obj(it.error).code)); if (vencida) avisos.add(PRECISA_AUTORIZAR)
+    if (!cs.length) { if (b.contas.some(c => c.item === item)) { fica(item); avisos.add(PRECISA_AUTORIZAR) } else if (!vencida) avisos.add(semContas(estado, semItem)); continue }
     for (const c of cs) {
       const id = txt(c.id); if (!id) continue
-      const cartao = txt(c.type) === 'CREDIT', base = txt(c.marketingName) || txt(c.name) || (cartao ? 'Cartão' : 'Conta'), nome = banco && !plano(base).includes(plano(banco)) ? `${banco} · ${base}` : base, antes = b.contas.find(x => x.id === id), saldo = num(c.balance)
-      const para = antes && !antes.repete ? antes.para : palpite(d, nome, cartao, [...b.contas, ...contas, ...novas].map(x => x.para)); novas.push({ id, item, nome, cartao, para, ...(saldo === undefined ? {} : { saldo: Math.round(saldo * 100) }) })
+      const cartao = txt(c.type) === 'CREDIT', poupanca = !cartao && (txt(c.subtype) === 'SAVINGS_ACCOUNT' || /poupan/i.test(`${txt(c.name)} ${txt(c.marketingName)}`)), base = poupanca ? 'Poupança' : txt(c.marketingName) || txt(c.name) || (cartao ? 'Cartão' : 'Conta'), nome = banco && !plano(base).includes(plano(banco)) ? `${banco} · ${base}` : base, antes = b.contas.find(x => x.id === id), saldo = num(c.balance)
+      const para = antes && !antes.repete ? antes.para : palpite(d, nome, cartao, [...b.contas, ...contas, ...novas].map(x => x.para), poupanca); novas.push({ id, item, nome, cartao, para, ...(saldo === undefined ? {} : { saldo: Math.round(saldo * 100) }) })
       const nc = novas[novas.length - 1], numero = txt(c.number).replace(/\W/g, ''), marca = numero.length > 3 ? `${cartao ? 'k' : 'c'}|${plano(banco)}|${numero}` : ''; if (marca) nc.chave = marca
       const outras = contas.filter(x => x.item !== item && x.cartao === cartao && !x.repete)
       if (marca && outras.some(x => x.chave === marca)) { nc.repete = true; nc.para = ''; continue }
@@ -162,11 +167,12 @@ const gravar = async (b: Banco) => { mostra({ b }); await guardar(K, b) }
 export async function carregarBanco() { if (lido || est.b) return est.b; const b = await pegar<Banco>(K).catch(() => undefined); if (b && !est.b) { lido = true; mostra({ b }) } return est.b }
 export async function mudarBanco(p: Partial<Banco>) { if (est.b) await gravar({ ...est.b, ...p }) }
 export async function desligarBanco() { passe = null; mostra({ b: null }); await kvDel(K) }
+/** devolve false quando as chaves valem mas nenhuma conta veio ainda: fica guardado, e o app tenta de novo sozinho */
 export async function ligarBanco(id: string, segredo: string, itens: string[], d: Data) {
   const b: Banco = { id: id.trim(), segredo: segredo.trim(), itens, contas: est.b?.contas ?? [], desde: est.b?.desde ?? desdePadrao(d), linhas: est.b?.linhas ?? [], vistos: est.b?.vistos ?? [] }
   mostra({ ocupado: true })
-  try { const r = await buscar(b, d); if (!r.contas.length) throw new Error(r.erro ?? 'Esta conexão ainda não tem nenhuma conta. Espere alguns minutos e tente de novo.'); await gravar({ ...b, ...r, tentou: Date.now() }) }
-  catch (e) { throw e instanceof ErroBanco || !(e instanceof Error) || e.name !== 'Error' ? new Error(explicarErro(e)) : e } finally { mostra({ ocupado: false }) }
+  try { const r = await buscar(b, d); await gravar({ ...b, ...r, tentou: Date.now() }); return r.contas.length > 0 }
+  catch (e) { throw new Error(explicarErro(e), { cause: e }) } finally { mostra({ ocupado: false }) }
 }
 /** ao abrir o app: a Pluggy atualiza uma vez por dia, então de seis em seis horas basta; se falhou, espera uma */
 export const horaDeBuscar = (b: Banco | null, agora = Date.now()) => !!b && Math.abs(agora - (b.em ?? 0)) > 6 * HORA && Math.abs(agora - (b.tentou ?? 0)) > HORA

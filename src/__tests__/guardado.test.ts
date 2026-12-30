@@ -19,6 +19,9 @@ describe('dinheiro guardado sai da conta', () => {
     expect(naConta(d, 'principal', HOJE)).toBe(100000); expect(naConta(d, 'p', HOJE)).toBe(20000)
     d.envelopes[0].contaId = 'sumiu'; expect(guardadoDaConta(d, 'principal', HOJE)).toBe(30000)
   })
+  it('poupança é dinheiro guardado: fica fora do saldo do dia a dia e do que está livre', () => {
+    const d = base(); d.contas.push(poupa); expect(nasContas(d, HOJE)).toBe(70000); expect(guardadoTotal(d, HOJE)).toBe(80000); expect(livreAgora(d, HOJE).livre).toBe(70000); expect(patrimonio(d, HOJE)).toBe(150000)
+  })
   it('cartão e vale nunca guardam; o que se guarda depois de hoje ainda não saiu', () => {
     const d = base(); d.contas.unshift({ ...poupa, id: 'cc', tipo: 'cartao' }, { ...poupa, id: 'vr', tipo: 'vale' }); d.settings.contaPadrao = 'cc'
     expect(guardadoDaConta(d, 'cc', HOJE)).toBe(0); expect(guardadoDaConta(d, 'vr', HOJE)).toBe(0); expect(guardadoDaConta(d, 'principal', HOJE)).toBe(30000); expect(guardadoDaConta(d, 'principal', '2027-02-28')).toBe(0)

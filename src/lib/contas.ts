@@ -247,8 +247,10 @@ export function contaDoEnvelope(d: Data, e: Envelope) {
 export const guardadoDaConta = (d: Data, contaId: string, ate = today()) => soma(d.envelopes.filter(e => contaDoEnvelope(d, e)?.id === contaId), e => Math.max(0, noEnvelope(d, e.id, ate)))
 /** o que a conta mostra: o saldo sem o dinheiro guardado, como no app do banco */
 export const naConta = (d: Data, contaId: string, ate = today()) => saldoConta(d, contaId, ate) - guardadoDaConta(d, contaId, ate)
-/** a soma do que está nas contas, sem cartão e sem o dinheiro guardado */
-export const nasContas = (d: Data, ate = today()) => soma(d.contas.filter(c => c.tipo !== 'cartao'), c => naConta(d, c.id, ate))
+/** dinheiro do dia a dia: poupança conta como guardado, e cartão é dívida */
+export const doDiaADia = (c: Data['contas'][number]) => c.tipo !== 'cartao' && c.tipo !== 'poupanca'
+/** a soma do que está nas contas do dia a dia, sem o dinheiro guardado */
+export const nasContas = (d: Data, ate = today()) => soma(d.contas.filter(doDiaADia), c => naConta(d, c.id, ate))
 export const guardadoTotal = (d: Data, ate = today()) => saldoTotal(d, ate) - nasContas(d, ate)
 export const separado = (d: Data) => soma(d.envelopes, e => Math.max(0, noEnvelope(d, e.id)))
 /** quanto guardar por mês para bater a meta no prazo */
@@ -292,5 +294,5 @@ export function livreAgora(d: Data, hoje = today()) {
   const prox = agenda(d, mais(hoje, 1), mais(hoje, 45), 'receber').find(v => !v.pago)?.ref ?? diaNoMes(mesDe(hoje), 31)
   const contas = agenda(d, mais(hoje, -ATRAS), mais(prox, -1), 'pagar').filter(v => !v.pago)
   const aPagar = soma(contas, v => v.c.envelopeId ? falta(d, v.c, v.valor) : v.valor) + cartaoSolto(d, hoje)
-  return { livre: saldoTotal(d, hoje) - separado(d) - aPagar, aPagar, ate: prox }
+  return { livre: nasContas(d, hoje) - aPagar, aPagar, ate: prox }
 }

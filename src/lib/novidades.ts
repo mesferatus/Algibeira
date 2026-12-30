@@ -1,5 +1,9 @@
 /** O que mudou em cada versão, da mais nova para a mais antiga. */
 export const NOVIDADES: { id: string; itens: [string, string][] }[] = [
+  { id: '2026-12-30b', itens: [
+    ['💰', 'O saldo do Início mostra só o dinheiro da conta. Poupança e guardado ficam à parte'],
+    ['🏦', 'Meus bancos guarda as chaves e diz o que falta quando o banco ainda não foi liberado'],
+  ] },
   { id: '2026-12-30a', itens: [
     ['🏦', 'Meus bancos, nos Ajustes: os gastos chegam do banco e você só confere. Grátis para até 5 bancos'],
     ['🧾', 'O app reconhece quando um lançamento do banco é uma conta sua e já dá ela como paga'],
