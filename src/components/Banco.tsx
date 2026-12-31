@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useBrl, useStore } from '../lib/store'
-import { alinhar, atualizarBanco, carregarBanco, chegou, desligarBanco, estadoBanco, horaDeBuscar, lerItens, ligarBanco, ligarCorrente, mudarBanco, novos, ouvirBanco, puxarTudo, soltas } from '../lib/banco'
+import { alinhar, atualizarBanco, carregarBanco, chegou, desligarBanco, desviado, guardadoAntes, estadoBanco, horaDeBuscar, lerItens, ligarBanco, ligarCorrente, mudarBanco, novos, ouvirBanco, puxarTudo, soltas } from '../lib/banco'
 import { naConta } from '../lib/contas'
+import { listBackups } from '../lib/backup'
 import { logErro } from '../lib/diag'
 import { irPara } from '../lib/nav'
 import { lembrarDe } from '../lib/lembrar'
@@ -17,7 +18,9 @@ function useNovos() { const { data } = useStore(), e = useBanco(), n = useMemo((
 /** busca tudo e abre a conferência que deixa o app igual ao banco */
 function useAcerto() {
   const { agora } = useStore(), { abrir } = useEditores()
-  return async () => { const erro = await puxarTudo(agora); await ligarCorrente(agora()); const b = estadoBanco().b; if (erro) await avisar(erro); else if (!b?.contas.some(c => c.para)) await avisar('Escolha primeiro qual conta do app é a do banco, em Ajustes, Meus bancos.'); else abrir({ k: 'importar', banco: true, acerto: true }) }
+  return async () => {
+    const erro = await puxarTudo(agora); await ligarCorrente(agora()); const b = estadoBanco().b, fora = desviado(agora(), b)
+    const cofre = fora && { ...fora, valor: guardadoAntes(agora(), await listBackups(), fora.de) }; if (erro) await avisar(erro); else if (!b?.contas.some(c => c.para)) await avisar('Escolha primeiro qual conta do app é a do banco, em Ajustes, Meus bancos.'); else abrir({ k: 'importar', banco: true, acerto: true, cofre }) }
 }
 
 /** roda uma vez no app: busca ao abrir e ao voltar, sem travar nada */
@@ -36,6 +39,7 @@ export function BancoSozinho() {
 export function FaixaBanco() {
   const { data } = useStore(), { n, b, ocupado } = useNovos(), { abrir } = useEditores(), acertar = useAcerto()
   if (b && !b.acertado && b.contas.some(c => c.para)) return <div className="banco-f" role="status"><span>{comIcones('🏦 ')}Deixar o app igual ao banco</span><button className="btn sm primary" disabled={ocupado} onClick={() => void acertar()}>{ocupado ? 'Buscando…' : 'Ver'}</button></div>
+  if (b?.acertado && desviado(data, b)) return <div className="banco-f" role="status"><span>{comIcones('🏦 ')}O banco está caindo na conta errada do app</span><button className="btn sm primary" disabled={ocupado} onClick={() => void acertar()}>{ocupado ? 'Buscando…' : 'Arrumar'}</button></div>
   if (b?.acertado && soltas(data, b)) return <div className="banco-f" role="status"><span>{comIcones('🏦 ')}Tem duas contas no app para o mesmo banco</span><button className="btn sm primary" disabled={ocupado} onClick={() => void acertar()}>{ocupado ? 'Buscando…' : 'Juntar'}</button></div>
   if (n) return <div className="banco-f" role="status"><span>{comIcones('🏦 ')}{plural(n, 'lançamento novo', 'lançamentos novos')} do banco</span><button className="btn sm primary" onClick={() => abrir({ k: 'importar', banco: true })}>Conferir</button></div>
   if (b?.erro && /reconecte|venceu/.test(b.erro)) return <div className="banco-f" role="status"><span>{comIcones('🏦 ')}O banco parou de mandar os lançamentos</span><button className="btn sm soft" onClick={() => { lembrarDe('ajustes.abrir', 'bancos'); irPara('ajustes') }}>Ver</button></div>

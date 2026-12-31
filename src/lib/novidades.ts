@@ -1,5 +1,9 @@
 /** O que mudou em cada versão, da mais nova para a mais antiga. */
 export const NOVIDADES: { id: string; itens: [string, string][] }[] = [
+  { id: '2026-12-31b', itens: [
+    ['⚡', 'O app ficou bem mais rápido para quem tem muitos lançamentos do banco'],
+    ['🐷', 'Quando o banco cai na conta dos cofrinhos, o app percebe, devolve tudo para a conta certa e guarda o valor deles'],
+  ] },
   { id: '2026-12-31a', itens: [
     ['🏦', 'Duas contas no app para o mesmo banco: o app avisa, junta as duas e tira os repetidos'],
     ['💰', 'O saldo do Início segue o do banco o tempo todo e mostra quanto vem de cada conta'],

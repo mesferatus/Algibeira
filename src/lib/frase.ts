@@ -74,12 +74,20 @@ const PISTAS: Record<string, string> = {
   estudo: 'curso|livro|escola|faculdade|mensalidade|apostila|aula', pets: 'racao|petshop|pet|veterinari[oa]|vacina',
   salario: 'salario|pagamento|holerite|adiantamento|vale', extra: 'freela|freelance|bico|comissao|bonus|extra', reembolso: 'reembolso|devolucao|devolveu|cashback', venda: 'vendi|venda',
 }
+/** nome e lugar de cada lançamento já com categoria, do mais novo para o mais antigo; montado uma vez por versão dos dados */
+const guardaNomes = new WeakMap<Data['lancamentos'], { n: number; m: Map<string, Set<string>> }>()
+function nomesDe(ls: Data['lancamentos']) {
+  const p = guardaNomes.get(ls); if (p?.n === ls.length) return p.m
+  const m = new Map<string, Set<string>>(), poe = (k: string, c: string) => { const s = m.get(k); if (s) s.add(c); else m.set(k, new Set([c])) }
+  for (let i = ls.length - 1; i >= 0; i--) { const l = ls[i]; if (l.categoriaId) { poe(`${l.tipo}|=${plano(l.descricao).trim()}`, l.categoriaId); poe(`${l.tipo}|~${chaveLugar(l.descricao)}`, l.categoriaId) } }
+  guardaNomes.set(ls, { n: ls.length, m }); return m
+}
 export function adivinharCategoria(d: Data, texto: string, tipo: 'gasto' | 'entrada', descricao = ''): string | undefined {
   const n = plano(texto), cats = d.categorias.filter(c => c.tipo === tipo), desc = plano(descricao).trim()
   // o que você já anotou com esse nome ensina mais que qualquer lista de palavras
-  if (desc) { const igual = [...d.lancamentos].reverse().find(l => l.tipo === tipo && l.categoriaId && plano(l.descricao).trim() === desc && cats.some(c => c.id === l.categoriaId)); if (igual) return igual.categoriaId
+  if (desc) { const nomes = nomesDe(d.lancamentos), acha = (k: string) => [...nomes.get(`${tipo}|${k}`) ?? []].find(id => cats.some(c => c.id === id)), igual = acha(`=${desc}`); if (igual) return igual
     // "Padaria do Zé 02" ainda é a Padaria do Zé
-    const k = chaveLugar(descricao), perto = k.length > 3 && [...d.lancamentos].reverse().find(l => l.tipo === tipo && l.categoriaId && chaveLugar(l.descricao) === k && cats.some(c => c.id === l.categoriaId)); if (perto) return perto.categoriaId }
+    const k = chaveLugar(descricao), perto = k.length > 3 && acha(`~${k}`); if (perto) return perto }
   const pelonome = cats.filter(c => plano(c.nome).length > 2 && new RegExp(`\\b${plano(c.nome).replace(/[^\w ]/g, '.')}\\b`).test(n)).sort((a, b) => b.nome.length - a.nome.length)[0]
   if (pelonome) return pelonome.id
   for (const [id, p] of Object.entries(PISTAS)) { const c = cats.find(x => x.id === id || plano(x.nome) === id); if (c && new RegExp(`\\b(${p})\\b`).test(n)) return c.id }

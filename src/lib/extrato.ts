@@ -69,11 +69,14 @@ export function preparar(d: Data, linhas: Linha[], contaId: string, { pronto = f
   const livre = (l: Lancamento, x: Linha) => !l.fit || !fits.has(l.fit) && (direto(l.fit) !== direto(x.fit) || direto(x.fit) && l.data >= (de || primeiro))
   const xs = linhas.map(x => ({ ...x, valor: vira ? -x.valor : x.valor })).sort((a, b) => b.data.localeCompare(a.data))
   // primeiro quem tem o mesmo código; só o que sobrar é comparado por valor e data
-  const mesmo = xs.map(x => { const l = x.fit ? meus.find(l => l.fit === x.fit && !usados.has(l.id)) : undefined; if (l) usados.add(l.id); return l })
+  const porFit = new Map<string, Lancamento[]>(); for (const l of meus) if (l.fit) porFit.set(l.fit, [...porFit.get(l.fit) ?? [], l])
+  const mesmo = xs.map(x => { const l = x.fit ? porFit.get(x.fit)?.find(l => !usados.has(l.id)) : undefined; if (l) usados.add(l.id); return l })
   const contas = xs.length ? agenda(d, mais(primeiro, -PERTO), mais(xs[0].data, PERTO)).filter(v => !v.pago && !v.c.exemplo && v.valor > 0) : []
+  const porValor = new Map<number, Lancamento[]>(); for (const l of meus) { const v = porValor.get(l.valor); if (v) v.push(l); else porValor.set(l.valor, [l]) }
+  const ideias = new Map<string, string | undefined>(), ideia = (texto: string, tipo: 'gasto' | 'entrada') => { const k = `${tipo}|${texto}`; if (!ideias.has(k)) ideias.set(k, adivinharCategoria(d, texto, tipo, texto)); return ideias.get(k) }
   return xs.map((x, i) => {
     const sai = x.valor < 0, v = Math.abs(x.valor), serve = (l: Lancamento) => !usados.has(l.id) && l.valor === v && (l.contaId === contaId && l.tipo !== 'entrada') === sai
-    const ja = mesmo[i] ?? meus.filter(l => livre(l, x) && serve(l) && Math.abs(daysBetween(l.data, x.data)) <= 3).sort((a, b) => Math.abs(daysBetween(a.data, x.data)) - Math.abs(daysBetween(b.data, x.data)))[0]
+    const ja = mesmo[i] ?? (porValor.get(v) ?? []).filter(l => livre(l, x) && serve(l) && Math.abs(daysBetween(l.data, x.data)) <= 3).sort((a, b) => Math.abs(daysBetween(a.data, x.data)) - Math.abs(daysBetween(b.data, x.data)))[0]
     if (ja) usados.add(ja.id)
     const n = plano(x.descricao), interno = x.entreSuas || /pagamento (de |da )?fatura|pagamento recebido|pagto.*cartao|aplicacao|resgate|cofrinho/.test(n) || /aplic\w* aut/.test(n) && !/rend/.test(n) || undefined
     const paga = ja || cartao && !sai ? undefined : contaPaga(contas, usadas, x, n, !!interno, contaId)
@@ -81,7 +84,7 @@ export function preparar(d: Data, linhas: Linha[], contaId: string, { pronto = f
     // fatura só vira transferência quando o banco também manda as compras do cartão; senão elas sumiriam das contas
     const destino = ja || cartao || !interno ? undefined : /cofrinho/.test(n) ? cofrinho(d, contaId) : sai && cartaoLigado && (x.fatura || /fatura|pagto.*cartao/.test(n)) ? cartaoLigado : undefined
     const pista = x.pista && d.categorias.some(c => c.id === x.pista && c.tipo === (sai ? 'gasto' : 'entrada')) ? x.pista : undefined
-    return { ...x, conta: contaId, ja, interno, paga, destino, categoriaId: interno || SEM_NOME.test(n) ? undefined : adivinharCategoria(d, x.descricao, sai ? 'gasto' : 'entrada', x.descricao) ?? pista }
+    return { ...x, conta: contaId, ja, interno, paga, destino, categoriaId: interno || pronto && ja || SEM_NOME.test(n) ? undefined : ideia(x.descricao, sai ? 'gasto' : 'entrada') ?? pista }
   })
 }
 /** a conta do app que faz as vezes dos cofrinhos do banco */

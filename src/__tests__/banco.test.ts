@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { alinhar, buscar, chegou, comDiaDoBanco, diaDaqui, explicarErro, ErroBanco, estadoBanco, horaDeBuscar, juntarContas, lerItens, lerTransacao, ligarBanco, manterCofrinho, novos, palpite, periodo, pistaDe, sobras, soltas, type Banco } from '../lib/banco'
+import { desviado, devolver, guardadoAntes, alinhar, buscar, chegou, comDiaDoBanco, diaDaqui, explicarErro, ErroBanco, estadoBanco, horaDeBuscar, juntarContas, lerItens, lerTransacao, ligarBanco, manterCofrinho, novos, palpite, periodo, pistaDe, sobras, soltas, type Banco } from '../lib/banco'
 import { lerExtrato, porNoApp, preparar } from '../lib/extrato'
 import { naConta, nasContas, saldoConta } from '../lib/contas'
 import { vazio } from '../lib/padrao'
@@ -135,6 +135,16 @@ describe('deixar o app igual ao banco', () => {
     const { d: r, repetidos } = juntarContas(d, ['v'], 'c'); expect(repetidos.map(x => x.id)).toEqual(['copia']); expect(r.lancamentos.map(x => [x.id, x.contaId, x.fit])).toEqual([['mao', 'c', 'pg:2'], ['entrou', 'c', 'pg:3'], ['antigo', 'c', undefined]])
     expect(r.lancamentos[0]).toMatchObject({ compromissoId: 'x', categoriaId: 'casa', data: '2026-05-10' }); expect(r.contas.map(c => [c.id, !!c.arquivada, c.pagaCom])).toEqual([['v', true, undefined], ['c', false, undefined], ['din', false, undefined], ['k', false, 'c']]); expect(r.envelopes[0].contaId).toBe('c'); expect(r.settings.contaPadrao).toBe('c')
     const fim = alinhar(r, b(), HOJE); expect(nasContas(fim, HOJE)).toBe(55000); expect(soltas(fim, b())).toBeUndefined(); expect(juntarContas(r, ['v'], 'c').d).toBe(r)
+  })
+  it('conta corrente do banco ligada nos cofrinhos: tudo volta para a principal, uma vez só, e o cofrinho recupera o valor', () => {
+    const d: Data = { ...base(), contas: [{ ...conta('v', 'Conta principal'), saldoInicial: 345000 }, { ...conta('c', 'Cofrinhos'), saldoInicial: 48500 }, conta('k', 'Cartão', 'cartao')] }
+    d.lancamentos = [l('mao', 2000, '2026-05-09', { contaId: 'v', compromissoId: 'x', ref: '2026-05-09' }), l('veio', 2000, '2026-05-10', { fit: 'pg:2' }), l('entrou', 30000, '2026-05-10', { tipo: 'entrada', fit: 'pg:3' }), l('fatura', 1000, '2026-05-01', { tipo: 'transferencia', paraContaId: 'k', fit: 'pg:1' }), l('meu', 500, '2026-05-10')]
+    const x = b(); expect(soltas(d, x)).toBeUndefined(); expect(alinhar(d, x, HOJE)).toBe(d); expect(palpite(d, 'itau', false)).toBe('v')
+    expect(desviado(d, x)).toEqual({ de: 'c', alvo: 'v' }); const certo = { ...x, contas: [{ ...x.contas[0], para: 'v' }] }; expect(desviado(d, certo)).toEqual({ de: 'c', alvo: 'v' })
+    const copia = (contas: Conta[], ls = d.lancamentos) => ({ at: '2026-05-19T12:00:00.000Z', data: { ...d, contas, lancamentos: ls } }); expect(guardadoAntes(d, [copia(d.contas), copia([d.contas[0], { ...d.contas[1], saldoInicial: 90000 }], [])], 'c')).toBe(90000)
+    const { d: r, repetidos, quantos } = devolver(d, { de: 'c', alvo: 'v' }, 90000, HOJE); expect(quantos).toBe(3); expect(repetidos.map(y => y.id)).toEqual(['veio'])
+    expect(r.lancamentos.map(y => [y.id, y.contaId, y.fit])).toEqual([['mao', 'v', 'pg:2'], ['entrou', 'v', 'pg:3'], ['fatura', 'v', 'pg:1'], ['meu', 'c', undefined]]); expect(r.lancamentos[0]).toMatchObject({ compromissoId: 'x' })
+    const fim = alinhar(r, certo, HOJE); expect(nasContas(fim, HOJE)).toBe(50000); expect(saldoConta(fim, 'c', HOJE)).toBe(90000); expect(desviado(fim, certo)).toBeUndefined(); expect(soltas(fim, certo)).toBeUndefined(); expect(novos(chegou(fim, certo))).toHaveLength(0)
   })
   it('poupança vazia do banco nunca zera o cofrinho do app, nem é ligada a ele sozinha', async () => {
     const d: Data = { ...base(), contas: [conta('c', 'Conta'), { ...conta('p', 'Cofrinhos', 'poupanca'), saldoInicial: 88000 }] }, x = banco({ contas: [{ id: 'ap', item: A, nome: 'Poupança', cartao: false, para: 'p', saldo: 0 }] })
