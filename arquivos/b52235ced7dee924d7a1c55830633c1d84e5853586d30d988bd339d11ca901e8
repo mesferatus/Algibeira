@@ -1,0 +1,2 @@
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/web-DVRX_0lm.js","assets/index-Cn7R5ITr.js","assets/index-BFyxwuoj.css"])))=>i.map(i=>d[i]);
+import{d6 as p,d7 as r}from"./index-Cn7R5ITr.js";const o=p("App",{web:()=>r(()=>import("./web-DVRX_0lm.js"),__vite__mapDeps([0,1,2])).then(e=>new e.AppWeb)});export{o as App};
