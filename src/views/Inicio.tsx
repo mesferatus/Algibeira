@@ -26,7 +26,7 @@ export default function Inicio() {
   const hoje = today(), mes = mesDe(hoje), [sel, setSel] = useState(hoje), [organizar, setOrganizar] = useState(false)
   const n = useMemo(() => {
     const fimAnt = diaNoMes(somaMes(mes, -1), 31), pat = patrimonio(data)
-    return { saldo: nasContas(data), guardado: guardadoTotal(data), semSaldo: data.contas.find(c => guardadoDaConta(data, c.id) > 0 && naConta(data, c.id) < 0), pat, patDif: pat - patrimonio(data, fimAnt), cmp: comparaMes(data), orc: orcamento(data, mes), livre: livreAgora(data), cats: porCategoria(data, mes), evo: evolucao(data), divida: dividaCartoes(data), abertas: emAberto(data, 7) }
+    return { saldo: nasContas(data), partes: data.contas.filter(doDiaADia).map(c => ({ nome: c.nome, v: naConta(data, c.id) })).filter(x => x.v), guardado: guardadoTotal(data), semSaldo: data.contas.find(c => guardadoDaConta(data, c.id) > 0 && naConta(data, c.id) < 0), pat, patDif: pat - patrimonio(data, fimAnt), cmp: comparaMes(data), orc: orcamento(data, mes), livre: livreAgora(data), cats: porCategoria(data, mes), evo: evolucao(data), divida: dividaCartoes(data), abertas: emAberto(data, 7) }
   }, [data, mes])
   const semana = useMemo(() => { const d = new Date(), volta = (d.getDay() - data.settings.weekStart + 7) % 7; return Array.from({ length: 7 }, (_, i) => iso(addDays(d, i - volta))) }, [data.settings.weekStart, hoje]) // eslint-disable-line react-hooks/exhaustive-deps
   const naSemana = useMemo(() => agenda(data, semana[0], semana[6]), [data, semana])
@@ -40,6 +40,7 @@ export default function Inicio() {
   const hero = <motion.div className="hero" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ type: 'spring', stiffness: 260, damping: 26 }}>
     <div className="k hero-k">{data.contas.filter(c => doDiaADia(c) && !c.arquivada).length > 1 ? 'Nas contas' : 'Na conta'}<button className="hero-olho" aria-label={data.settings.discreto ? 'Mostrar valores' : 'Esconder valores'} aria-pressed={!!data.settings.discreto} title="Esconder ou mostrar valores (H)" onClick={() => { play('tap'); setSettings({ discreto: !data.settings.discreto }) }}><Icon n={data.settings.discreto ? 'olhoFechado' : 'olho'} s={18} /></button></div>
     <div className="big"><CountUp value={n.saldo} fmt={brl} /></div>
+    {n.partes.length > 1 && <div className="sub">{n.partes.map(x => `${x.nome} ${brl(x.v)}`).join(' · ')}</div>}
     {n.guardado > 0 && <div className="sub" {...clicavel(() => irPara('envelopes'))}>+ {brl(n.guardado)} guardados · {brl(n.saldo + n.guardado)} ao todo</div>}
     {n.semSaldo && <div className="sub" {...clicavel(() => abrir({ k: 'conta', c: n.semSaldo }))}>{comIcones('⚠️ ')}Você guardou mais do que o app sabia que tinha em {n.semSaldo.nome}. Toque para acertar o saldo.</div>}
     {n.divida > 0 && <div className="sub">{brl(n.divida)} no cartão</div>}

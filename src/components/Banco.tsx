@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useBrl, useStore } from '../lib/store'
-import { alinhar, atualizarBanco, carregarBanco, chegou, desligarBanco, estadoBanco, horaDeBuscar, lerItens, ligarBanco, mudarBanco, novos, ouvirBanco, puxarTudo } from '../lib/banco'
+import { alinhar, atualizarBanco, carregarBanco, chegou, desligarBanco, estadoBanco, horaDeBuscar, lerItens, ligarBanco, ligarCorrente, mudarBanco, novos, ouvirBanco, puxarTudo, soltas } from '../lib/banco'
 import { naConta } from '../lib/contas'
 import { logErro } from '../lib/diag'
 import { irPara } from '../lib/nav'
@@ -17,14 +17,14 @@ function useNovos() { const { data } = useStore(), e = useBanco(), n = useMemo((
 /** busca tudo e abre a conferência que deixa o app igual ao banco */
 function useAcerto() {
   const { agora } = useStore(), { abrir } = useEditores()
-  return async () => { const erro = await puxarTudo(agora), b = estadoBanco().b; if (erro) await avisar(erro); else if (!b?.contas.some(c => c.para)) await avisar('Escolha primeiro qual conta do app é a do banco, em Ajustes, Meus bancos.'); else abrir({ k: 'importar', banco: true, acerto: true }) }
+  return async () => { const erro = await puxarTudo(agora); await ligarCorrente(agora()); const b = estadoBanco().b; if (erro) await avisar(erro); else if (!b?.contas.some(c => c.para)) await avisar('Escolha primeiro qual conta do app é a do banco, em Ajustes, Meus bancos.'); else abrir({ k: 'importar', banco: true, acerto: true }) }
 }
 
 /** roda uma vez no app: busca ao abrir e ao voltar, sem travar nada */
 export function BancoSozinho() {
-  const { agora, deOutro } = useStore(), { b, n } = useNovos()
-  // nada a conferir: o saldo segue o do banco (o que só mudou de lugar também mexe nele)
-  useEffect(() => { if (b?.acertado && !n && b.em && Date.now() - b.em < 36 * 3_600_000 && alinhar(agora(), b) !== agora()) deOutro(d => alinhar(d, b)) }, [b?.em, b?.acertado]) // eslint-disable-line react-hooks/exhaustive-deps
+  const { agora, deOutro } = useStore(), { b } = useBanco()
+  // o saldo segue o do banco, mesmo com lançamentos esperando conferência: quando entram, ele é acertado de novo
+  useEffect(() => { if (b?.acertado && b.em && Date.now() - b.em < 36 * 3_600_000 && alinhar(agora(), b) !== agora()) deOutro(d => alinhar(d, b)) }, [b?.em, b?.acertado]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const ver = () => { if (document.hidden || !navigator.onLine) return; void carregarBanco().then(b => { if (horaDeBuscar(b)) return atualizarBanco(agora) }).catch(e => logErro('banco', e)) }
     const t = setTimeout(ver, 3000); document.addEventListener('visibilitychange', ver); return () => { clearTimeout(t); document.removeEventListener('visibilitychange', ver) }
@@ -34,8 +34,9 @@ export function BancoSozinho() {
 
 /** no Início, só quando há o que conferir */
 export function FaixaBanco() {
-  const { n, b, ocupado } = useNovos(), { abrir } = useEditores(), acertar = useAcerto()
+  const { data } = useStore(), { n, b, ocupado } = useNovos(), { abrir } = useEditores(), acertar = useAcerto()
   if (b && !b.acertado && b.contas.some(c => c.para)) return <div className="banco-f" role="status"><span>{comIcones('🏦 ')}Deixar o app igual ao banco</span><button className="btn sm primary" disabled={ocupado} onClick={() => void acertar()}>{ocupado ? 'Buscando…' : 'Ver'}</button></div>
+  if (b?.acertado && soltas(data, b)) return <div className="banco-f" role="status"><span>{comIcones('🏦 ')}Tem duas contas no app para o mesmo banco</span><button className="btn sm primary" disabled={ocupado} onClick={() => void acertar()}>{ocupado ? 'Buscando…' : 'Juntar'}</button></div>
   if (n) return <div className="banco-f" role="status"><span>{comIcones('🏦 ')}{plural(n, 'lançamento novo', 'lançamentos novos')} do banco</span><button className="btn sm primary" onClick={() => abrir({ k: 'importar', banco: true })}>Conferir</button></div>
   if (b?.erro && /reconecte|venceu/.test(b.erro)) return <div className="banco-f" role="status"><span>{comIcones('🏦 ')}O banco parou de mandar os lançamentos</span><button className="btn sm soft" onClick={() => { lembrarDe('ajustes.abrir', 'bancos'); irPara('ajustes') }}>Ver</button></div>
   return null

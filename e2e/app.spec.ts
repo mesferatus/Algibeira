@@ -447,7 +447,7 @@ test('ajustes: a atualização fica à vista, responde ali mesmo e pode ser desl
   if (isMobile) { const t = (await page.getByRole('heading', { level: 1 }).boundingBox())!, b = (await page.getByLabel('Buscar nos ajustes').boundingBox())!; expect(b.y - t.y - t.height).toBeGreaterThan(12); expect(b.width).toBeGreaterThan(page.viewportSize()!.width - 40) }
 })
 test('meus bancos: liga, confere o que chegou, lembra a categoria e dá a conta como paga', async ({ page }) => {
-  const id = '11111111-1111-4111-8111-111111111111', dia = new Date().toISOString().slice(0, 10), h = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }
+  const id = '11111111-1111-4111-8111-111111111111', dia = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10), h = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }
   const tx = (i: string, valor: number, description: string) => ({ id: i, amount: -valor, type: 'DEBIT', status: 'POSTED', date: `${dia}T00:00:00.000Z`, description, currencyCode: 'BRL' }); const velho = new Date(Date.now() - 20 * 86400000).toISOString().slice(0, 10); let liberado = false, lista = [{ ...tx('v', 50, 'Mercado Azul'), date: `${velho}T00:00:00.000Z` }, tx('a', 30, 'Pix enviado Shopee'), tx('b', 45, 'Pix enviado Shopee'), tx('c', 80, 'Conta Internet')]
   await page.route('https://api.pluggy.ai/**', r => {
     const q = r.request(), u = new URL(q.url()); if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: h })
@@ -469,6 +469,11 @@ test('meus bancos: liga, confere o que chegou, lembra a categoria e dá a conta 
   const cat = j.getByLabel('Categoria de Pix enviado Shopee'); await cat.first().selectOption('casa'); await expect(cat.nth(1)).toHaveValue('casa'); await cat.nth(1).selectOption('beleza'); await expect(cat.first()).toHaveValue('casa')
   await j.getByLabel('O que foi: Pix enviado Shopee').first().fill('capinha'); await j.getByRole('button', { name: 'Acertar', exact: true }).click(); await expect(hero(page)).toHaveText(/640,00/); await expect(page.locator('.banco-f')).toHaveCount(0)
   await ir(page, 'Gastos'); await filtros(page); await page.getByRole('button', { name: 'Lixeira' }).click(); await expect(janela(page)).toContainText('Digitei errado'); await page.keyboard.press('Escape')
+  // a mesma conta duas vezes no app: o Início avisa, mostra de onde vem o dinheiro e junta
+  await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('algibeira:data')!), c = d.contas[0]; d.contas.push({ ...c, id: 'velha', nome: 'Conta velha', saldoInicial: 345000 }); d.updatedAt = new Date(Date.now() + 2000).toISOString(); localStorage.setItem('algibeira:data', JSON.stringify(d)); localStorage.setItem('algibeira:view', 'inicio') }); await page.reload()
+  await expect(hero(page)).toHaveText(/4\.090,00/); await expect(page.locator('.hero')).toContainText('Conta velha R$'); await page.getByRole('button', { name: 'Juntar', exact: true }).click(); j = janela(page)
+  await expect(j.getByRole('checkbox', { name: /Juntar “Conta velha”/ })).toBeChecked(); await expect(j.getByText(/O saldo passa de/)).toContainText(/4\.090,00 para.*640,00/); await j.getByRole('checkbox', { name: /Juntar “Conta velha”/ }).uncheck(); await expect(j.getByText(/continua com/)).toBeVisible(); await j.getByRole('checkbox', { name: /Juntar “Conta velha”/ }).check()
+  await j.getByRole('button', { name: 'Acertar', exact: true }).click(); await expect(hero(page)).toHaveText(/^\D*640,00/); await expect(page.locator('.banco-f')).toHaveCount(0)
   // no dia seguinte chega mais um: a loja já vem com a última categoria, e o que entrou não volta
   lista = [...lista, tx('d', 12, 'Pix enviado Shopee')]; await page.evaluate(() => { localStorage.setItem('algibeira:view', 'ajustes') }); await page.reload(); await page.getByRole('button', { name: /Meus bancos/ }).click(); await page.getByRole('button', { name: 'Buscar agora' }).click()
   await page.getByRole('button', { name: 'Conferir 1 novo' }).click(); await expect(janela(page).getByLabel('Categoria de Pix enviado Shopee')).toHaveValue(/casa|beleza/)

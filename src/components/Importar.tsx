@@ -5,7 +5,7 @@ import { chaveVenc, decodificar, lerExtrato, naoDiz, porNoApp, preparar, type Ac
 import { PdfComSenha, lerFatura, linhasDoPdf } from '../lib/pdf'
 import { avisar, perguntar } from './Dialogo'
 import { logErro } from '../lib/diag'
-import { alinhar, chegou, comDiaDoBanco, conferidos, estadoBanco, manterCofrinho, periodo, sobras } from '../lib/banco'
+import { alinhar, chegou, comDiaDoBanco, conferidos, estadoBanco, juntarContas, manterCofrinho, periodo, sobras, soltas } from '../lib/banco'
 import { remover } from '../lib/remover'
 import { makeBackup } from '../lib/backup'
 import { naConta } from '../lib/contas'
@@ -17,8 +17,14 @@ import { Btn, Modal, plural } from './ui'
 import { Campo, EscolheCategoria, EscolheConta } from './campos'
 
 /** Extrato do banco ou fatura do cartão: escolhe o arquivo, confere e só entra o que é novo. Com `banco`, confere o que chegou direto do banco. */
-export function Importar({ aberto, fechar, texto, arquivo, banco, acerto }: { aberto: boolean; fechar: () => void; texto?: string; arquivo?: File; banco?: boolean; /** deixa o app igual ao banco: põe o que falta, tira o que sobra e acerta o saldo */ acerto?: boolean }) {
-  const { data, mudar } = useStore(), brl = useBrl(), arq = useRef<HTMLInputElement>(null)
+type Props = { aberto: boolean; fechar: () => void; texto?: string; arquivo?: File; banco?: boolean; /** deixa o app igual ao banco: põe o que falta, tira o que sobra e acerta o saldo */ acerto?: boolean }
+/** no Acertar, juntar ou não duas contas muda tudo que entra e sai: a tela recomeça */
+export function Importar(p: Props) { const [sep, setSep] = useState<string[]>([]); return <Conferencia key={sep.join()} {...p} sep={sep} setSep={setSep} /> }
+function Conferencia({ aberto, fechar, texto, arquivo, banco, acerto, sep, setSep }: Props & { sep: string[]; setSep: (s: string[]) => void }) {
+
+  const { data: bruto, mudar } = useStore(), [dupla] = useState(() => acerto ? soltas(bruto, estadoBanco().b) : undefined), junta = useMemo(() => dupla?.de.filter(x => !sep.includes(x)) ?? [], [dupla, sep])
+  const juncao = useMemo(() => junta.length ? juntarContas(bruto, junta, dupla!.alvo) : { d: bruto, repetidos: [] }, [bruto, junta, dupla]), data = juncao.d
+  const brl = useBrl(), arq = useRef<HTMLInputElement>(null)
   const [linhas, setLinhas] = useState<Linha[] | null>(() => texto ? lerExtrato(texto) : null), [conta, setConta] = useState(contaPadrao(data)), [sem, setSem] = useState<Set<number>>(new Set()), [com, setCom] = useState<Set<number>>(new Set()), [cats, setCats] = useState<Record<number, string>>({}), [n, setN] = useState(80), [pagas, setPagas] = useState<Record<number, boolean>>({}), [fora, setFora] = useState(false), [obs, setObs] = useState<Record<number, string>>({})
   const xs = useMemo<Achado[]>(() => banco ? chegou(data, estadoBanco().b).filter(x => !x.ja).map(x => acerto ? { ...x, visto: false } : x) : linhas ? preparar(data, linhas, conta) : [], [linhas, conta, banco, acerto]) // eslint-disable-line react-hooks/exhaustive-deps
   /** a conta cadastrada que este lançamento paga, se a pessoa deixou marcado; cada vencimento é pago uma vez só */
@@ -37,14 +43,14 @@ export function Importar({ aberto, fechar, texto, arquivo, banco, acerto }: { ab
   const [saem, setSaem] = useState<Set<string>>(() => new Set(sobra.filter(s => !s.preso).map(s => s.l.id)))
   const oQueEntra = () => escolhidos.map(({ x, i }) => ({ ...x, categoriaId: (i in cats ? cats[i] : x.categoriaId) || undefined, obs: (obs[i] ?? x.obs)?.trim() || undefined, pagar: paga(i) }))
   /** tira o que sobra, põe o que falta e acerta o saldo, tudo num passo só, que o Desfazer volta */
-  const acertar = (d: Data): Data => { const b = estadoBanco().b!, ja = chegou(d, b).filter(x => x.ja); return alinhar(manterCofrinho(d, porNoApp(comDiaDoBanco([...saem].reduce((r, id) => remover(r, 'lancamentos', id), d), ja), oQueEntra(), ja), b), b) }
+  const acertar = (x: Data): Data => { const d = junta.length ? juntarContas(x, junta, dupla!.alvo).d : x, b = estadoBanco().b!, ja = chegou(d, b).filter(x => x.ja); return alinhar(manterCofrinho(d, porNoApp(comDiaDoBanco([...saem].reduce((r, id) => remover(r, 'lancamentos', id), d), ja), oQueEntra(), ja), b), b) }
   /** marca tudo que pode entrar; o que só mudou de lugar continua de fora, para não virar gasto */
   const cabe = xs.map((_, i) => i).filter(i => !xs[i].ja && (!xs[i].interno || paga(i) || !!xs[i].destino) && (!banco || acerto || !xs[i].visto || fora))
   const marcarTudo = (liga: boolean) => { setSem(new Set(liga ? [] : xs.map((_, i) => i))); setCom(new Set(liga ? cabe.filter(i => xs[i].visto) : [])) }
   const tudo = cabe.length > 1 && <Btn variant="sm soft" onClick={() => marcarTudo(!cabe.every(vai))}>{cabe.every(vai) ? 'Desmarcar tudo' : 'Marcar tudo'}</Btn>
   const okAcerto = async () => {
-    try { await makeBackup(data, true) } catch { await avisar('Não consegui guardar uma cópia antes, então não mudei nada. Baixe um backup nos Ajustes e tente de novo.'); return }
-    mudar(acertar, 'App igual ao banco ✓'); void conferidos(xs.map(x => x.fit!), { acertado: true }).catch(e => logErro('banco', e)); fechar()
+    try { await makeBackup(bruto, true) } catch { await avisar('Não consegui guardar uma cópia antes, então não mudei nada. Baixe um backup nos Ajustes e tente de novo.'); return }
+    mudar(acertar, 'App igual ao banco ✓'); void conferidos(xs.map(x => x.fit!), { acertado: true, ...(sep.length ? { separadas: [...estadoBanco().b?.separadas ?? [], ...sep] } : {}) }).catch(e => logErro('banco', e)); fechar()
   }
   const ok = () => {
     const poe = oQueEntra()
@@ -62,7 +68,9 @@ export function Importar({ aberto, fechar, texto, arquivo, banco, acerto }: { ab
     const b = estadoBanco().b!, contas = [...new Set(b.contas.map(c => c.para))].filter(p => data.contas.some(c => c.id === p)), ano = (s: string) => `${fmt(s)}/${s.slice(0, 4)}`
     return <Modal open={aberto} onClose={fechar} title="Acertar pelo banco" footer={<Btn variant="primary" onClick={() => void okAcerto()}>Acertar</Btn>}>
       {[...new Set(b.contas.map(c => c.para))].map(p => { const q = periodo(b, p); return p && q ? <p key={p} style={{ margin: 0 }}><b>{nomeConta(p)}</b>: o banco mandou de {ano(q.de)} até {ano(q.ate)}.</p> : null })}
-      {contas.map(p => { const [x, y] = [naConta(data, p), naConta(depois, p)]; return <p key={p} style={{ margin: 0 }}>{x === y ? <>{nomeConta(p)} continua com <b className="num">{brl(y)}</b></> : <>{contas.length > 1 ? `${nomeConta(p)}: o` : 'O'} saldo passa de {brl(x)} para <b className="num">{brl(y)}</b></>}</p> })}
+      {contas.map(p => { const [x, y] = [(p === dupla?.alvo ? junta : []).reduce((s, id) => s + naConta(bruto, id), naConta(bruto, p)), naConta(depois, p)]; return <p key={p} style={{ margin: 0 }}>{x === y ? <>{nomeConta(p)} continua com <b className="num">{brl(y)}</b></> : <>{contas.length > 1 ? `${nomeConta(p)}: o` : 'O'} saldo passa de {brl(x)} para <b className="num">{brl(y)}</b></>}</p> })}
+      {dupla?.de.map(id => <label key={id} className="imp-j"><input type="checkbox" checked={!sep.includes(id)} onChange={() => setSep(sep.includes(id) ? sep.filter(x => x !== id) : [...sep, id])} /><span><b>Juntar “{nomeConta(id)}” com “{nomeConta(dupla.alvo)}”</b><small className="muted">As duas parecem ser a mesma conta do banco, e o dinheiro estava somando em dobro. Desmarque se forem contas diferentes.</small></span></label>)}
+      {juncao.repetidos.length > 0 && <details><summary>{plural(juncao.repetidos.length, 'lançamento estava nas duas contas e fica um só', 'lançamentos estavam nas duas contas e ficam um só')}</summary>{juncao.repetidos.map(l => <div key={l.id} className="imp-l"><label><span><b>{l.descricao}</b><small className="muted">{fmt(l.data)}/{l.data.slice(2, 4)}</small></span><b className="num">{l.tipo === 'entrada' ? '+' : '−'}{brl(l.valor)}</b></label></div>)}</details>}
       <p className="muted" style={{ margin: 0 }}>Nada muda até você tocar em Acertar. Eu guardo uma cópia antes, dá para desfazer, e o que sai fica 30 dias na lixeira.</p>
       {sobra.length > 0 && <section className="pilha" aria-label="Sai do app"><div className="imp-h"><b>Sai do app ({saem.size} de {sobra.length})</b>{sobra.length > 1 && <Btn variant="sm soft" onClick={() => setSaem(new Set(saem.size === sobra.length ? [] : sobra.map(s => s.l.id)))}>{saem.size === sobra.length ? 'Desmarcar tudo' : 'Marcar tudo'}</Btn>}</div><small className="muted">Está no app, mas não no banco nesses dias. Desmarque o que for certo, como algo pago em dinheiro.</small>
         <div>{sobra.map(({ l, repetido, preso }) => <div key={l.id} className="imp-l"><label><input type="checkbox" checked={saem.has(l.id)} onChange={() => setSaem(o => { const n = new Set(o); if (!n.delete(l.id)) n.add(l.id); return n })} /><span><b>{l.descricao}</b><small className="muted">{fmt(l.data)}/{l.data.slice(2, 4)} · {repetido ? 'repetido' : preso ? 'ligado a outra coisa, confira' : 'não está no banco'}</small></span><b className="num">{l.tipo === 'entrada' ? '+' : '−'}{brl(l.valor)}</b></label></div>)}</div></section>}
