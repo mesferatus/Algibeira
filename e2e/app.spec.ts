@@ -503,3 +503,16 @@ test('trocar a categoria de um lugar oferece trocar os outros dali', async ({ pa
   await expect(page.locator('.dlg')).toContainText('mais 2 lançamentos'); await page.locator('.dlg').getByRole('button', { name: 'Pôr todos' }).click(); await expect(page.locator('.dlg')).toHaveCount(0)
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('algibeira:data')!).lancamentos.filter((l: { id: string; categoriaId: string }) => l.id.startsWith('q') && l.categoriaId === 'comida').length)).toBe(3)
 })
+
+test('tema: favoritar, sortear, letra de conforto e truque secreto do Gibi', async ({ page }) => {
+  await entrar(page); await ir(page, 'Ajustes'); await page.locator('.sec-h').filter({ hasText: 'Tema' }).first().click()
+  await page.locator('summary', { hasText: 'Místicos' }).click()
+  await page.getByRole('button', { name: /^Tarô.*favorito/ }).click(); await page.getByRole('button', { name: /^Fênix.*favorito/ }).last().click()
+  await page.getByRole('button', { name: 'Tema surpresa' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', /^(taro|fenix)$/); await expect(page.locator('html')).toHaveAttribute('data-enfeite', '1')
+  await page.locator('summary', { hasText: 'Leitura e conforto' }).click(); await page.getByLabel(/Letra para dislexia/).check()
+  await expect(page.locator('html')).toHaveClass(/dislexia/)
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('algibeira:gibi', { detail: 'segredo' })))
+  await expect(page.locator('.gibi-fala')).toBeVisible({ timeout: 8000 })
+  await page.reload(); await expect(page.locator('html')).toHaveClass(/dislexia/)
+})

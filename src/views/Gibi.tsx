@@ -9,6 +9,9 @@ import { useEditores } from '../components/editores'
 import { GIBI_LEVELS, GibiFace, OutfitPreview, gibiDo, gibiLevel } from '../components/Gibi'
 import { TROCADO_POR, itensLigados, itensVisiveis } from '../lib/niveis'
 import { conquistas } from '../lib/conquistas'
+import { TRUQUES } from '../lib/truques'
+import { TOTAL_SEGREDOS, segredoDoTema, temSegredo } from '../lib/segredos'
+import { simboloDoTema } from '../lib/ornatos'
 import { TEMAS_ROUPA, temaDaRoupa } from '../lib/temasRoupa'
 import { comIcones } from '../lib/comIcones'
 import { lembrarDe, useLembrado } from '../lib/lembrar'
@@ -21,7 +24,7 @@ export default function Gibi() {
   const [aba, setAba] = useLembrado<'conversa' | 'config'>('gibi.aba', 'conversa'), { abrir } = useEditores(), mob = useIsMobile()
   return <Page>
     <div className="head gibi-head"><div><h1>Gibi</h1><p>Entende pedidos do dia a dia, aprende com você e evolui com o uso.</p></div><div className="sp" />
-      <button className="btn ghost sm" aria-label="Dançar" title="O Gibi dança a música deste tema" onClick={() => { gibiDo('special'); play('danca') }}>{comIcones('💃')}<span className="gibi-danca-t"> Dançar</span></button>
+      <button className="btn ghost sm" aria-label="Dançar" title="O Gibi dança a música deste tema" onClick={() => gibiDo('dance')}>{comIcones('💃')}<span className="gibi-danca-t"> Dançar</span></button>
       <button className="btn ghost sm" aria-label="Resumo e relatórios" title="Resumo e relatórios" onClick={() => abrir({ k: 'relatorios' })}>{comIcones('📤')}<span className="gibi-danca-t"> Relatórios</span></button>
       <Seg value={aba} onChange={setAba} options={[{ v: 'conversa', l: '💬 Conversa' }, { v: 'config', l: mob ? '⚙️ Configurar' : '⚙️ Configurar o Gibi' }]} /></div>
     {aba === 'config' ? <Configurar /> : <div className="ai"><Conversa configurar={() => setAba('config')} /><div className="ai-side scroll" tabIndex={0} role="region" aria-label="Sobre o Gibi"><Lado /></div></div>}
@@ -47,11 +50,23 @@ function Lado() {
       <div className="gibi-ward"><button className={`gibi-outfit ${!s.gibiRoupa ? 'on' : ''}`} onClick={() => vestir(undefined)}><span className="ko-face"><OutfitPreview o="" /></span><small>Automático</small></button>
         <button className={`gibi-outfit ${s.gibiRoupa === 'nenhuma' ? 'on' : ''}`} onClick={() => vestir('nenhuma')}><span className="ko-face"><OutfitPreview o="nenhuma" /></span><small>Sem roupa</small></button>
         {cs.map(c => roupa(c.id, c.roupa, c.nome, c.ganhou ? 'conquista feita' : c.como))}</div>
-      <b className="ko-sub">{comIcones('🎭 ')}Fantasias</b><div className="gibi-ward">{TEMAS_ROUPA.filter(t => t.fantasia).map(t => roupa(t.id, t.roupa, t.name))}</div></Dobra>
+      <b className="ko-sub">{comIcones('🎭 ')}Fantasias</b><div className="gibi-ward">{TEMAS_ROUPA.filter(t => t.fantasia).map(t => roupa(t.id, t.roupa, t.name))}</div>
+      <b className="ko-sub">{comIcones('🔮 ')}Místicas</b><div className="gibi-ward">{TEMAS_ROUPA.filter(t => t.mistico).map(t => roupa(t.id, t.roupa, t.name))}</div></Dobra>
     <Diversao />
+    <Truques />
   </>
 }
 
+/** Os gestos mágicos e a coleção de truques secretos, um por tema. */
+function Truques() {
+  const { data } = useStore(), vistos = (data.settings.gibiSegredos ?? []).filter(temSegredo)
+  const faz = (a: Parameters<typeof gibiDo>[0]) => { document.querySelector('.ai-topo')?.scrollIntoView({ block: 'center' }); gibiDo(a) }
+  return <Dobra id="gibi.truques" titulo="🪄 Truques do Gibi" sub={`${vistos.length} de ${TOTAL_SEGREDOS} secretos`}>
+    <small className="muted">Toque para ver. Ele também faz sozinho de vez em quando.</small>
+    <div className="truques">{TRUQUES.map(t => <button key={t.id} className="gibi-outfit" onClick={() => faz(t.id)}><span aria-hidden style={{ fontSize: 22 }}>{t.icone}</span><small>{t.nome}</small></button>)}</div>
+    <b className="ko-sub">{comIcones('🤫 ')}Truque secreto</b><p className="muted" style={{ margin: '4px 0 8px', fontSize: 13 }}>Cada tema tem o seu. Segure o Gibi por 2 segundos para descobrir o deste.</p>
+    {vistos.length > 0 && <div className="segredos">{vistos.map(id => <span key={id}><svg width="26" height="26" viewBox="-13 -13 26 26" aria-hidden dangerouslySetInnerHTML={{ __html: simboloDoTema(id) }} /><small>{segredoDoTema(id).nome}</small></span>)}</div>}</Dobra>
+}
 function Escolha<T extends string | undefined>({ nome, valor, opcoes, por }: { nome: string; valor: T; opcoes: [T, string][]; por: (v: T) => void }) {
   return <div className="row wrap" style={{ gap: 6 }} role="group" aria-label={nome}>{opcoes.map(([k, l]) => <button key={l} className={`chip ${valor === k ? 'on' : ''}`} aria-pressed={valor === k} onClick={() => por(k)}>{comIcones(l)}</button>)}</div>
 }

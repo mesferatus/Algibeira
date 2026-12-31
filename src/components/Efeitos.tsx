@@ -17,13 +17,18 @@ export function Confetti({ done, icon }: { done: () => void; icon?: string }) {
 /** Fundo animado: partículas leves atrás de tudo (some com "reduzir movimento"). */
 const PART = Array.from({ length: 22 }, (_, i) => ({ x: (i * 37) % 100, d: 9 + (i * 7) % 11, a: -((i * 13) % 17), s: .6 + ((i * 5) % 7) / 10 }))
 export function FundoAnimado({ tipo }: { tipo: string }) {
-  const ch = tipo === 'neve' ? '❄' : tipo === 'estrelas' ? '✦' : tipo === 'folhas' ? '🍃' : tipo === 'chuva' ? '❘' : tipo === 'vagalumes' ? '•' : tipo === 'confete' ? '▪' : '○'
-  return <div className={`fundo-anim fa-${tipo}`} aria-hidden>{PART.map((p, i) => <span key={i} style={{ left: `${p.x}%`, animationDuration: `${p.d}s`, animationDelay: `${p.a}s`, fontSize: `${p.s}rem` }}>{ch}</span>)}</div>
+  const ch = tipo === 'neve' ? '❄' : tipo === 'estrelas' ? '✦' : tipo === 'folhas' ? '🍃' : tipo === 'chuva' ? '❘' : tipo === 'vagalumes' ? '•' : tipo === 'confete' ? '▪' : tipo === 'borboletas' ? '🦋' : tipo === 'brasas' ? '•' : tipo === 'luas' ? '☾' : '○'
+  return <div className={`fundo-anim fa-${tipo}`} aria-hidden>{PART.map((p, i) => <span key={i} style={{ left: `${p.x}%`, animationDuration: `${p.d}s`, animationDelay: `${p.a}s`, fontSize: `${p.s}rem` }}>{tipo === 'luas' && i % 3 ? '✦' : ch}</span>)}</div>
 }
 
 /** Fundo animado que combina com o tema (opção em Ajustes). */
 // eslint-disable-next-line react-refresh/only-export-components
 export function fundoDoTema(t: string): string | undefined {
+  if (/taro|cristais|eclipse|oraculo|zodiaco|fantasma/.test(t)) return 'luas'
+  if (/fenix|dragao/.test(t)) return 'brasas'
+  if (/bosque|mariposa/.test(t)) return 'borboletas'
+  if (t === 'kitsune') return 'folhas'
+  if (t === 'alquimia') return 'bolhas'
   if (/espaco|galaxia|meianoite|noite|magia|aurora|show|neon|formatura|arcade|heroina|misterio|unicornio/.test(t)) return 'estrelas'
   if (/praia|oceano|ceu|nuvem|sereia|lagoa|pirata/.test(t)) return 'bolhas'
   if (/jardim|floresta|primavera|matcha|oliva|menta|limao|abobora|fada|jurassico|bambu|colmeia/.test(t)) return 'folhas'

@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Apagado, Colecao, Data, Lancamento, Settings } from './types'
 import { COLECOES } from './types'
+import { LIGHT } from './temas'
+import { filete, ornato, temEnfeite } from './ornatos'
 import { DOODLES } from './art'
 import { logoSvg } from '../components/Logo'
 import { readLocal, readIdb, saveData, newest, storageInfo, nearlyFull } from './persist'
@@ -171,6 +173,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const el = document.documentElement
     aplicarTema(el, theme, meu); el.dataset.theme = theme; el.style.setProperty('--doodle', DOODLES[theme] ?? 'none')
+    // enfeites do tema (enfeites.css, [data-enfeite])
+    const enfeite: Record<string, string> = temEnfeite(theme) ? { '--ornato': ornato(theme), '--filete': filete(theme), '--fio': LIGHT.includes(theme) ? '#fff' : 'var(--gibi-star)' } : {}
+    if (enfeite['--ornato']) el.dataset.enfeite = '1'; else delete el.dataset.enfeite
+    for (const k of ['--ornato', '--filete', '--fio']) if (enfeite[k]) el.style.setProperty(k, enfeite[k]); else el.style.removeProperty(k)
     const r = requestAnimationFrame(() => {
       const cs = getComputedStyle(el), v = (k: string) => cs.getPropertyValue(k).trim()
       const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]')

@@ -257,7 +257,13 @@ export interface Settings {
   /** como ele responde, e se fala em voz alta */
   gibiEstilo?: 'curto' | 'normal' | 'detalhado'; gibiPersona?: 'animada' | 'calma' | 'direta'; gibiVoz?: boolean
   /** troca o tema sozinho entre dia e noite */
-  temaAuto?: { dia: string; noite: string; de: number; ate: number; /** segue o claro/escuro do aparelho */ sistema?: boolean }
+  temaAuto?: { dia: string; noite: string; de: number; ate: number; /** segue o claro/escuro do aparelho */ sistema?: boolean; /** do nascer ao pôr do sol */ sol?: boolean }
+  /** temas com coração, e o dia do último tema surpresa (vazio = desligado) */
+  temasFav?: string[]; temaSurpresa?: string
+  /** truques secretos do Gibi já vistos, pelo tema */
+  gibiSegredos?: string[]
+  /** leitura e conforto */
+  fonteDislexia?: boolean; daltonico?: boolean; umaMao?: boolean; vibrar?: false; iconesAlegres?: boolean
   fundoTema?: boolean; densidade?: 'compacta'; cantos?: 'retos'; larguraMenu?: number
   /** avisos no aparelho: contas, casa e compras com prazo */
   avisos?: { hora: string; antes: number; /** horário do "gastou algo hoje?" */ noite?: string }

@@ -30,6 +30,9 @@ import { limparAnexos } from './lib/anexos'
 import { NOVIDADES } from './lib/novidades'
 import { gibiLevel } from './lib/niveis'
 import { temaDaRoupa } from './lib/temasRoupa'
+import { temaDeAgora } from './lib/temaSozinho'
+import { EV_SEGREDO, temSegredo } from './lib/segredos'
+import { setVibrar } from './lib/vibrar'
 import { daCasa } from './lib/rotina'
 import { logErro } from './lib/diag'
 import { buscarPrecos, marcaPapeis, naHora, porPrecos } from './lib/cotacao'
@@ -64,6 +67,8 @@ const NAV = [
   { id: 'ajustes', l: 'Ajustes', i: 'gear', k: '8', C: lazy(carregar.Ajustes) },
 ]
 const ABAS = 4
+/** ícones coloridos (opção em Ajustes, Tema) */
+const EMOJI_TELA: Record<string, string> = { inicio: '🏡', calendario: '📅', dinheiro: '💰', compras: '🛍️', gibi: '👛', rotina: '🌿', insights: '📊', ajustes: '⚙️' }
 const MAIS = [
   { id: 'inicio', d: 'Quanto eu tenho', bg: 'linear-gradient(135deg, #ffd6a5, #e08e45)' },
   { id: 'calendario', d: 'O mês inteiro', bg: 'linear-gradient(135deg, #a5d8ff, #4f8fe0)' },
@@ -91,7 +96,7 @@ function Casca() {
   const vivo = useRef(data); vivo.current = data
   const nome = s.userName.split(' ')[0], pronto = !!s.onboarded && !travado
 
-  useEffect(() => { if (!splash) return; try { sessionStorage.setItem('algibeira:splash', '1') } catch { /* sem acesso */ } const t = setTimeout(() => setSplash(false), 1250); return () => clearTimeout(t) }, [splash])
+  useEffect(() => { if (!splash) return; try { sessionStorage.setItem('algibeira:splash', '1') } catch { /* sem acesso */ } const t = setTimeout(() => setSplash(false), 350); return () => clearTimeout(t) }, [splash])
   useEffect(() => { guarda('algibeira:view', view); document.title = `${telas.find(n => n.id === view)!.l} · Algibeira`; window.scrollTo(0, 0) }, [view])
   useEffect(() => { guarda('algibeira:compact', compacto ? '1' : '0') }, [compacto])
   useEffect(() => { setSoundOn(s.sounds !== false) }, [s.sounds])
@@ -103,12 +108,15 @@ function Casca() {
   const itensOff = (s.gibiItensOff ?? []).join(' '), itensOn = (s.gibiItensOn ?? []).join(' ')
   useEffect(() => { const d = document.documentElement.dataset; d.gibiItensOff = itensOff; d.gibiItensOn = itensOn }, [itensOff, itensOn])
   useEffect(() => { const d = document.documentElement.dataset, e = season() ?? ''; d.gibiOutfit = s.gibiRoupa ?? e; d.gibiOutfitAuto = s.gibiRoupa ? '' : '1'; d.season = e }, [s.gibiRoupa])
-  // tema que troca sozinho entre dia e noite
+  // tema que troca sozinho: entre dia e noite, ou um por dia
   useEffect(() => {
-    const a = s.temaAuto; if (!a) return
-    const mq = matchMedia('(prefers-color-scheme: dark)'), ver = () => { const h = new Date().getHours(), dia = a.sistema ? !mq.matches : a.de <= a.ate ? h >= a.de && h < a.ate : h >= a.de || h < a.ate, t = dia ? a.dia : a.noite; if (vivo.current.settings.theme !== t) setSettings({ theme: t }) }
+    if (!s.temaAuto && !s.temaSurpresa) return
+    const mq = matchMedia('(prefers-color-scheme: dark)'), ver = () => { const t = temaDeAgora(vivo.current.settings, new Date(), mq.matches); if (t) setSettings(t) }
     ver(); const i = setInterval(ver, 60_000); mq.addEventListener('change', ver); return () => { clearInterval(i); mq.removeEventListener('change', ver) }
-  }, [s.temaAuto, setSettings])
+  }, [s.temaAuto, s.temaSurpresa, setSettings])
+  // leitura e conforto; a letra para dislexia só é carregada quando ligada
+  useEffect(() => { const c = document.documentElement.classList; if (s.fonteDislexia) void import('./dislexia.css'); c.toggle('dislexia', !!s.fonteDislexia); c.toggle('daltonico', !!s.daltonico); c.toggle('uma-mao', !!s.umaMao); setVibrar(s.vibrar !== false) }, [s.fonteDislexia, s.daltonico, s.umaMao, s.vibrar])
+  useEffect(() => { const h = (e: Event) => { const t = (e as CustomEvent<string>).detail, v = vivo.current.settings.gibiSegredos ?? []; if (temSegredo(t) && !v.includes(t)) setSettings({ gibiSegredos: [...v, t] }) }; window.addEventListener(EV_SEGREDO, h); return () => window.removeEventListener(EV_SEGREDO, h) }, [setSettings])
   useEffect(() => { setPapo(p => p && view !== 'gibi') }, [view])
   useEffect(() => { const t = setTimeout(() => Object.values(carregar).forEach(f => f().catch(() => { /* carrega quando abrir */ })), 1200); return () => clearTimeout(t) }, [])
   // trava de novo depois do tempo escolhido em segundo plano
@@ -280,16 +288,16 @@ function Casca() {
   }
   return <MotionConfig reducedMotion={s.menosAnimacao ? 'always' : 'user'}><div className={`app ${compacto ? 'compact' : ''}`} style={{ '--side-w': `${largura}px` } as React.CSSProperties}>
     <AnimatePresence>{travado && s.pinHash && <Lock hash={s.pinHash} digital={!!s.digital} onOpen={() => setTravado(false)} />}</AnimatePresence>
-    <AnimatePresence>{splash && <motion.div className="splash" exit={{ opacity: 0, transition: { duration: .35 } }} onClick={() => setSplash(false)}>
-      <motion.div initial={{ scale: .6, opacity: 0, rotate: -8 }} animate={{ scale: 1, opacity: 1, rotate: 0 }} transition={{ type: 'spring', stiffness: 260, damping: 16 }}><Logo size={96} /></motion.div>
-      <motion.b initial={{ opacity: 0, y: 12, letterSpacing: '.2em' }} animate={{ opacity: 1, y: 0, letterSpacing: '-.03em' }} transition={{ delay: .25, duration: .6, ease: [.2, .8, .2, 1] }}>algibeira<span>.</span></motion.b>
-      <motion.small initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: .55 }}>{ola()}{nome && `, ${nome}`} ✨</motion.small></motion.div>}</AnimatePresence>
+    <AnimatePresence>{splash && <motion.div className="splash" exit={{ opacity: 0, transition: { duration: .2 } }} onClick={() => setSplash(false)}>
+      <motion.div initial={{ scale: .6, opacity: 0, rotate: -8 }} animate={{ scale: 1, opacity: 1, rotate: 0 }} transition={{ type: 'spring', stiffness: 420, damping: 20 }}><Logo size={96} /></motion.div>
+      <motion.b initial={{ opacity: 0, y: 12, letterSpacing: '.2em' }} animate={{ opacity: 1, y: 0, letterSpacing: '-.03em' }} transition={{ duration: .25, ease: [.2, .8, .2, 1] }}>algibeira<span>.</span></motion.b>
+      <motion.small initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: .05, duration: .2 }}>{ola()}{nome && `, ${nome}`} ✨</motion.small></motion.div>}</AnimatePresence>
     {!travado && <>
     <header className="topbar"><Logo size={40} />
       <div className="t"><b>algibeira<span style={{ color: 'var(--accent)' }}>.</span></b><span>{ola()}{nome && `, ${nome}`}</span></div>
-      {solto ? <GibiBuddy size={46} chegaVoando mood={humor} level={s.gibiXp ?? 0} label="Falar com o Gibi" onTap={() => setPapo(true)} /> : <span style={{ width: 46 }} />}
+      {solto && mob ? <GibiBuddy size={46} chegaVoando mood={humor} level={s.gibiXp ?? 0} label="Falar com o Gibi" onTap={() => setPapo(true)} /> : <span style={{ width: 46 }} />}
       <motion.button whileTap={{ scale: .88 }} className={`tb-me ${mais ? 'on' : ''}`} aria-label={atrasadas ? `Mais telas, ${atrasadas} ${atrasadas === 1 ? 'conta vencida' : 'contas vencidas'}` : 'Mais telas'} aria-expanded={mais} onClick={() => setMais(m => !m)}>{(s.userName || 'A').trim()[0].toUpperCase()}{atrasadas > 0 && <i className="ponto" />}</motion.button></header>
-    {solto && <div className="gibi-float"><GibiBuddy size={50} chegaVoando mood={humor} level={s.gibiXp ?? 0} label="Falar com o Gibi (Ctrl+Alt+J)" onTap={() => setPapo(true)} /><span className="gibi-tip"><span><b>Gibi</b> · {dica}</span><small><i className="dot" style={{ background: 'var(--ok)' }} />Salvo só neste aparelho</small></span></div>}
+    {solto && !mob && <div className="gibi-float"><GibiBuddy size={50} chegaVoando mood={humor} level={s.gibiXp ?? 0} label="Falar com o Gibi (Ctrl+Alt+J)" onTap={() => setPapo(true)} /><span className="gibi-tip"><span><b>Gibi</b> · {dica}</span><small><i className="dot" style={{ background: 'var(--ok)' }} />Salvo só neste aparelho</small></span></div>}
     <AnimatePresence>{view !== 'gibi' && papo && <motion.div key="papo" className="gibi-janela" role="dialog" aria-label="Conversa com o Gibi" initial={{ opacity: 0, scale: .6, y: 40 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: .6, y: 40 }} transition={{ type: 'spring', stiffness: 320, damping: 26 }}>
       <Conversa compacto fechar={() => setPapo(false)} expandir={() => { setPapo(false); setView('gibi') }} /></motion.div>}</AnimatePresence>
     {fundo && <FundoAnimado tipo={fundo} />}
@@ -308,7 +316,7 @@ function Casca() {
         {i === ABAS && <div className="side-sec">Ferramentas</div>}
         <motion.button whileTap={{ scale: .94 }} className={`nav ${view === n.id ? 'on' : ''} ${i < ABAS ? '' : 'more'}`} aria-current={view === n.id ? 'page' : undefined} onClick={() => setView(n.id)} aria-label={n.l}>
           {view === n.id && <motion.div layoutId="navpill" className="nav-pill" transition={spring} />}
-          <span className="ico"><Icon n={n.i} s={18} /></span><span className="lbl">{n.l}</span>
+          <span className="ico">{s.iconesAlegres ? <span className="ico-emoji" aria-hidden>{EMOJI_TELA[n.id]}</span> : <Icon n={n.i} s={18} />}</span><span className="lbl">{n.l}</span>
           {n.id === 'dinheiro' && atrasadas > 0 ? <span className="chip" style={{ color: 'var(--bad)' }}>{atrasadas}</span> : n.k ? <kbd>Alt {n.k}</kbd> : null}
         </motion.button></Fragment>)}
       <button className="nav side-recolher" onClick={() => setCompacto(c => !c)} title={compacto ? 'Abrir o menu (Ctrl B)' : 'Recolher o menu (Ctrl B)'} aria-label={compacto ? 'Abrir o menu' : 'Recolher menu'}><span className="ico">{compacto ? '»' : '«'}</span><span className="lbl">Recolher menu</span></button>

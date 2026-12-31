@@ -43,12 +43,17 @@ export const THEMES: Tema[] = [
 ]
 export const temaExiste = (id: string) => id === 'meu' || THEMES.some(t => t.id === id)
 const CLAROS = new Set(['creme', 'morango', 'nuvem', 'jardim', 'lavanda', 'menta', 'sakura', 'pessego', 'limao', 'ceu', 'areia', 'algodao', 'coral', 'papel', 'matcha'])
+/** Todos os temas claros, com os das roupas. */
+export const LIGHT = [...CLAROS, ...TEMAS_ROUPA.filter(t => !t.dark).map(t => t.id)]
 const DE_ROUPA = new Map(TEMAS_ROUPA.map(t => [t.id, t]))
-const comuns = THEMES.filter(t => !DE_ROUPA.has(t.id))
+/** já existiam em Escuros; combinam com os místicos */
+const BRUXAS = new Set(['bruxinha', 'gotico', 'abobora'])
+const comuns = THEMES.filter(t => !DE_ROUPA.has(t.id) && !BRUXAS.has(t.id))
 /** Pastas do seletor de temas. */
 export const PASTAS = [
   { id: 'escuros', nome: 'Escuros', icone: '🌙', temas: comuns.filter(t => !CLAROS.has(t.id)) },
   { id: 'claros', nome: 'Claros', icone: '☀️', temas: comuns.filter(t => CLAROS.has(t.id)) },
-  { id: 'roupas', nome: 'Roupas do Gibi', icone: '👕', temas: THEMES.filter(t => DE_ROUPA.has(t.id) && !DE_ROUPA.get(t.id)!.fantasia) },
+  { id: 'roupas', nome: 'Roupas do Gibi', icone: '👕', temas: THEMES.filter(t => DE_ROUPA.has(t.id) && !DE_ROUPA.get(t.id)!.fantasia && !DE_ROUPA.get(t.id)!.mistico) },
   { id: 'fantasias', nome: 'Fantasias do Gibi', icone: '🎭', temas: THEMES.filter(t => DE_ROUPA.get(t.id)?.fantasia) },
+  { id: 'misticos', nome: 'Místicos', icone: '🔮', temas: THEMES.filter(t => DE_ROUPA.get(t.id)?.mistico || BRUXAS.has(t.id)) },
 ]

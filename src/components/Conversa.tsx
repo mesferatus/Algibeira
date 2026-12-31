@@ -68,7 +68,7 @@ export function Conversa({ compacto, fechar, expandir, configurar }: { compacto?
   const ganhar = (n: number) => { const a = vivo.current.settings.gibiXp ?? 0; setSettings({ gibiXp: a + n }); if (gibiLevel(a + n).n > gibiLevel(a).n) { play('fanfare'); gibiDo('loop'); toast(`🎉 O Gibi subiu para o nível ${gibiLevel(a + n).n} e ganhou ${gibiLevel(a + n).item}!`) } }
   const efeito = (e: Efeito) => {
     if (e.e === 'tema') setSettings({ theme: e.id, temaAuto: undefined }); else if (e.e === 'discreto') setSettings({ discreto: e.v })
-    else if (e.e === 'recibo') window.dispatchEvent(new Event('algibeira:recibo')); else if (e.e === 'falar') void emVoz(resumoFalado(vivo.current, brl)); else if (e.e === 'danca') { gibiDo('special'); play('danca') } else if (e.e === 'ir') irPara(e.tela)
+    else if (e.e === 'recibo') window.dispatchEvent(new Event('algibeira:recibo')); else if (e.e === 'falar') void emVoz(resumoFalado(vivo.current, brl)); else if (e.e === 'danca') gibiDo('dance'); else if (e.e === 'truque') gibiDo(e.id); else if (e.e === 'ir') irPara(e.tela)
   }
   const pararVoz = () => { porVoz.current = false; setVoz(null); calar() }
   const escutar = async () => {

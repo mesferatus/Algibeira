@@ -1,5 +1,13 @@
 /** O que mudou em cada versão, da mais nova para a mais antiga. */
 export const NOVIDADES: { id: string; itens: [string, string][] }[] = [
+  { id: '2026-12-31j', itens: [
+    ['⚡', 'O app abre mais rápido, e o Gibi parou de gastar o celular quando a tela está parada'],
+    ['🔮', '12 temas místicos, com roupa para o Gibi: Tarô, Cristais, Eclipse, Oráculo, Fênix, Dragão, Bosque, Zodíaco, Kitsune, Fantasminha, Alquimia e Mariposa'],
+    ['🎨', 'Cada tema ganhou o próprio desenho no cartão principal e embaixo dos títulos'],
+    ['❤️', 'Marque temas com o coração, sorteie um com Tema surpresa ou deixe trocar sozinho todo dia, pelo horário ou pelo sol'],
+    ['🪄', 'O Gibi faz 24 truques. Segure ele por 2 segundos para ver o truque secreto do tema'],
+    ['👓', 'Leitura e conforto, em Ajustes, Tema: letra para dislexia, cores para daltonismo e uso com uma mão'],
+  ] },
   { id: '2026-12-31i', itens: [
     ['💸', 'Pix recebido agora conta como entrada'],
     ['🐷', 'Quando o cofrinho cobre o que faltou no mês, Gastos mostra "Saiu do cofrinho"'],

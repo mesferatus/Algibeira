@@ -15,6 +15,9 @@ import { parcelar } from './parcelas'
 import { remover } from './remover'
 import { resumoFalado } from './resumo'
 import { THEMES } from './temas'
+import { truquePedido, type Truque } from './truques'
+import { pedeSegredo } from './segredos'
+import { sorteiaTema } from './surpresa'
 
 export type Acao =
   | { t: 'lancar'; l: Lido }
@@ -28,7 +31,7 @@ export type Acao =
   | { t: 'envelope'; id: string; valor: number }
   | { t: 'limite'; id: string; valor: number }
   | { t: 'habito' | 'cuidado'; id: string }
-export type Efeito = { e: 'tema'; id: string } | { e: 'discreto'; v: boolean } | { e: 'recibo' } | { e: 'falar' } | { e: 'danca' } | { e: 'ir'; tela: string }
+export type Efeito = { e: 'tema'; id: string } | { e: 'discreto'; v: boolean } | { e: 'recibo' } | { e: 'falar' } | { e: 'danca' } | { e: 'truque'; id: Truque | 'segredo' } | { e: 'ir'; tela: string }
 export interface Resposta { texto: string; acoes?: Acao[]; efeito?: Efeito; sugestoes?: string[]; naoEntendi?: boolean; carinho?: boolean }
 
 const nomeMes = (mes: string) => MONTHS[Number(mes.slice(5)) - 1].toLowerCase()
@@ -86,7 +89,7 @@ export const AJUDA = `Escreva do seu jeito. Alguns exemplos:
 - **Envelopes:** “cria um envelope viagem de 2000”, “guarda 100 na reserva”
 - **Perguntas:** “quanto gastei com mercado?”, “posso gastar 150?”, “o que vence essa semana?”, “como fecha o mês?”
 - **Casa:** “troquei o filtro”, “o que falta na casa?”
-- **App:** “tema oceano”, “esconde os valores”, “recibo do dia”, “lê meu resumo”, “dança!”`
+- **App:** “tema oceano”, “esconde os valores”, “recibo do dia”, “lê meu resumo”, “dança!”, “faz um truque”, “truque secreto”`
 
 /** período citado numa pergunta de gasto */
 function quandoFoi(n: string, hoje: string): { de: string; ate: string; nome: string } {
@@ -110,6 +113,8 @@ export function conversar(d: Data, pedido: string, brl: (v: number) => string, h
 
   // ---- conversa ----
   if (tem(/\b(danca|dancar|dance|rebola)\b/)) return { texto: 'Solta o som! 💃🎶', efeito: { e: 'danca' } }
+  if (pedeSegredo(s)) return { texto: 'Olha bem, que é só deste tema… 🤫', efeito: { e: 'truque', id: 'segredo' } }
+  const truque = truquePedido(s); if (truque) return { texto: `${truque.nome}! ${truque.icone}`, efeito: { e: 'truque', id: truque.id } }
   if (tem(/^(oi+|ola|e ai|opa|bom dia|boa tarde|boa noite|hey|eai)\b/) && n.length < 24) {
     const v = emAberto(d, 3, hoje).length; return { texto: `Oi${nome ? `, ${nome}` : ''}! 👛 ${v ? `Tem ${v} ${v === 1 ? 'conta' : 'contas'} para olhar nos próximos dias.` : 'Está tudo em dia por aqui.'} O que vamos anotar?`, sugestoes: chipsDaHora(d, agora).slice(0, 3) } }
   if (tem(/\b(obrigad[oa]|valeu|vlw|brigad[oa]|te amo|fofo|lindo|amei)\b/) && !acharValor(n)) return { texto: ['Imagina! 💛', 'Tamo junto! 🪙', 'Eu que agradeço 💛'][s.length % 3], carinho: true }
@@ -117,6 +122,7 @@ export function conversar(d: Data, pedido: string, brl: (v: number) => string, h
 
   // ---- app ----
   if (tem(/\btema\b|\bmuda.*(cor|visual)\b/)) {
+    if (tem(/\btema (surpresa|novo|aleatorio)\b/)) { const id = sorteiaTema(d.settings.theme, d.settings.temasFav); return { texto: `Sorteei o tema **${THEMES.find(t => t.id === id)!.name}** 🎁`, efeito: { e: 'tema', id }, sugestoes: ['tema surpresa'] } }
     const limpo = (x: string) => plano(x).replace(/[^a-z\- ]/g, '').trim(), t = [...THEMES].sort((a, b) => b.name.length - a.name.length).find(x => limpo(x.name) && n.includes(limpo(x.name)) || new RegExp(`\\b${x.id}\\b`).test(n))
     return t ? { texto: `Prontinho, tema **${t.name}** 🎨`, efeito: { e: 'tema', id: t.id } } : { texto: `Tenho ${THEMES.length} temas. Diga o nome, como “tema oceano”, ou escolha em Ajustes.`, sugestoes: ['tema oceano', 'tema sakura', 'tema café'] }
   }
