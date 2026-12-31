@@ -29,10 +29,10 @@ describe('ler o aviso do banco', () => {
 })
 
 describe('pôr o aviso no app', () => {
-  it('cada um na sua conta, uma vez só, e Pix de alguém não conta como renda', () => {
+  it('cada um na sua conta, uma vez só, e Pix recebido conta como entrada', () => {
     const xs = [av('1', 'Você enviou R$ 25,90 via Pix para Ana'), av('2', 'Compra aprovada no cartão final 1: R$ 45,90 em PADARIA'), av('3', 'Compra aprovada no cartão final 1: R$ 45,90 em PADARIA', AGORA - 50_000, 'com.itaucard.activity'), av('4', 'Você recebeu R$ 80,00 via Pix de Carlos'), av('5', 'R$ 10,00 na sua conta')]
     const r = entrarAvisos(base(), banco(), xs); expect(r.feitos).toEqual(expect.arrayContaining(['1', '2', '3', '4'])); expect(r.feitos).not.toContain('5')
-    expect(new Set(r.d.lancamentos.map(l => `${l.contaId} ${l.tipo} ${l.valor} ${!!l.fora}`))).toEqual(new Set(['k gasto 4590 false', 'c gasto 2590 false', 'c entrada 8000 true'])); expect(r.d.lancamentos).toHaveLength(3)
+    expect(new Set(r.d.lancamentos.map(l => `${l.contaId} ${l.tipo} ${l.valor} ${!!l.fora}`))).toEqual(new Set(['k gasto 4590 false', 'c gasto 2590 false', 'c entrada 8000 false'])); expect(r.d.lancamentos).toHaveLength(3)
     expect(entrarAvisos(r.d, banco(), xs).entrou).toEqual([])
   })
   it('sem banco ligado também funciona', () => { expect(entrarAvisos(base(), null, [av('1', 'Você enviou R$ 25,90 via Pix para Ana')]).d.lancamentos[0].contaId).toBe('c') })

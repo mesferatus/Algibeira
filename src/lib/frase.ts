@@ -62,15 +62,16 @@ export function acharData(n: string, hoje: string, futuro = false) {
 
 /** palavras que entregam a categoria (as chaves são as categorias que já vêm no app) */
 const PISTAS: Record<string, string> = {
-  mercado: 'mercado|supermercado|feira|hortifruti|acougue|padaria|sacolao|atacad\\w*|mercadinho',
-  delivery: 'ifood|delivery|rappi', comida: 'lanche|almoco|jantar|janta|restaurante|pizza|hamburguer|cafe|cafezinho|acai|sorvete|bar|pastel|salgado|marmita|comida|sushi',
+  delivery: 'ifood|delivery|rappi|99 ?food|ze delivery',
+  mercado: 'mercado(?! ?(?:livre|pago))|supermercado|feira|hortifruti|acougue|padaria|sacolao|atacad\\w*|mercadinho',
+  comida: 'restaur\\w*|cantina\\w*|lanchonete|quiosque|\\w*snack\\w*|churrasc\\w*|sapore|burger|\\w+chef|lanche|almoco|jantar|janta|restaurante|pizza|hamburguer|cafe|cafezinho|acai|sorvete|bar|pastel|salgado|marmita|comida|sushi',
   transporte: 'uber|99|onibus|metro|trem|taxi|gasolina|combustivel|estacionamento|pedagio|passagem|bilhete|corrida',
   casa: 'aluguel|luz|energia|agua|gas|internet|condominio|iptu|faxina|movel|moveis|lampada',
-  saude: 'farmacia|remedio\\w*|medic[oa]|dentista|consulta|exame|academia|terapia|psicolog[oa]|hospital',
+  saude: 'farmacia|drogaria|drogas|drogasil|droga ?raia|remedio\\w*|medic[oa]|dentista|consulta|exame|academia|terapia|psicolog[oa]|hospital',
   lazer: 'cinema|show|festa|jogo|balada|passeio|viagem|teatro|cerveja|ingresso',
-  compras: 'roupa|camiseta|tenis|sapato|presente|shopee|amazon|shein|loja|calca|vestido',
+  compras: 'roupa|camiseta|tenis|sapato|presente|shopee|aliexpress\\w*|amazon|shein|loja|calca|vestido',
   beleza: 'cabelo|salao|unha|manicure|perfume|maquiagem|barbeiro|barbearia|skincare|depilacao',
-  assinaturas: 'netflix|spotify|assinatura|streaming|youtube|prime|disney|hbo|icloud',
+  assinaturas: 'claude|chatgpt|openai|anthropic|google\\W*one|netflix|spotify|assinatura|streaming|youtube|prime|disney|hbo|icloud',
   estudo: 'curso|livro|escola|faculdade|mensalidade|apostila|aula', pets: 'racao|petshop|pet|veterinari[oa]|vacina',
   salario: 'salario|pagamento|holerite|adiantamento|vale', extra: 'freela|freelance|bico|comissao|bonus|extra', reembolso: 'reembolso|devolucao|devolveu|cashback', venda: 'vendi|venda',
 }
@@ -82,12 +83,22 @@ function nomesDe(ls: Data['lancamentos']) {
   for (let i = ls.length - 1; i >= 0; i--) { const l = ls[i]; if (l.categoriaId) { poe(`${l.tipo}|=${plano(l.descricao).trim()}`, l.categoriaId); poe(`${l.tipo}|~${chaveLugar(l.descricao)}`, l.categoriaId) } }
   guardaNomes.set(ls, { n: ls.length, m }); return m
 }
+/** "Casa da Brasa" e "Mercado Pago" são nomes de loja, e não a categoria */
+const NOME_DE_LOJA = /\bcasas? d[aeo]s?\b|\bmercado ?(livre|pago)\b/g
 export function adivinharCategoria(d: Data, texto: string, tipo: 'gasto' | 'entrada', descricao = ''): string | undefined {
-  const n = plano(texto), cats = d.categorias.filter(c => c.tipo === tipo), desc = plano(descricao).trim()
+  return aprendida(d, tipo, descricao) ?? pelasPalavras(d, texto, tipo)
+}
+/** a categoria que a pessoa já usou nesse lugar */
+export function aprendida(d: Data, tipo: 'gasto' | 'entrada', descricao: string): string | undefined {
+  const cats = d.categorias.filter(c => c.tipo === tipo), desc = plano(descricao).trim()
   // o que você já anotou com esse nome ensina mais que qualquer lista de palavras
   if (desc) { const nomes = nomesDe(d.lancamentos), acha = (k: string) => [...nomes.get(`${tipo}|${k}`) ?? []].find(id => cats.some(c => c.id === id)), igual = acha(`=${desc}`); if (igual) return igual
     // "Padaria do Zé 02" ainda é a Padaria do Zé
     const k = chaveLugar(descricao), perto = k.length > 3 && acha(`~${k}`); if (perto) return perto }
+  return undefined
+}
+export function pelasPalavras(d: Data, texto: string, tipo: 'gasto' | 'entrada'): string | undefined {
+  const n = plano(texto).replace(NOME_DE_LOJA, ' '), cats = d.categorias.filter(c => c.tipo === tipo)
   const pelonome = cats.filter(c => plano(c.nome).length > 2 && new RegExp(`\\b${plano(c.nome).replace(/[^\w ]/g, '.')}\\b`).test(n)).sort((a, b) => b.nome.length - a.nome.length)[0]
   if (pelonome) return pelonome.id
   for (const [id, p] of Object.entries(PISTAS)) { const c = cats.find(x => x.id === id || plano(x.nome) === id); if (c && new RegExp(`\\b(${p})\\b`).test(n)) return c.id }

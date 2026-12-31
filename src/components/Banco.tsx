@@ -1,16 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useBrl, useStore } from '../lib/store'
-import { REGRAS, soRenda, alinhar, arrumar, atualizarBanco, carregarBanco, chegou, desligarBanco, desviado, disseGuardado, guardadoAntes, estadoBanco, faltaGuardado, guardadoCerto, lerItens, ligarBanco, ligarCorrente, mudarBanco, novos, ouvirBanco, puxarTudo, soltas, vigiarBanco, conferidos, type Banco } from '../lib/banco'
+import { REGRAS, regra3, soRenda, alinhar, arrumar, atualizarBanco, carregarBanco, chegou, desligarBanco, desviado, disseGuardado, guardadoAntes, estadoBanco, faltaGuardado, guardadoCerto, lerItens, ligarBanco, ligarCorrente, mudarBanco, novos, ouvirBanco, puxarTudo, soltas, vigiarBanco, emDia, abrirPluggy, seguindoPluggy, conferidos, type Banco } from '../lib/banco'
 import { contarFatura, naConta } from '../lib/contas'
 import { porNoApp } from '../lib/extrato'
 import { listBackups, makeBackup } from '../lib/backup'
 import { logErro } from '../lib/diag'
 import { irPara } from '../lib/nav'
+import { nativo } from '../lib/nativo'
 import { lembrarDe } from '../lib/lembrar'
 import { acharValor } from '../lib/frase'
 import { cdbPelaConta, emCdb, seguirBanco } from '../lib/investeBanco'
 import type { Conta, Data } from '../lib/types'
 import { comIcones } from '../lib/comIcones'
+import { agendarNoAparelho, permitirAvisos } from '../lib/avisos'
 import { useAvisos } from './AvisoBanco'
 import { casarAvisos } from '../lib/avisoBanco'
 import { avisar, confirmar, perguntar } from './Dialogo'
@@ -32,7 +34,7 @@ function useAcerto() {
 /** roda uma vez no app: busca ao abrir e ao voltar, sem travar nada */
 const igual = (d: Data, b: Banco) => alinhar(b.investe ? seguirBanco(d, b) : d, b)
 export function BancoSozinho() {
-  const { data, agora, deOutro, mudar } = useStore(), { b, ocupado } = useBanco(), brl = useBrl(), mexendo = useRef(false)
+  const { data, agora, deOutro, mudar } = useStore(), { b, ocupado } = useBanco(), brl = useBrl(), mexendo = useRef(false), lembrar = useLembreteBanco()
   // o banco caiu na conta do dinheiro guardado: corrige sozinho, uma vez, com uma cópia antes e o Desfazer no aviso
   useEffect(() => {
     if (!b?.acertado || b.arrumou || ocupado || mexendo.current || !desviado(data, b)) return
@@ -42,12 +44,14 @@ export function BancoSozinho() {
       const certo = estadoBanco().b; if (certo) mudar(d => arrumar(d, certo, fora, valor), 'Saldo corrigido pelo banco ✓')
     })().catch(e => logErro('arrumar banco', e)).finally(() => { mexendo.current = false })
   }, [data, b, ocupado]) // eslint-disable-line react-hooks/exhaustive-deps
+  // espera os dados no formato novo (`emDia`): a busca ao abrir já traz.
   // o que o banco mostrou e não é renda sai das entradas, e a fatura passa a contar quando é paga: uma vez, com cópia e Desfazer
   useEffect(() => {
-    if (!b?.acertado || b.limpo === REGRAS || ocupado || mexendo.current || desviado(data, b)) return
+    if (!b?.acertado || b.limpo === REGRAS || !emDia(b) || ocupado || mexendo.current || desviado(data, b)) return
     mexendo.current = true; void (async () => {
-      await atualizarBanco(agora); await makeBackup(agora(), true); await mudarBanco({ limpo: REGRAS })
-      const certo = estadoBanco().b; if (certo) mudar(d => soRenda(d, certo), 'Entradas e saídas acertadas pelo banco ✓')
+      const antes = b.limpo; if (antes !== 2) await atualizarBanco(agora)
+      await makeBackup(agora(), true); await mudarBanco({ limpo: REGRAS })
+      const certo = estadoBanco().b; if (certo) mudar(d => regra3(antes === 2 ? d : soRenda(d, certo), certo), 'Entradas e categorias acertadas pelo banco ✓')
     })().catch(e => logErro('acertar entradas', e)).finally(() => { mexendo.current = false })
   }, [data, b, ocupado]) // eslint-disable-line react-hooks/exhaustive-deps
   // a carteira também segue o banco. Na primeira vez guarda uma cópia e deixa desfazer
@@ -66,15 +70,35 @@ export function BancoSozinho() {
     mudar(d => alinhar(porNoApp(d, xs.map(x => ({ ...x, pagar: x.paga?.certo })), chegou(d, b).filter(x => x.ja)), b), um ? `${um.descricao}, ${brl(Math.abs(um.valor))}, chegou do banco ✓` : `${plural(xs.length, 'lançamento chegou', 'lançamentos chegaram')} do banco ✓`)
     void conferidos(xs.map(x => x.fit!)).catch(e => logErro('banco', e)).finally(() => { mexendo.current = false })
   }, [data, b, ocupado]) // eslint-disable-line react-hooks/exhaustive-deps
+  // quem já usa o banco ganha o lembrete uma vez; dali em diante vale o que a pessoa puser
+  useEffect(() => { if (nativo && b?.acertado && data.settings.lembrarBanco === undefined) { const t = setTimeout(() => void lembrar(HORAS), 4000); return () => clearTimeout(t) } }, [b?.acertado, data.settings.lembrarBanco]) // eslint-disable-line react-hooks/exhaustive-deps
   // o que entrou pelo aviso do celular vira o lançamento do banco quando ele chega
   useEffect(() => { if (b?.acertado && !ocupado && casarAvisos(agora(), b, chegou(agora(), b)) !== agora()) deOutro(d => casarAvisos(d, b, chegou(d, b))) }, [data.lancamentos, b, ocupado]) // eslint-disable-line react-hooks/exhaustive-deps
   // o saldo segue o do banco, mesmo com lançamentos esperando conferência: quando entram, ele é acertado de novo
   useEffect(() => { if (b?.acertado && b.em && Date.now() - b.em < 36 * 3_600_000 && igual(agora(), b) !== agora()) deOutro(d => igual(d, b)) }, [b?.em, b?.acertado]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const ver = () => { if (document.hidden || !navigator.onLine) return; void carregarBanco().then(b => { if (b) return vigiarBanco(agora) }).catch(e => logErro('banco', e)) }
-    const t = setTimeout(ver, 2000), i = setInterval(ver, 10 * 60_000); document.addEventListener('visibilitychange', ver); return () => { clearTimeout(t); clearInterval(i); document.removeEventListener('visibilitychange', ver) }
+    const t = setTimeout(ver, 2000), i = setInterval(ver, 10 * 60_000), j = setInterval(() => { if (seguindoPluggy()) ver() }, 20_000); document.addEventListener('visibilitychange', ver); return () => { clearTimeout(t); clearInterval(i); clearInterval(j); document.removeEventListener('visibilitychange', ver) }
   }, [agora])
   return null
+}
+
+const HORAS = ['12:00', '20:00']
+/** liga os lembretes de atualizar o banco; sem a permissão do Android, avisa */
+function useLembreteBanco() {
+  const { setSettings, toast, agora } = useStore()
+  return async (horas: string[]) => {
+    setSettings({ lembrarBanco: horas }); if (!horas.length) return
+    // a permissão pode sair depois que o app já tentou agendar: agenda de novo
+    if (await permitirAvisos().catch(() => false)) await agendarNoAparelho(agora()).catch(e => logErro('agendar lembretes', e))
+    else toast('O aparelho não deixou mostrar notificações. Libere o Algibeira nas configurações do Android.')
+  }
+}
+function LembreteBanco() {
+  const { data } = useStore(), por = useLembreteBanco(), hs = data.settings.lembrarBanco ?? []
+  return <div className="pilha" role="group" aria-label="Lembrete para atualizar o banco"><label className="marca"><input type="checkbox" checked={hs.length > 0} onChange={e => void por(e.target.checked ? HORAS : [])} /> Me lembrar de atualizar o banco</label>
+    {hs.length > 0 && <><div className="row wrap">{hs.map((h, i) => <span key={i} className="row"><input type="time" className="input sm" style={{ width: 'auto' }} aria-label={`Horário ${i + 1} do lembrete`} value={h} onChange={e => { if (e.target.value) void por(hs.map((x, k) => k === i ? e.target.value : x)) }} />{hs.length > 1 && <Btn variant="sm ghost" aria-label={`Tirar o horário ${h}`} onClick={() => void por(hs.filter((_, k) => k !== i))}>×</Btn>}</span>)}{hs.length < 4 && <Btn variant="sm soft" onClick={() => void por([...hs, '18:00'])}>+ Horário</Btn>}</div>
+      <small className="muted">O lembrete abre a Pluggy. Atualize o banco lá e volte: os gastos entram sozinhos.</small></>}</div>
 }
 
 /** no Início, só quando há o que conferir */
@@ -100,7 +124,7 @@ export function SeloBanco() {
   const { b, ocupado, pedindo } = useBanco(), avisos = useAvisos(); if (!b?.acertado) return null
   const ate = Math.max(0, ...b.contas.map(c => c.ate ?? 0)), t = new Date(ate), hoje = new Date(), ontem = new Date(Date.now() - 86_400_000), hora = t.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
   const dia = t.toDateString() === hoje.toDateString() ? 'hoje' : t.toDateString() === ontem.toDateString() ? 'ontem' : `dia ${t.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}`
-  const texto = ocupado || pedindo ? 'Buscando no banco…' : b.erro ? `Banco: ${b.erro}` : ate ? `Banco até ${dia}, ${hora}. ${avisos?.ligado ? 'O que veio depois entra pelo aviso do Itaú.' : 'O que veio depois ainda não chegou.'}` : ''
+  const texto = ocupado || pedindo ? 'Buscando no banco…' : b.erro ? `Banco: ${b.erro}` : ate ? `Banco até ${dia}, ${hora}. ${avisos?.ligado ? 'O que veio depois entra pelo aviso do Itaú.' : 'Toque para atualizar.'}` : ''
   return texto ? <div className="sub" role="status" {...{ onClick: () => { lembrarDe('ajustes.abrir', 'bancos'); irPara('ajustes') } }}>{texto}</div> : null
 }
 
@@ -122,8 +146,9 @@ export function AjusteBanco() {
     <p className="muted">As chaves ficam só neste aparelho, fora do backup. Não mande para ninguém. A Pluggy recebe os dados que o banco enviar; o Algibeira não tem servidor.</p></>
   return <>
     <p className={b.erro ? '' : 'muted'} role="status" style={b.erro ? { color: 'var(--bad)' } : undefined}>{ocupado ? 'Buscando…' : pedindo ? 'A Pluggy está buscando no banco agora. Leva até uns três minutos…' : b.erro ?? (ate ? `Dados do banco de ${hora(ate)}. Olhei ${b.em ? hora(b.em) : 'agora'} e era o mais novo que havia.` : `Busquei ${b.em ? hora(b.em) : 'ainda não'}.`)}</p>
-    <div className="row wrap">{b.contas.length > 0 && !b.acertado && <Btn variant="primary" disabled={ocupado} onClick={() => void acertar()}>Acertar pelo banco</Btn>}{n > 0 && b.acertado && <Btn variant="primary" onClick={() => abrir({ k: 'importar', banco: true })}>Conferir {n} {n === 1 ? 'novo' : 'novos'}</Btn>}<Btn variant="soft" disabled={ocupado || pedindo} onClick={() => void vigiarBanco(agora, true)}>Ver se chegou</Btn>{!n && b.acertado && <Btn variant="ghost" onClick={() => abrir({ k: 'importar', banco: true })}>Ver o que chegou</Btn>}</div>
-    <p className="muted" style={{ margin: 0 }}>Quem busca no banco é a Pluggy, cerca de uma vez por dia. Na conexão grátis o app não consegue pedir antes: assim que chega, entra sozinho. Você pode abrir o <a href="https://meu.pluggy.ai" target="_blank" rel="noreferrer">Meu Pluggy</a> para ver a conexão.</p>
+    <div className="row wrap">{b.contas.length > 0 && !b.acertado && <Btn variant="primary" disabled={ocupado} onClick={() => void acertar()}>Acertar pelo banco</Btn>}{n > 0 && b.acertado && <Btn variant="primary" onClick={() => abrir({ k: 'importar', banco: true })}>Conferir {n} {n === 1 ? 'novo' : 'novos'}</Btn>}<Btn variant="soft" disabled={ocupado || pedindo} onClick={() => void vigiarBanco(agora, true)}>Ver se chegou</Btn><Btn variant="soft" onClick={abrirPluggy}>Atualizar na Pluggy</Btn>{!n && b.acertado && <Btn variant="ghost" onClick={() => abrir({ k: 'importar', banco: true })}>Ver o que chegou</Btn>}</div>
+    <p className="muted" style={{ margin: 0 }}>A Pluggy busca no banco sozinha cerca de uma vez por dia, no horário dela. Para ter os gastos de agora, toque em Atualizar na Pluggy, atualize o banco lá e volte para cá.</p>
+    <LembreteBanco />
     {b.contas.length > 0 && <p className="muted" style={{ margin: 0 }}>{b.acertado ? 'O saldo do app segue o do banco.' : 'Acertar puxa tudo que o banco liberar, mostra o que entra e o que sai, e deixa o saldo igual ao de lá.'}</p>}
     {b.contas.some(c => c.repete) && <p className="muted" style={{ margin: 0 }}>{b.contas.filter(c => c.repete).map(c => c.nome).join(', ')}: a mesma conta apareceu em duas conexões, então uso só uma, para nada entrar em dobro.</p>}
     {b.contas.filter(c => !c.repete).map(c => { const conta = data.contas.find(x => x.id === c.para), app = conta && !c.cartao ? naConta(data, conta.id) : undefined

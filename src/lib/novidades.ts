@@ -1,7 +1,10 @@
 /** O que mudou em cada versão, da mais nova para a mais antiga. */
 export const NOVIDADES: { id: string; itens: [string, string][] }[] = [
-  { id: '2026-12-31h', itens: [
-    ['⚡', 'Gasto na hora: com a sua permissão, o app lê o aviso do Itaú e anota a compra ou o Pix. Ligue em Ajustes, Meus bancos (precisa do APK novo)'],
+  { id: '2026-12-31i', itens: [
+    ['💸', 'Pix recebido agora conta como entrada'],
+    ['🐷', 'Quando o cofrinho cobre o que faltou no mês, Gastos mostra "Saiu do cofrinho"'],
+    ['🏷️', 'Categorias mais certas no que vem do banco. Ao trocar a categoria de um lugar, o app oferece trocar todos os outros dali'],
+    ['🔔', 'Lembrete para atualizar o banco, às 12h e às 20h: ele abre a Pluggy, você atualiza lá e os gastos entram quando voltar. Mude os horários em Ajustes, Meus bancos'],
   ] },
   { id: '2026-12-31g', itens: [
     ['📈', 'O Início mostra quanto os investimentos renderam, e o total soma também CDB e ações'],

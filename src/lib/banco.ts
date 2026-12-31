@@ -10,7 +10,8 @@ import { kvDel } from './idb'
 import { contaDoEnvelope, contarFatura, doDiaADia, guardadoDaConta, mais, naConta, saldoConta, temFatura } from './contas'
 import { daysBetween, today } from './date'
 import { plano } from './frase'
-import { cofrinho, deAviso, porNoApp, preparar, separarRenda, type Achado, type Linha } from './extrato'
+import { pelasPalavras, plano as semAcento } from './frase'
+import { PIX_GRANDE, SEM_NOME, cofrinho, deAviso, porNoApp, preparar, separarRenda, type Achado, type Linha } from './extrato'
 import { removerVarios } from './remover'
 import type { Conta, Data, Lancamento } from './types'
 
@@ -18,7 +19,7 @@ export interface ContaBanco { id: string; item: string; nome: string; cartao: bo
 export interface Banco { id: string; segredo: string; itens: string[]; contas: ContaBanco[]; desde: string; linhas: (Linha & { origem: string })[]; /** já conferidos: não voltam a ser oferecidos */ vistos: string[]; em?: number; tentou?: number; erro?: string; /** a pessoa já acertou o app pelo banco: daí em diante o saldo segue o de lá */ acertado?: boolean; /** já corrigiu sozinho a conta errada uma vez: se a pessoa desfez, não insiste */ arrumou?: boolean; /** a pessoa já disse quanto tem guardado no banco */ guardado?: boolean; /** aplicações que não são cofrinho */ foraCofre?: string[]; /** formato em que as contas foram lidas */ v?: number; /** com quais regras já acertou o que conta como entrada e saída */ limpo?: boolean | number; /** a carteira já segue o banco */ investe?: boolean; /** quer conferir antes de cada lançamento entrar */ confere?: boolean; /** contas do app que a pessoa disse que são outras, e não a do banco */ separadas?: string[] }
 
 /** muda quando a leitura do banco muda: quem já ligou busca de novo ao abrir */
-const FORMATO = 3
+const FORMATO = 4
 const K = 'banco', BASE = 'https://api.pluggy.ai', HORA = 3_600_000
 export const MARCA = 'pg:'
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
@@ -63,6 +64,8 @@ const RAMO: [string, (n: number) => boolean, RegExp][] = [
   ['salario', () => false, /salary/],
 ]
 export const pistaDe = (mcc?: number, categoria = '') => (mcc ? RAMO.find(r => r[1](mcc)) : undefined)?.[0] ?? (categoria ? RAMO.find(r => r[2].test(categoria.toLowerCase()))?.[0] : undefined)
+/** "Shopping" e "Internet" a Pluggy usa também quando não sabe */
+const VAGA = /shopping|^internet$|telecommunications/i
 /** dinheiro que só muda de lugar: não é gasto nem renda */
 const ENTRE_SUAS = /credit card payment|same person|investment|fixed income|mutual fund|savings/i
 
@@ -80,7 +83,7 @@ export function lerTransacao(t: Obj, cartao: boolean, hoje = today()): Linha | n
   const pg = obj(t.paymentData), quem = txt(obj(sai ? pg.receiver : pg.payer).name).trim(), base = txt(t.description) || txt(t.descriptionRaw), recado = txt(pg.reason).trim().slice(0, 200)
   // Pix que só diz "Pix enviado" ganha o nome de quem recebeu, que é o que o app aprende
   const nome = (quem && !plano(base).includes(plano(quem)) ? `${base} ${quem}` : base).replace(/\s*\|\s*/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || (sai ? 'Gasto' : 'Entrada')
-  return { data, valor: sai ? -v : v, descricao: n && n > 1 && i && !/\d+\s*\/\s*\d+/.test(nome) ? `${nome} (${i}/${n})` : nome, fit: MARCA + id, pista: pistaDe(mcc, cat), ...(recado && plano(recado) !== plano(nome) ? { obs: recado } : {}), ...(ENTRE_SUAS.test(cat) ? { entreSuas: true } : {}), ...(/credit card payment/i.test(cat) ? { fatura: true } : {}) }
+  return { data, valor: sai ? -v : v, descricao: n && n > 1 && i && !/\d+\s*\/\s*\d+/.test(nome) ? `${nome} (${i}/${n})` : nome, fit: MARCA + id, pista: pistaDe(mcc, cat), ...(pistaDe(mcc) || pistaDe(undefined, cat) && !VAGA.test(cat) ? { firme: true } : {}), ...(recado && plano(recado) !== plano(nome) ? { obs: recado } : {}), ...(ENTRE_SUAS.test(cat) ? { entreSuas: true } : {}), ...(/credit card payment/i.test(cat) ? { fatura: true } : {}) }
 }
 
 async function transacoes(conta: string, de: string, chave: string): Promise<Obj[]> {
@@ -319,7 +322,24 @@ const soMudou = (l: Lancamento) => solto(l) && !l.categoriaId && !l.obs
 /** ida ao cofrinho e fatura paga que entraram como gasto viram transferência */
 export const comDestino = (d: Data, xs: Achado[]): Data => { const vai = new Map(xs.filter(x => x.ja && x.iria && x.ja.tipo !== 'transferencia' && solto(x.ja)).map(x => [x.ja!.id, x])); return vai.size ? { ...d, lancamentos: d.lancamentos.map(l => { const x = vai.get(l.id); return x ? { ...l, tipo: 'transferencia' as const, categoriaId: undefined, contaId: x.valor < 0 ? x.conta : x.iria!, paraContaId: x.valor < 0 ? x.iria! : x.conta } : l }) } : d }
 /** muda quando as regras do que conta mudam: quem já acertou acerta de novo, uma vez */
-export const REGRAS = 2
+export const REGRAS = 3
+/**
+ * Regra 3: Pix recebido conta como entrada (menos o grande, que só passou pela conta), e a categoria que o app chutou errado é trocada.
+ * A que a pessoa escolheu fica: só muda o que ainda está igual ao chute antigo.
+ */
+export function regra3(d: Data, b: Banco): Data {
+  const xs = new Map(chegou(d, b).filter(x => x.ja).map(x => [x.ja!.id, x])); let mudou = false
+  const r = d.lancamentos.map(l => {
+    const x = xs.get(l.id), n = semAcento(l.descricao); if (!x || x.interno || !solto(l)) return l
+    if (l.tipo === 'entrada') { if (!l.fora || l.valor >= PIX_GRANDE || !/\bpix\b/.test(n) || /devol|estorn/.test(n)) return l; mudou = true; return { ...l, fora: undefined } }
+    const c = l.categoriaId; if (l.tipo !== 'gasto' || SEM_NOME.test(n)) return l
+    const chute = !c || c === x.pista || c === 'casa' && /\bcasas? d[aeo]/.test(n) || c === 'transporte' && /\b99 ?food/.test(n) || c === 'mercado' && /\bmercado ?(livre|pago)/.test(n)
+    const pista = d.categorias.some(y => y.id === x.pista) ? x.pista : undefined, novo = chute ? (x.firme ? pista : undefined) ?? pelasPalavras(d, x.descricao, 'gasto') ?? pista : c
+    if (!novo || novo === c) return l
+    mudou = true; return { ...l, categoriaId: novo }
+  })
+  return mudou ? { ...d, lancamentos: r } : d
+}
 /**
  * Deixa entradas e saídas iguais às do banco: resgate, devolução e Pix que só passou pela conta não são renda;
  * o que o app tem a mais não conta, e o que falta entra. Nada é apagado e o saldo não muda. Com o cartão ligado, a fatura conta quando é paga.
@@ -332,7 +352,7 @@ export function soRenda(d: Data, b: Banco, hoje = today()): Data {
   const falta = xs.filter(x => !x.ja && (x.destino || x.paga?.certo || !x.interno) && !emPartes(x))
   const v = manterCofrinho(d, porNoApp(comDestino(d, xs), falta.map(x => ({ ...x, pagar: x.paga?.certo })), xs.filter(x => x.ja)), b, hoje), casados = new Map(chegou(v, b).filter(x => x.ja).map(x => [x.ja!.id, x]))
   const de = new Map([...new Set(b.contas.filter(c => !c.cartao && !c.repete && c.para).map(c => c.para))].map(p => [p, periodo(b, p)?.de])), limite = mais(hoje, -3)
-  const r = separarRenda(v, new Map([...casados].filter(([, x]) => de.has(x.conta)))), certo: Data = { ...r, lancamentos: r.lancamentos.map(l => {
+  const r = separarRenda(v, new Map([...casados].filter(([, x]) => de.has(x.conta))), true), certo: Data = { ...r, lancamentos: r.lancamentos.map(l => {
     const ini = de.get(l.contaId); if (l.tipo === 'transferencia' || !ini || casados.has(l.id) || l.fora !== undefined || l.reembolsoDe || l.data < ini) return l
     return l.data <= (l.tipo === 'entrada' ? hoje : limite) && !((partes.get(grupo(l))?.n ?? 0) > 1) ? { ...l, fora: true } : l
   }) }
@@ -370,6 +390,8 @@ export async function ligarBanco(id: string, segredo: string, itens: string[], d
     await gravar({ ...b, ...r, vistos: [...eram].slice(-8000), tentou: Date.now(), v: FORMATO }); return r.contas.length > 0 }
   catch (e) { throw new Error(explicarErro(e), { cause: e }) } finally { mostra({ ocupado: false }) }
 }
+/** os dados guardados já vieram no formato desta versão */
+export const emDia = (b: Banco | null) => b?.v === FORMATO
 /** mesmo sem novidade na Pluggy, baixa tudo de novo de seis em seis horas; se falhou, espera uma */
 export const horaDeBuscar = (b: Banco | null, agora = Date.now()) => !!b && b.v !== FORMATO && Math.abs(agora - (b.tentou ?? 0)) > HORA / 30 || !!b && Math.abs(agora - (b.em ?? 0)) > 6 * HORA && Math.abs(agora - (b.tentou ?? 0)) > HORA
 let rodando: Promise<void> | null = null
@@ -386,7 +408,10 @@ async function volta(d: () => Data) {
   catch (e) { await mudarBanco({ erro: explicarErro(e), tentou: Date.now() }) } finally { mostra({ ocupado: false }) }
 }
 // ---------------- pedir dados novos ao banco ----------------
-let vigiando: Promise<void> | null = null, olhou = 0
+let vigiando: Promise<void> | null = null, olhou = 0, seguindo = 0
+/** Abre a Pluggy para a pessoa pedir a atualização. Por 15 minutos o app olha a cada 20 segundos se o banco já mandou. */
+export function abrirPluggy() { seguindo = Date.now() + 15 * 60_000; window.open('https://meu.pluggy.ai', '_blank', 'noopener') }
+export const seguindoPluggy = () => Date.now() < seguindo
 const dormir = (ms: number) => new Promise(r => setTimeout(r, ms))
 /*
  * Olha se a Pluggy tem coisa nova e só baixa os lançamentos quando há. Não dá para pedir que ela busque no banco: a conexão grátis (Meu Pluggy)
@@ -394,7 +419,7 @@ const dormir = (ms: number) => new Promise(r => setTimeout(r, ms))
  * https://docs.pluggy.ai/pt/reference/error-codes
  */
 export function vigiarBanco(d: () => Data, forca = false): Promise<void> {
-  if (vigiando || !forca && Date.now() - olhou < 2 * 60_000) return vigiando ?? Promise.resolve()
+  if (vigiando || !forca && Date.now() - olhou < (seguindoPluggy() ? 15_000 : 2 * 60_000)) return vigiando ?? Promise.resolve()
   return vigiando = vigiar(d, forca).finally(() => { vigiando = null; if (est.pedindo) mostra({ pedindo: false }) })
 }
 async function vigiar(d: () => Data, forca: boolean) {
@@ -404,7 +429,7 @@ async function vigiar(d: () => Data, forca: boolean) {
     const chave = await entrar(b)
     for (const item of b.itens) {
       const it = obj(await pedir(`/items/${encodeURIComponent(item)}`, chave)), veio = Date.parse(txt(it.lastUpdatedAt)) || 0, tinha = Math.max(0, ...b.contas.filter(c => c.item === item).map(c => c.ate ?? 0))
-      if (veio > tinha) baixar = true
+      if (veio > tinha) { baixar = true; seguindo = 0 }
       if (txt(it.status) === 'UPDATING') espera.push(item)
     }
     if (baixar) await atualizarBanco(d)

@@ -261,6 +261,8 @@ export interface Settings {
   fundoTema?: boolean; densidade?: 'compacta'; cantos?: 'retos'; larguraMenu?: number
   /** avisos no aparelho: contas, casa e compras com prazo */
   avisos?: { hora: string; antes: number; /** horário do "gastou algo hoje?" */ noite?: string }
+  /** horários do lembrete de atualizar o banco na Pluggy; vazio = desligado */
+  lembrarBanco?: string[]
   /** guardar na despensa o que foi comprado no mercado */
   despensa?: boolean
   /** taxas ao ano, digitadas ou do Banco Central: para o CDB render sozinho e comparar */

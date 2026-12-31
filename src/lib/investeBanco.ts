@@ -84,6 +84,12 @@ export function caixinha(d: Data, mes: string, hoje = today()): { total: number;
   let guardou = 0, tirou = 0; for (const l of ys) if (l.investimentoId ? l.contaId : cofres.has(l.paraContaId ?? '')) guardou += l.valor; else tirou += l.valor
   return { total: totalInvestido(d, hoje) + guardadosDa(d, hoje).reduce((s, x) => s + x.atual, 0), guardou, tirou }
 }
+/** Do que saiu a mais no mês (`falta`), quanto foi pago com dinheiro tirado dos cofrinhos. Desconta o que foi guardado no mesmo mês e o rendimento, que já conta como entrada. */
+export function doCofrinho(d: Data, mes: string, falta: number, hoje = today()): number {
+  if (falta <= 0) return 0
+  const cofres = new Set(d.contas.filter(eCofre).map(c => c.id)), xs = d.lancamentos.filter(l => l.tipo === 'transferencia' && !l.investimentoId && l.data.startsWith(mes) && l.data <= hoje && cofres.has(l.contaId) !== cofres.has(l.paraContaId ?? '')), doBanco = xs.filter(l => l.fit)
+  return Math.min(falta, Math.max(0, (doBanco.length ? doBanco : xs).reduce((s, l) => s + (cofres.has(l.contaId) ? l.valor - (l.rendeu ?? 0) : -l.valor), 0)))
+}
 /** quanto rendeu: o que está aplicado hoje e, à parte, o que já voltou para a conta no mês */
 export function rendimento(d: Data, mes: string, hoje = today()): { agora: number; voltou: number; sabe: boolean } {
   const cs = guardadosDa(d, hoje), agora = totalInvestido(d, hoje) - totalAplicado(d, hoje) + cs.reduce((s, x) => s + x.atual - x.aplicado, 0), voltou = doMes(d, mes, 'entrada').reduce((s, l) => s + (l.rendeu ?? 0), 0)

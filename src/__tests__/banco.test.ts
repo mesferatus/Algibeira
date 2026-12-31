@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { aplicadoEm, vigiarBanco, soRenda, foraDosCofres, guardadoCerto, faltaGuardado, arrumar, desviado, devolver, guardadoAntes, alinhar, buscar, chegou, comDiaDoBanco, diaDaqui, explicarErro, ErroBanco, estadoBanco, horaDeBuscar, juntarContas, lerItens, lerTransacao, ligarBanco, manterCofrinho, novos, palpite, periodo, pistaDe, sobras, soltas, type Banco } from '../lib/banco'
+import { aplicadoEm, vigiarBanco, soRenda, regra3, foraDosCofres, guardadoCerto, faltaGuardado, arrumar, desviado, devolver, guardadoAntes, alinhar, buscar, chegou, comDiaDoBanco, diaDaqui, explicarErro, ErroBanco, estadoBanco, horaDeBuscar, juntarContas, lerItens, lerTransacao, ligarBanco, manterCofrinho, novos, palpite, periodo, pistaDe, sobras, soltas, type Banco } from '../lib/banco'
 import { lerExtrato, porNoApp, preparar } from '../lib/extrato'
-import { caixinha, cdbPelaConta, emCdb, guardadosDa, rendeuCada, seguirBanco, rendimento } from '../lib/investeBanco'
+import { caixinha, doCofrinho, cdbPelaConta, emCdb, guardadosDa, rendeuCada, seguirBanco, rendimento } from '../lib/investeBanco'
 import { patrimonio, pontoEm, entrouNoMes, gastoAte, liquidos, guardadoTotal, naConta, nasContas, saldoConta } from '../lib/contas'
 import { vazio } from '../lib/padrao'
 import type { Compromisso, Conta, Data } from '../lib/types'
@@ -109,7 +109,7 @@ describe('buscar', () => {
     const xs = chegou(base(), banco({ linhas: linhas(tx('1', -50, { description: 'APL APLIC AUT MAIS' }), tx('2', 0.1, { description: 'REND PAGO APLIC AUT MAIS' })) })); expect(novos(xs).map(l => l.fit)).toEqual(['pg:2'])
   })
   it('chave errada explica o que fazer', async () => { const e = await buscar(banco({ segredo: 'errado' }), base(), HOJE).catch(x => x); expect(explicarErro(e)).toMatch(/não aceitou/); expect(explicarErro(new ErroBanco(401, 'CLIENT_SECRET_EXPIRED'))).toMatch(/venceu/) })
-  it('hora de buscar e ponto de partida', () => { const n = 1e12; expect(horaDeBuscar(banco({ em: n }), n + 7 * 3_600_000)).toBe(true); expect(horaDeBuscar(banco({ v: 3, em: n, tentou: n + 7 * 3_600_000 }), n + 7.5 * 3_600_000)).toBe(false); expect(palpite({ ...base(), contas: [conta('c', 'Nubank'), conta('i', 'Inter')] }, 'Banco Inter', false)).toBe('i') })
+  it('hora de buscar e ponto de partida', () => { const n = 1e12; expect(horaDeBuscar(banco({ em: n }), n + 7 * 3_600_000)).toBe(true); expect(horaDeBuscar(banco({ v: 4, em: n, tentou: n + 7 * 3_600_000 }), n + 7.5 * 3_600_000)).toBe(false); expect(palpite({ ...base(), contas: [conta('c', 'Nubank'), conta('i', 'Inter')] }, 'Banco Inter', false)).toBe('i') })
 })
 describe('deixar o app igual ao banco', () => {
   const l = (id: string, valor: number, data: string, p: object = {}) => ({ id, tipo: 'gasto' as const, valor, data, descricao: id, contaId: 'c', criadoEm: id, ...p })
@@ -206,7 +206,15 @@ describe('o que conta como entrada e saída', () => {
     const volta = { ...d, lancamentos: d.lancamentos.map(l => l.fit === 'pg:inv' ? { ...l, fora: false } : l) }; expect(entrouNoMes(volta, M)).toBe(370000); expect(entrouNoMes(soRenda(volta, ligado(), HOJE), M)).toBe(370000)
   })
   it('fatura paga que tinha ficado de fora entra', () => { const d = antigo(), x = { ...d, lancamentos: d.lancamentos.filter(l => l.fit !== 'pg:fat') }, b = ligado(); b.vistos = ['pg:fat']; confere(soRenda(x, b, HOJE)) })
-  it('o que chega depois já entra certo', () => { const b = ligado(), d = com(), xs = chegou(d, b), r = porNoApp({ ...d, settings: { ...d.settings, faturaPaga: true } }, xs.filter(x => !x.interno || x.destino)); confere(r); expect(r.lancamentos.find(l => l.fit === 'pg:inv')).toMatchObject({ fora: true }) })
+  it('o que chega depois já entra certo', () => { const b = ligado(), d = com(), xs = chegou(d, b), r = porNoApp({ ...d, settings: { ...d.settings, faturaPaga: true } }, xs.filter(x => !x.interno || x.destino)); expect(gastoAte(r, M)).toBe(31000); expect(entrouNoMes(r, M)).toBe(370000) })
+  it('regra 3: Pix recebido volta a contar, o grande que passou pela conta não, e o chute errado de categoria é trocado', () => {
+    const b = ligado(); b.linhas = [...b.linhas, ...linhas(tx('mae', 24, { description: 'Pix recebido Parente' }), tx('lenha', -110, { description: 'Compra débito Casa Da Brasa Restaura', category: 'Eating out' }), tx('food', -30, { description: 'Pix QR Code 99 FOOD LTDA', category: 'Food delivery' }), tx('refe', -20, { description: 'Compra débito Quiosque Azul 2', category: 'Shopping' }), tx('ia', -15, { description: 'Google Claude', category: 'Internet' }), tx('meu', -12, { description: 'Compra débito Loja X', category: 'Shopping' }), tx('pes', -9, { description: 'Pix enviado Fulana', category: 'Transfers' }))]
+    const cat: Record<string, string> = { lenha: 'casa', food: 'transporte', refe: 'compras', ia: 'casa', meu: 'pets' }, d0 = soRenda(antigo(), ligado(), HOJE), novas = b.linhas.slice(-7)
+    const d: Data = { ...d0, lancamentos: [...d0.lancamentos, ...novas.map(x => { const k = x.fit!.slice(3); return { id: k, criadoEm: '2026-05-10', tipo: x.valor < 0 ? 'gasto' as const : 'entrada' as const, valor: Math.abs(x.valor), data: x.data, descricao: x.descricao, contaId: 'c', fit: x.fit, categoriaId: cat[k], ...(k === 'mae' ? { fora: true } : {}) } })] }
+    const r = regra3(d, b), de = (k: string) => r.lancamentos.find(l => l.fit === `pg:${k}`)!
+    expect(de('mae').fora).toBeUndefined(); expect(de('inv').fora).toBe(true); expect(entrouNoMes(r, M)).toBe(172400)
+    expect(['lenha', 'food', 'refe', 'ia', 'meu', 'pes'].map(k => de(k).categoriaId)).toEqual(['comida', 'delivery', 'comida', 'assinaturas', 'pets', undefined]); expect(regra3(r, b)).toBe(r)
+  })
   it('sem a escolha da fatura, vale cada compra; entrada no cartão nunca é renda', () => { const d = soRenda(antigo(), ligado(), HOJE), x = { ...d, settings: { ...d.settings, faturaPaga: undefined } }; expect(gastoAte(x, M)).toBe(13000); expect(entrouNoMes(x, M)).toBe(170000) })
   it('anotado à mão fica de fora até o banco confirmar', () => { const d = soRenda(antigo(), ligado(), HOJE); expect(d.lancamentos.find(l => l.id === 'solta')!.fora).toBe(true); const b = ligado(); b.linhas = [...b.linhas, ...linhas(tx('ok', 50, { description: 'Loja devolveu', date: '2026-05-12T12:00:00.000Z' }))]; const xs = chegou(d, b); expect(porNoApp(d, [], xs.filter(x => x.ja)).lancamentos.find(l => l.id === 'solta')).toMatchObject({ fit: 'pg:ok', fora: undefined }) })
 })
@@ -264,6 +272,10 @@ describe('outros meses também batem com o banco', () => {
     const d0: Data = { ...base(), lancamentos: [l('repetido', 6000, '2026-04-22'), l('guardei', 9000, '2026-04-08', { tipo: 'transferencia', paraContaId: 'k' }), l('a', 7000, '2026-04-19', { descricao: 'Mercado', criadoEm: 'j' }), l('b', 3000, '2026-04-19', { descricao: 'Mercado', criadoEm: 'j', categoriaId: 'casa' })] }
     const d = soRenda(d0, b(), HOJE); expect(entrouNoMes(d, M)).toBe(0); expect(gastoAte(d, M)).toBe(100 + 5000 + 3300 + 10000); expect(d.lancamentos.find(x => x.id === 'repetido')!.fora).toBe(true)
     expect(new Set(d.lancamentos.flatMap(x => x.reembolsoDe ?? [])).size).toBe(3); const e = soRenda(d, b(), HOJE); expect(gastoAte(e, M)).toBe(18400); expect(e.lancamentos).toHaveLength(d.lancamentos.length)
+  })
+  it('o que o cofrinho cobriu do que saiu a mais, já sem o que foi guardado e o rendimento', () => {
+    const t1 = (id: string, valor: number, sai: boolean, p: object = {}) => ({ id, tipo: 'transferencia' as const, valor, data: '2026-04-10', descricao: id, contaId: sai ? 'g' : 'c', paraContaId: sai ? 'c' : 'g', criadoEm: id, fit: `pg:${id}`, ...p }), d: Data = { ...base(), contas: [...base().contas, conta('g', 'Cofrinhos', 'poupanca')], lancamentos: [t1('a', 30000, true, { rendeu: 200 }), t1('b', 5000, false)] }
+    expect([50000, 24800, 100, 0, -9].map(f => doCofrinho(d, M, f, HOJE))).toEqual([24800, 24800, 100, 0, 0]); expect(doCofrinho({ ...d, lancamentos: [t1('b', 5000, false)] }, M, 100, HOJE)).toBe(0)
   })
   it('investimento fica na caixinha dele, e não em Saiu', () => {
     const d: Data = { ...base(), contas: [...base().contas, { ...conta('g', 'Cofrinhos', 'poupanca'), saldoInicial: 50000 }], investimentos: [{ id: 'i', nome: 'CDB', tipo: 'cdb', hist: [{ data: '2026-05-01', aplicado: 30000, atual: 30041 }] }], lancamentos: [l('1', 7000, '2026-05-03', { tipo: 'transferencia', paraContaId: 'g', fit: 'pg:1' }), l('2', 2000, '2026-05-04', { tipo: 'transferencia', contaId: 'g', paraContaId: 'c', fit: 'pg:2' }), l('3', 30000, '2026-05-01', { tipo: 'transferencia', investimentoId: 'i', fit: 'pg:3' })] }

@@ -15,6 +15,7 @@ import { Novidades, Tour } from './components/Tour'
 import { Lock } from './components/Lock'
 import { BoasVindas } from './components/BoasVindas'
 import { Sincronia } from './components/Nuvem'
+import { abrirPluggy } from './lib/banco'
 import { AvisosSozinho } from './components/AvisoBanco'
 import { BancoSozinho } from './components/Banco'
 import { Busca } from './components/Busca'
@@ -188,7 +189,7 @@ function Casca() {
     const v = extra.c ? agenda(d, addDias(today(), -100), addDias(today(), 100)).find(x => x.c.id === extra.c && x.chave === extra.ref) : undefined
     if (v?.pago) { toast(`${v.c.nome} já está ${v.c.direcao === 'pagar' ? 'paga' : 'recebido'} ✓`); return }
     if (v && acao === 'pago' && !v.c.varia) { mudar(x => quitar(x, v, v.valor, v.c.contaId ?? contaPadrao(d), today()), `${v.c.nome}: ${v.c.direcao === 'pagar' ? 'pago' : 'recebido'}, ${brl(v.valor)}`); return }
-    if (v) { setView(telaDe('contas')); abrir({ k: 'pagar', v }) } else if (extra.ir) irPara(extra.ir)
+    if (v) { setView(telaDe('contas')); abrir({ k: 'pagar', v }) } else if (extra.ir === 'pluggy') abrirPluggy(); else if (extra.ir) irPara(extra.ir)
   }, [pronto, toque, abrir, toast, mudar, brl])
   useEffect(() => { if (!pronto || !s.avisos) return; const v = () => avisarNaAba(vivo.current, a => { play('ding'); toast(`🔔 ${a.titulo}`) }); const t = setTimeout(v, 4000), i = setInterval(v, 60_000); return () => { clearTimeout(t); clearInterval(i) } }, [pronto, s.avisos, toast])
   // comemorações: envelope cheio, conquista nova, tudo de hoje pago. Só quando muda com o app aberto.

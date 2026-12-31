@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { daCasa, recorde, sequencia, sequenciaDe, tocar, valeEm } from '../lib/rotina'
-import { planejarAvisos } from '../lib/avisos'
+import { avisosDoBanco, planejarAvisos } from '../lib/avisos'
 import { mesAMes, periodo, previsao } from '../lib/analise'
 import { linhasDoRecibo } from '../lib/recibo'
 import { conquistas } from '../lib/conquistas'
@@ -16,6 +16,7 @@ describe('rotina', () => {
 })
 describe('lembretes', () => {
   const agora = new Date(2027, 2, 17, 8, 0), com = (x: Partial<Data['settings']> = {}) => { const y = d(); return { ...y, settings: { ...y.settings, avisos: { hora: '09:00', antes: 1 }, ...x } } }
+  it('lembrete do banco nos horários escolhidos, mesmo com os outros desligados', () => { const x = d(); expect(avisosDoBanco(x, agora)).toEqual([]); x.settings.lembrarBanco = ['12:00', '20:00']; const a = avisosDoBanco(x, new Date(2026, 4, 10, 13), 2); expect(a.map(y => [y.quando.getDate(), y.quando.getHours()])).toEqual([[10, 20], [11, 12], [11, 20]]); expect(new Set(a.map(y => y.id)).size).toBe(3); expect(a[0].extra).toEqual({ ir: 'pluggy' }) })
   it('desligado não agenda nada', () => expect(planejarAvisos(d(), agora)).toEqual([]))
   it('véspera, dia e casa atrasada, em ordem', () => { const a = planejarAvisos(com(), agora, 10); expect(a.map(x => [x.titulo, x.quando.getDate(), x.quando.getHours()])).toEqual([['🚰 Filtro', 17, 9], ['Luz vence amanhã', 19, 9], ['Luz vence hoje', 20, 9]]); expect(new Set(a.map(x => x.id)).size).toBe(3) })
   it('não avisa no passado nem conta paga', () => { const x = com({ resumos: false }); x.lancamentos = [{ id: 'p', criadoEm: '', tipo: 'gasto', valor: 1, data: HOJE, descricao: 'Luz', contaId: 'principal', compromissoId: 'luz', ref: '2027-03-20' }]; expect(planejarAvisos(x, new Date(2027, 2, 17, 10), 10)).toEqual([]) })

@@ -15,6 +15,10 @@ export interface Extra { c?: string; ref?: string; ir?: string; /** aceita respo
 /** número estável a partir do texto: o Android identifica o aviso por número */
 const numero = (s: string) => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h) % 2_000_000_000 + 1 }
 
+/** atualizar o banco: a conexão grátis da Pluggy só busca na hora quando a própria pessoa pede lá */
+export function avisosDoBanco(d: Data, agora = new Date(), dias = 14): Aviso[] {
+  const hoje = iso(agora); return Array.from({ length: dias }, (_, k) => mais(hoje, k)).flatMap(dia => [...new Set(d.settings.lembrarBanco)].map(h => { const quando = parse(dia), [hh, mm] = h.split(':').map(Number); quando.setHours(hh, mm, 0, 0); return { id: numero(`banco:${dia}:${h}`), chave: `banco:${dia}:${h}`, quando, titulo: 'Atualizar os gastos do banco', texto: 'Toque, atualize na Pluggy e volte para o Algibeira', extra: { ir: 'pluggy' } } })).filter(x => x.quando > agora)
+}
 export function planejarAvisos(d: Data, agora = new Date(), dias = 45): Aviso[] {
   const a = d.settings.avisos; if (!a) return []
   // a tela de bloqueio não mostra valores se a pessoa usa PIN ou esconde os números
@@ -77,9 +81,9 @@ export async function agendarNoAparelho(d: Data) {
   const { LocalNotifications: L } = await import('@capacitor/local-notifications'), { notifications: velhos } = await L.getPending()
   await registrarBotoes()
   if (velhos.length) await L.cancel({ notifications: velhos.map(n => ({ id: n.id })) })
-  const xs = [...planejarAvisos(d), ...adiados()]; if (!xs.length || (await L.checkPermissions()).display !== 'granted') return
+  const xs = [...planejarAvisos(d), ...avisosDoBanco(d), ...adiados()]; if (!xs.length || (await L.checkPermissions()).display !== 'granted') return
   await L.createChannel({ id: 'contas', name: 'Contas e rotina', description: 'O que vence e os cuidados da casa', importance: 4, visibility: 0 })
-  await L.schedule({ notifications: xs.map(x => ({ id: x.id, title: x.titulo, body: x.texto, channelId: 'contas', extra: x.extra, ...(x.extra?.c ? { actionTypeId: 'conta' } : x.extra?.r ? { actionTypeId: 'gasto' } : {}), schedule: { at: x.quando, allowWhileIdle: true } })) })
+  await L.schedule({ notifications: xs.map(x => ({ id: x.id, title: x.titulo, body: x.texto, channelId: 'contas', extra: x.extra, ...(x.extra?.c ? { actionTypeId: 'conta' } : x.extra?.r ? { actionTypeId: 'gasto' } : x.extra?.ir === 'pluggy' ? { actionTypeId: 'banco' } : {}), schedule: { at: x.quando, allowWhileIdle: true } })) })
 }
 const ADIA = 'algibeira:adiados'
 /** "Lembrar amanhã": fica guardado fora do plano, que é refeito a cada mudança */
@@ -89,7 +93,7 @@ let botoes = false
 async function registrarBotoes() {
   if (botoes) return
   botoes = true; const { LocalNotifications: L } = await import('@capacitor/local-notifications')
-  await L.registerActionTypes({ types: [{ id: 'conta', actions: [{ id: 'pago', title: 'Já resolvi' }, { id: 'amanha', title: 'Lembrar amanhã' }] }, { id: 'gasto', actions: [{ id: 'anotar', title: 'Anotar', input: true, inputButtonTitle: 'Anotar', inputPlaceholder: 'café 6' }] }] })
+  await L.registerActionTypes({ types: [{ id: 'conta', actions: [{ id: 'pago', title: 'Já resolvi' }, { id: 'amanha', title: 'Lembrar amanhã' }] }, { id: 'banco', actions: [{ id: 'abrir', title: 'Abrir a Pluggy', foreground: true }] }, { id: 'gasto', actions: [{ id: 'anotar', title: 'Anotar', input: true, inputButtonTitle: 'Anotar', inputPlaceholder: 'café 6' }] }] })
 }
 export interface Toque { acao: string; resposta?: string; titulo: string; texto: string; extra: Extra }
 export function ouvirToques(f: (t: Toque) => void) {

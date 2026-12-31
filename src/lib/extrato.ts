@@ -1,12 +1,12 @@
 /* Importar extrato ou fatura (OFX e CSV). Lê tudo no aparelho; nada é enviado. */
 import type { Data, Lancamento } from './types'
-import { adivinharCategoria, plano } from './frase'
+import { aprendida, pelasPalavras, plano } from './frase'
 import { daysBetween } from './date'
 import { agenda, mais, type Vencimento } from './contas'
 import { quitar } from './quitar'
 import { uid } from './padrao'
 
-export interface Linha { data: string; valor: number; descricao: string; /** código do banco, único por lançamento */ fit?: string; /** categoria sugerida pelo banco, se o app não souber uma melhor */ pista?: string; /** o banco diz que é entre contas suas */ entreSuas?: boolean; /** o banco diz que é o pagamento da fatura do cartão */ fatura?: boolean; /** recado do Pix ou o que a pessoa escreveu na conferência */ obs?: string }
+export interface Linha { data: string; valor: number; descricao: string; /** código do banco, único por lançamento */ fit?: string; /** categoria sugerida pelo banco, se o app não souber uma melhor */ pista?: string; /** o banco sabe o ramo da loja; sem isto, a pista é só um chute dele ("Shopping", "Internet") */ firme?: boolean; /** o banco diz que é entre contas suas */ entreSuas?: boolean; /** o banco diz que é o pagamento da fatura do cartão */ fatura?: boolean; /** recado do Pix ou o que a pessoa escreveu na conferência */ obs?: string }
 export type Achado = Linha & { categoriaId?: string; /** já existe no app */ ja?: Lancamento; /** pagamento de fatura ou transferência entre contas suas */ interno?: boolean; /** conta do app de onde saiu ou onde entrou */ conta: string; /** é o pagamento desta conta cadastrada; certo = o nome também bate */ paga?: { v: Vencimento; certo: boolean }; /** só mudou de lugar: conta do app que está do outro lado (cofrinho ou cartão) */ /** já está no app como gasto ou entrada, mas só mudou de lugar: era para ser transferência para cá */ iria?: string; destino?: string; /** já foi conferido antes */ visto?: boolean }
 
 const dia = (s: string): string | null => {
@@ -73,7 +73,7 @@ export function preparar(d: Data, linhas: Linha[], contaId: string, { pronto = f
   const mesmo = xs.map(x => { const l = x.fit ? porFit.get(x.fit)?.find(l => !usados.has(l.id)) : undefined; if (l) usados.add(l.id); return l })
   const contas = xs.length ? agenda(d, mais(primeiro, -PERTO), mais(xs[0].data, PERTO)).filter(v => !v.pago && !v.c.exemplo && v.valor > 0) : []
   const porValor = new Map<number, Lancamento[]>(); for (const l of meus) { const v = porValor.get(l.valor); if (v) v.push(l); else porValor.set(l.valor, [l]) }
-  const ideias = new Map<string, string | undefined>(), ideia = (texto: string, tipo: 'gasto' | 'entrada') => { const k = `${tipo}|${texto}`; if (!ideias.has(k)) ideias.set(k, adivinharCategoria(d, texto, tipo, texto)); return ideias.get(k) }
+  const ideias = new Map<string, string | undefined>(), ideia = (texto: string, tipo: 'gasto' | 'entrada', certa?: string) => { const k = `${tipo}|${certa ?? ''}|${texto}`; if (!ideias.has(k)) ideias.set(k, aprendida(d, tipo, texto) ?? certa ?? pelasPalavras(d, texto, tipo)); return ideias.get(k) }
   return xs.map((x, i) => {
     const sai = x.valor < 0, v = Math.abs(x.valor), serve = (l: Lancamento) => !usados.has(l.id) && l.valor === v && (l.contaId === contaId && l.tipo !== 'entrada') === sai
     const ja = mesmo[i] ?? (porValor.get(v) ?? []).filter(l => livre(l, x) && serve(l) && Math.abs(daysBetween(l.data, x.data)) <= 3).sort((a, b) => Math.abs(daysBetween(a.data, x.data)) - Math.abs(daysBetween(b.data, x.data)))[0]
@@ -84,14 +84,14 @@ export function preparar(d: Data, linhas: Linha[], contaId: string, { pronto = f
     // fatura só vira transferência quando o banco também manda as compras do cartão; senão elas sumiriam das contas
     const lugar = cartao || !interno ? undefined : /cofrinho/.test(n) ? cofrinho(d, contaId) : sai && cartaoLigado && (x.fatura || /fatura|pagto.*cartao/.test(n)) ? cartaoLigado : undefined
     const pista = x.pista && d.categorias.some(c => c.id === x.pista && c.tipo === (sai ? 'gasto' : 'entrada')) ? x.pista : undefined
-    return { ...x, conta: contaId, ja, interno, paga, destino: ja ? undefined : lugar, ...(ja && lugar ? { iria: lugar } : {}), categoriaId: interno || pronto && ja || SEM_NOME.test(n) ? undefined : ideia(x.descricao, sai ? 'gasto' : 'entrada') ?? pista }
+    return { ...x, conta: contaId, ja, interno, paga, destino: ja ? undefined : lugar, ...(ja && lugar ? { iria: lugar } : {}), categoriaId: interno || pronto && ja || SEM_NOME.test(n) ? undefined : ideia(x.descricao, sai ? 'gasto' : 'entrada', x.firme ? pista : undefined) ?? pista }
   })
 }
 /** a conta do app que faz as vezes dos cofrinhos do banco */
 export function cofrinho(d: Data, menos = '') { const xs = d.contas.filter(c => c.tipo === 'poupanca' && !c.arquivada && c.id !== menos), y = xs.find(c => /cofr|caixinha/.test(plano(c.nome))); return (y ?? (xs.length === 1 ? xs[0] : undefined))?.id }
 const PERTO = 10
 /** "Pix enviado", sem dizer para quem: o que valeu para um não ensina nada sobre o outro */
-const SEM_NOME = /^(pix|ted|doc|transferencia|transf|enviad[ao]|recebid[ao]|realizad[ao]|por|via|[\s\-:.]|\d)+$/
+export const SEM_NOME = /^(pix|ted|doc|transferencia|transf|enviad[ao]|recebid[ao]|realizad[ao]|por|via|[\s\-:.]|\d)+$/
 /** Pix, transferência e lojas que vendem de tudo: o nome não diz o que foi */
 export const naoDiz = (s: string) => /\b(pix|ted|transf\w*|shopee|shpp|mercado ?livre|mercado ?pago|amazon|aliexpress|shein|magalu|temu|pagseguro|picpay)\b/.test(plano(s))
 export const chaveVenc = (v: Vencimento) => `${v.c.id}|${v.chave}`
@@ -104,8 +104,10 @@ function contaPaga(contas: Vencimento[], usadas: Set<string>, x: Linha, n: strin
     .sort((a, b) => Number(b.certo) - Number(a.certo) || Number(b.igual) - Number(a.igual) || dist(a.v) - dist(b.v))
   return xs[0] && { v: xs[0].v, certo: xs[0].certo }
 }
-/** Entrada do banco que não é renda: resgate, devolução e Pix de alguém que não é um recebimento cadastrado, nem se repete, nem a pessoa já mandou contar. */
-export function naoEntra(d: Data, l: Lancamento, x?: Linha & { interno?: boolean }, pagos = new Set(d.lancamentos.map(y => y.reembolsoDe))): Partial<Lancamento> {
+/** Pix recebido conta como entrada. Só ao acertar o passado (`antigos`) um Pix grande, que não é recebimento cadastrado nem se repete, fica de fora: costuma ser dinheiro de passagem. */
+export const PIX_GRANDE = 200000
+/** Entrada do banco que não é renda: resgate, devolução e, no passado, o Pix grande que só passou pela conta. */
+export function naoEntra(d: Data, l: Lancamento, x?: Linha & { interno?: boolean }, pagos = new Set(d.lancamentos.map(y => y.reembolsoDe)), antigos = false): Partial<Lancamento> {
   if (l.tipo !== 'entrada' || l.fora !== undefined || l.reembolsoDe || l.compromissoId || l.dividaId || l.proventoDe) return {}
   const n = plano(l.descricao); if (x?.interno) return { fora: true }
   if (/devol|estorn/.test(n)) {
@@ -114,16 +116,16 @@ export function naoEntra(d: Data, l: Lancamento, x?: Linha & { interno?: boolean
     const g = mesma.find(y => y.valor === l.valor) ?? mesma[0] ?? perto.find(y => y.valor === l.valor); if (!g) return { fora: true }
     pagos.add(g.id); return { reembolsoDe: g.id }
   }
-  if (!/\bpix\b/.test(n) || x?.pista === 'salario') return {}
+  if (!/\bpix\b/.test(n) || x?.pista === 'salario' || !antigos || l.valor < PIX_GRANDE) return {}
   const vale = d.compromissos.some(c => c.direcao === 'receber' && c.valor === l.valor) || d.lancamentos.some(y => y !== l && y.tipo === 'entrada' && (y.fora === false && plano(y.descricao) === n || !y.fora && y.contaId === l.contaId && y.valor === l.valor && y.data.slice(0, 7) !== l.data.slice(0, 7)))
   return vale ? {} : { fora: true }
 }
 /** o que identifica a loja no nome do lançamento, sem as palavras do banco */
 const nomesDaLoja = (n: string) => n.split(/[^a-z\d]+/).filter(p => p === '99' || p.length > 3 && !/^\d+$/.test(p) && !/^(devol\w*|estorn\w*|enviad\w|recebid\w|compra|debito|credito|cartao|pagamento|pagto|transf\w*|code|ltda|brasil|instituicao|tecnologia|servicos|online)$/.test(p))
 /** decide um por um, para duas devoluções não abaterem do mesmo gasto */
-export function separarRenda(d: Data, quais: Map<string, Achado>): Data {
+export function separarRenda(d: Data, quais: Map<string, Achado>, antigos = false): Data {
   const pagos = new Set(d.lancamentos.map(y => y.reembolsoDe)); let r = d.lancamentos, mudou = false
-  r = r.map(l => { const x = quais.get(l.id), p = x ? naoEntra(d, l, x, pagos) : {}; if (!Object.keys(p).length) return l; mudou = true; return { ...l, ...p } }); return mudou ? { ...d, lancamentos: r } : d
+  r = r.map(l => { const x = quais.get(l.id), p = x ? naoEntra(d, l, x, pagos, antigos) : {}; if (!Object.keys(p).length) return l; mudou = true; return { ...l, ...p } }); return mudou ? { ...d, lancamentos: r } : d
 }
 export const virarLancamento = (x: Achado, contaId: string, id: string): Lancamento => ({ id, tipo: x.valor < 0 ? 'gasto' : 'entrada', valor: Math.abs(x.valor), data: x.data, descricao: x.descricao, contaId, categoriaId: x.categoriaId, fit: x.fit, ...(x.obs ? { obs: x.obs } : {}), criadoEm: new Date().toISOString() })
 /** entrou pelo aviso do Itaú no celular; quando o banco manda o mesmo lançamento, passa a ser o dele */

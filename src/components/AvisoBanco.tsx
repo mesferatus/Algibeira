@@ -43,14 +43,13 @@ export function AvisosSozinho() {
 
 const abrir = (app: boolean) => void Aparelho.liberarAvisos({ app }).catch(() => avisar('Não consegui abrir essa tela. Procure “Acesso a notificações” nas configurações do Android.'))
 export function AjusteAvisos() {
-  const e = useAvisos(); useEffect(() => { void ver() }, []); if (!nativo || e === undefined) return null
+  const e = useAvisos(); useEffect(() => { void ver() }, []); if (!nativo || !e) return null
   return <div className="pilha" role="group" aria-label="Gasto na hora"><b>Gasto na hora</b>
-    {e === null ? <p className="muted" style={{ margin: 0 }}>Para o gasto entrar na hora, pelo aviso do Itaú, instale o APK mais novo por cima deste.</p>
-      : e.ligado ? <p className="muted" style={{ margin: 0 }}>Ligado ✓ Quando o Itaú avisa de uma compra ou Pix, o app anota. Deixe as notificações ligadas também no app do Itaú, em Menu, Notificações.</p>
+    {e.ligado ? <p className="muted" style={{ margin: 0 }}>Ligado ✓ Quando o Itaú avisa de uma compra ou Pix, o app anota. Deixe as notificações ligadas também no app do Itaú, em Menu, Notificações.</p>
       : <><p className="muted" style={{ margin: 0 }}>O app lê o aviso do Itaú e anota a compra ou o Pix. Só os avisos do Itaú são lidos, e nada sai do celular.</p>
         <ol className="muted passos"><li>Toque em Liberar e ligue o Algibeira.</li><li>Se o Android disser “Configuração restrita”, toque em Dados do app, depois nos três pontinhos no alto e em “Permitir configurações restritas”. Volte e toque em Liberar de novo.</li><li>No app do Itaú, em Menu, Notificações, deixe ligados os avisos de compra e de Pix.</li></ol>
         <div className="row wrap"><Btn variant="primary" onClick={() => abrir(false)}>Liberar</Btn><Btn variant="soft" onClick={() => abrir(true)}>Dados do app</Btn></div></>}
-    {!!e?.itens.length && <details><summary>{plural(e.itens.length, 'aviso que não entendi', 'avisos que não entendi')}</summary>{e.itens.map(a => <p key={a.id} className="muted" style={{ margin: '8px 0', userSelect: 'text' }}>{new Date(a.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · {a.titulo} {a.texto}</p>)}<Btn variant="sm ghost" onClick={() => void Aparelho.tirarAvisos({ ids: e.itens.map(a => a.id) }).then(ver)}>Limpar</Btn></details>}
+    {!!e.itens.length && <details><summary>{plural(e.itens.length, 'aviso que não entendi', 'avisos que não entendi')}</summary>{e.itens.map(a => <p key={a.id} className="muted" style={{ margin: '8px 0', userSelect: 'text' }}>{new Date(a.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · {a.titulo} {a.texto}</p>)}<Btn variant="sm ghost" onClick={() => void Aparelho.tirarAvisos({ ids: e.itens.map(a => a.id) }).then(ver)}>Limpar</Btn></details>}
   </div>
 }
 const NAO = 'algibeira:avisos-nao'

@@ -483,6 +483,9 @@ test('meus bancos: liga, confere o que chegou, lembra a categoria e dá a conta 
   await page.getByRole('button', { name: 'Conferir 1 novo' }).click(); await expect(janela(page).getByLabel('Categoria de Pix enviado Shopee')).toHaveValue(/casa|beleza/)
   // sem a conferência, o próximo entra direto ao abrir o app
   await page.keyboard.press('Escape'); await page.getByLabel(/entra direto, sem conferir/).check(); lista = [...lista, tx('e', 13, 'Padaria Nova')]; await page.getByRole('button', { name: 'Ver se chegou' }).click(); await expect(page.getByText(/Padaria Nova.*chegou do banco/)).toBeVisible()
+  // o lembrete para atualizar na Pluggy: 12h e 20h, com horários que a pessoa muda
+  await page.getByLabel('Me lembrar de atualizar o banco').check(); const hs = page.getByLabel(/^Horário \d do lembrete/); await expect(hs).toHaveCount(2); await expect(hs.first()).toHaveValue('12:00'); await hs.first().fill('08:30'); await page.getByRole('button', { name: 'Tirar o horário 20:00' }).click(); await expect(hs).toHaveCount(1); await expect(hs).toHaveValue('08:30')
+  await page.context().route('https://meu.pluggy.ai/**', r => r.fulfill({ body: 'ok' })); const [pluggy] = await Promise.all([page.waitForEvent('popup'), page.getByRole('button', { name: 'Atualizar na Pluggy' }).click()]); expect(pluggy.url()).toContain('meu.pluggy.ai'); await pluggy.close()
   await ir(page, 'Gastos'); await expect(page.getByRole('button', { name: /Padaria Nova/ })).toBeVisible()
   expect(await page.evaluate(() => JSON.stringify({ ...localStorage }))).not.toContain('segredo-certo')
 })
@@ -492,4 +495,11 @@ test('Entrou e Saiu abrem o que foi somado, e um toque tira ou põe de volta', a
   await ir(page, 'Gastos'); const entrou = page.getByRole('button', { name: /^Ver o que entrou/ }); await expect(entrou).toContainText('2.900,00'); await entrou.click(); await expect(page.getByText('Padaria')).toHaveCount(0)
   await page.getByRole('button', { name: 'Não contar Pix recebido Fulana' }).click(); await expect(entrou).toContainText('900,00'); await expect(entrou).not.toContainText('2.900,00')
   await page.getByRole('button', { name: 'Contar Pix recebido Fulana', exact: true }).click(); await expect(entrou).toContainText('2.900,00'); await page.getByRole('button', { name: /^Ver o que saiu/ }).click(); await expect(page.getByText('Padaria')).toBeVisible()
+})
+test('trocar a categoria de um lugar oferece trocar os outros dali', async ({ page }) => {
+  await entrar(page); const dia = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10)
+  await page.evaluate(dia => { const d = JSON.parse(localStorage.getItem('algibeira:data')!), c = d.contas[0].id; for (const i of [1, 2, 3]) d.lancamentos.push({ id: `q${i}`, tipo: 'gasto', valor: 1000 + i, data: dia, descricao: 'Compra débito Quitanda 2', contaId: c, categoriaId: 'compras', criadoEm: `x${i}` }); d.updatedAt = new Date(Date.now() + 1000).toISOString(); localStorage.setItem('algibeira:data', JSON.stringify(d)) }, dia); await page.reload()
+  await ir(page, 'Gastos'); await page.getByRole('button', { name: /Quitanda 2/ }).first().click(); await janela(page).getByRole('button', { name: 'Comer fora' }).click(); await janela(page).getByRole('button', { name: 'Salvar' }).click()
+  await expect(page.locator('.dlg')).toContainText('mais 2 lançamentos'); await page.locator('.dlg').getByRole('button', { name: 'Pôr todos' }).click(); await expect(page.locator('.dlg')).toHaveCount(0)
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('algibeira:data')!).lancamentos.filter((l: { id: string; categoriaId: string }) => l.id.startsWith('q') && l.categoriaId === 'comida').length)).toBe(3)
 })
