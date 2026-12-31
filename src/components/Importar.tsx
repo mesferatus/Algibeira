@@ -5,8 +5,8 @@ import { chaveVenc, decodificar, lerExtrato, naoDiz, porNoApp, preparar, type Ac
 import { PdfComSenha, lerFatura, linhasDoPdf } from '../lib/pdf'
 import { avisar, perguntar } from './Dialogo'
 import { logErro } from '../lib/diag'
-import { alinhar, chegou, comDiaDoBanco, conferidos, estadoBanco, devolver, juntarContas, manterCofrinho, periodo, sobras, soltas } from '../lib/banco'
-import { remover } from '../lib/remover'
+import { alinhar, chegou, comDestino, comDiaDoBanco, conferidos, disseGuardado, estadoBanco, guardadoCerto, devolver, juntarContas, manterCofrinho, periodo, sobras, soltas } from '../lib/banco'
+import { removerVarios } from '../lib/remover'
 import { makeBackup } from '../lib/backup'
 import { naConta } from '../lib/contas'
 import type { Data } from '../lib/types'
@@ -22,7 +22,7 @@ type Props = { aberto: boolean; fechar: () => void; texto?: string; arquivo?: Fi
 export function Importar(p: Props) { const [sep, setSep] = useState<string[]>([]), [guardado, setGuardado] = useState(p.cofre?.valor ?? 0); return <Conferencia key={sep.join()} {...p} sep={sep} setSep={setSep} guardado={guardado} setGuardado={setGuardado} /> }
 function Conferencia({ aberto, fechar, texto, arquivo, banco, acerto, cofre, sep, setSep, guardado, setGuardado }: Props & { sep: string[]; setSep: (s: string[]) => void; guardado: number; setGuardado: (v: number) => void }) {
 
-  const { data: bruto, mudar } = useStore(), [dupla] = useState(() => acerto ? soltas(bruto, estadoBanco().b) : undefined), junta = useMemo(() => dupla?.de.filter(x => !sep.includes(x)) ?? [], [dupla, sep])
+  const { data: bruto, mudar, agora } = useStore(), [dupla] = useState(() => acerto ? soltas(bruto, estadoBanco().b) : undefined), junta = useMemo(() => dupla?.de.filter(x => !sep.includes(x)) ?? [], [dupla, sep])
   const arruma = (x: Data) => { const v = cofre ? devolver(x, cofre, guardado) : undefined, d = v?.d ?? x, j = junta.length ? juntarContas(d, junta, dupla!.alvo) : { d, repetidos: [] }; return { d: j.d, repetidos: [...v?.repetidos ?? [], ...j.repetidos], quantos: v?.quantos ?? 0 } }
   const juncao = useMemo(() => arruma(bruto), [bruto, junta, dupla, cofre, guardado]), data = juncao.d // eslint-disable-line react-hooks/exhaustive-deps
   const brl = useBrl(), arq = useRef<HTMLInputElement>(null)
@@ -32,7 +32,7 @@ function Conferencia({ aberto, fechar, texto, arquivo, banco, acerto, cofre, sep
   const paga = (i: number) => { const p = xs[i].paga; return !!p && (pagas[i] ?? p.certo) }
   const vai = (i: number) => com.has(i) || !sem.has(i) && !xs[i].ja && !xs[i].visto && (!xs[i].interno || paga(i) || !!xs[i].destino), escolhidos = xs.map((x, i) => ({ x, i })).filter(({ i }) => vai(i)), repetidos = xs.filter(x => x.ja).length
   const troca = (i: number) => { const a = new Set(sem), b = new Set(com); if (vai(i)) { a.add(i); b.delete(i) } else { a.delete(i); b.add(i) } setSem(a); setCom(b) }
-  const [lendo, setLendo] = useState(false)
+  const [lendo, setLendo] = useState(false), [ns, setNs] = useState(8)
   /** na fatura a compra vem sem sinal; no extrato a saída vem com menos */
   const compraPositiva = (ls: Linha[]) => ls.filter(x => x.valor > 0).length > ls.length / 2 && (data.contas.find(c => c.id === conta)?.tipo === 'cartao' || ls.every(x => x.valor > 0))
   // PDF de banco costuma ter senha: ela só abre o arquivo, não fica guardada
@@ -44,14 +44,14 @@ function Conferencia({ aberto, fechar, texto, arquivo, banco, acerto, cofre, sep
   const [saem, setSaem] = useState<Set<string>>(() => new Set(sobra.filter(s => !s.preso).map(s => s.l.id)))
   const oQueEntra = () => escolhidos.map(({ x, i }) => ({ ...x, categoriaId: (i in cats ? cats[i] : x.categoriaId) || undefined, obs: (obs[i] ?? x.obs)?.trim() || undefined, pagar: paga(i) }))
   /** tira o que sobra, põe o que falta e acerta o saldo, tudo num passo só, que o Desfazer volta */
-  const acertar = (x: Data): Data => { const d = arruma(x).d, b = estadoBanco().b!, ja = chegou(d, b).filter(x => x.ja); return alinhar(manterCofrinho(d, porNoApp(comDiaDoBanco([...saem].reduce((r, id) => remover(r, 'lancamentos', id), d), ja), oQueEntra(), ja), b), b) }
+  const acertar = (x: Data): Data => { const d = arruma(x).d, b = estadoBanco().b!, ja = chegou(d, b).filter(x => x.ja); const r = alinhar(manterCofrinho(d, porNoApp(comDestino(comDiaDoBanco(removerVarios(d, saem), ja), ja), oQueEntra(), ja), b), b); return cofre ? guardadoCerto(r, b, cofre.de, guardado) : r }
   /** marca tudo que pode entrar; o que só mudou de lugar continua de fora, para não virar gasto */
   const cabe = xs.map((_, i) => i).filter(i => !xs[i].ja && (!xs[i].interno || paga(i) || !!xs[i].destino) && (!banco || acerto || !xs[i].visto || fora))
   const marcarTudo = (liga: boolean) => { setSem(new Set(liga ? [] : xs.map((_, i) => i))); setCom(new Set(liga ? cabe.filter(i => xs[i].visto) : [])) }
   const tudo = cabe.length > 1 && <Btn variant="sm soft" onClick={() => marcarTudo(!cabe.every(vai))}>{cabe.every(vai) ? 'Desmarcar tudo' : 'Marcar tudo'}</Btn>
   const okAcerto = async () => {
     try { await makeBackup(bruto, true) } catch { await avisar('Não consegui guardar uma cópia antes, então não mudei nada. Baixe um backup nos Ajustes e tente de novo.'); return }
-    mudar(acertar, 'App igual ao banco ✓'); void conferidos(xs.map(x => x.fit!), { acertado: true, ...(sep.length ? { separadas: [...estadoBanco().b?.separadas ?? [], ...sep] } : {}) }).catch(e => logErro('banco', e)); fechar()
+    mudar(acertar, 'App igual ao banco ✓'); void conferidos(xs.map(x => x.fit!), { acertado: true, ...(sep.length ? { separadas: [...estadoBanco().b?.separadas ?? [], ...sep] } : {}) }).then(() => cofre && disseGuardado(guardado, agora)).catch(e => logErro('banco', e)); fechar()
   }
   const ok = () => {
     const poe = oQueEntra()
@@ -71,12 +71,12 @@ function Conferencia({ aberto, fechar, texto, arquivo, banco, acerto, cofre, sep
       {[...new Set(b.contas.map(c => c.para))].map(p => { const q = periodo(b, p); return p && q ? <p key={p} style={{ margin: 0 }}><b>{nomeConta(p)}</b>: o banco mandou de {ano(q.de)} até {ano(q.ate)}.</p> : null })}
       {contas.map(p => { const [x, y] = [(p === dupla?.alvo ? junta : []).reduce((s, id) => s + naConta(bruto, id), naConta(bruto, p)), naConta(depois, p)]; return <p key={p} style={{ margin: 0 }}>{x === y ? <>{nomeConta(p)} continua com <b className="num">{brl(y)}</b></> : <>{contas.length > 1 ? `${nomeConta(p)}: o` : 'O'} saldo passa de {brl(x)} para <b className="num">{brl(y)}</b></>}</p> })}
       {cofre && <><p style={{ margin: 0 }}>O banco estava caindo em <b>{nomeConta(cofre.de)}</b>. {plural(juncao.quantos, 'lançamento volta', 'lançamentos voltam')} para <b>{nomeConta(cofre.alvo)}</b>, e {nomeConta(cofre.de)} passa a contar como dinheiro guardado.</p>
-        <Campo rotulo={`Quanto tem em ${nomeConta(cofre.de)} hoje`} dica="Confira no app do banco e corrija se precisar.">{id => <CampoValor id={id} valor={guardado} onChange={setGuardado} />}</Campo></>}
+        <Campo rotulo={`Quanto tem em ${nomeConta(cofre.de)} hoje`} dica="O total que aparece no app do banco. Corrija se precisar.">{id => <CampoValor id={id} valor={guardado} onChange={setGuardado} />}</Campo></>}
       {dupla?.de.map(id => <label key={id} className="imp-j"><input type="checkbox" checked={!sep.includes(id)} onChange={() => setSep(sep.includes(id) ? sep.filter(x => x !== id) : [...sep, id])} /><span><b>Juntar “{nomeConta(id)}” com “{nomeConta(dupla.alvo)}”</b><small className="muted">As duas parecem ser a mesma conta do banco, e o dinheiro estava somando em dobro. Desmarque se forem contas diferentes.</small></span></label>)}
       {juncao.repetidos.length > 0 && <details><summary>{plural(juncao.repetidos.length, 'lançamento estava nas duas contas e fica um só', 'lançamentos estavam nas duas contas e ficam um só')}</summary>{juncao.repetidos.map(l => <div key={l.id} className="imp-l"><label><span><b>{l.descricao}</b><small className="muted">{fmt(l.data)}/{l.data.slice(2, 4)}</small></span><b className="num">{l.tipo === 'entrada' ? '+' : '−'}{brl(l.valor)}</b></label></div>)}</details>}
-      <p className="muted" style={{ margin: 0 }}>Nada muda até você tocar em Acertar. Eu guardo uma cópia antes, dá para desfazer, e o que sai fica 30 dias na lixeira.</p>
-      {sobra.length > 0 && <section className="pilha" aria-label="Sai do app"><div className="imp-h"><b>Sai do app ({saem.size} de {sobra.length})</b>{sobra.length > 1 && <Btn variant="sm soft" onClick={() => setSaem(new Set(saem.size === sobra.length ? [] : sobra.map(s => s.l.id)))}>{saem.size === sobra.length ? 'Desmarcar tudo' : 'Marcar tudo'}</Btn>}</div><small className="muted">Está no app, mas não no banco nesses dias. Desmarque o que for certo, como algo pago em dinheiro.</small>
-        <div>{sobra.map(({ l, repetido, preso }) => <div key={l.id} className="imp-l"><label><input type="checkbox" checked={saem.has(l.id)} onChange={() => setSaem(o => { const n = new Set(o); if (!n.delete(l.id)) n.add(l.id); return n })} /><span><b>{l.descricao}</b><small className="muted">{fmt(l.data)}/{l.data.slice(2, 4)} · {repetido ? 'repetido' : preso ? 'ligado a outra coisa, confira' : 'não está no banco'}</small></span><b className="num">{l.tipo === 'entrada' ? '+' : '−'}{brl(l.valor)}</b></label></div>)}</div></section>}
+      <p className="muted" style={{ margin: 0 }}>Nada muda até você tocar em Acertar. Eu guardo uma cópia antes, dá para desfazer{saem.size && saem.size < 400 ? ', e o que sai fica 30 dias na lixeira' : ''}.</p>
+      {sobra.length > 0 && <section className="pilha" aria-label="Sai do app"><div className="imp-h"><b>Sai do app ({saem.size} de {sobra.length})</b>{sobra.length > 1 && <Btn variant="sm soft" onClick={() => setSaem(new Set(saem.size === sobra.length ? [] : sobra.map(s => s.l.id)))}>{saem.size === sobra.length ? 'Desmarcar tudo' : 'Marcar tudo'}</Btn>}</div><small className="muted">Não está no banco nesses dias, repetiu ou só mudou de lugar. Desmarque o que for certo, como algo pago em dinheiro.</small>
+        <div>{sobra.slice(0, ns).map(({ l, repetido, preso, mudou }) => <div key={l.id} className="imp-l"><label><input type="checkbox" checked={saem.has(l.id)} onChange={() => setSaem(o => { const n = new Set(o); if (!n.delete(l.id)) n.add(l.id); return n })} /><span><b>{l.descricao}</b><small className="muted">{fmt(l.data)}/{l.data.slice(2, 4)} · {mudou ? 'só mudou de lugar, não é gasto' : repetido ? 'repetido' : preso ? 'ligado a outra coisa, confira' : 'não está no banco'}</small></span><b className="num">{l.tipo === 'entrada' ? '+' : '−'}{brl(l.valor)}</b></label></div>)}</div>{sobra.length > ns && <Btn variant="sm ghost" onClick={() => setNs(ns + 100)}>Ver mais {sobra.length - ns}</Btn>}</section>}
       <section className="pilha" aria-label="Entra no app"><div className="imp-h"><b>Entra no app ({escolhidos.length} de {xs.length})</b>{tudo}</div>{xs.length > escolhidos.length && <small className="muted">O que só mudou de lugar, como aplicação e fatura paga, fica desmarcado para não virar gasto. O saldo já conta com ele.</small>}
         <div>{xs.slice(0, n).map(linha)}</div>{xs.length > n && <Btn variant="sm ghost" onClick={() => setN(n + 200)}>Ver mais {xs.length - n}</Btn>}</section>
     </Modal>

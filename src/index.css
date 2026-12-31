@@ -173,7 +173,7 @@ button.chip.on { background: var(--accent); color: var(--accent-ink); }
 .modal::before { content: ''; display: block; width: 40px; height: 5px; border-radius: 9px; background: var(--line); margin: 10px auto 0; }
 .modal-h { padding: 14px 22px 4px; font-family: var(--f-titulo); font-weight: 700; font-size: 20px; display: flex; justify-content: space-between; align-items: center; }
 .modal-b { padding: 12px 22px; display: grid; gap: 14px; }
-.modal-f { padding: 12px 22px 24px; display: flex; gap: 8px; justify-content: flex-end; }
+.modal-f { position: sticky; bottom: 0; z-index: 2; background: var(--card); padding: 12px 22px 24px; display: flex; gap: 8px; justify-content: flex-end; }
 
 .toasts { position: fixed; bottom: 100px; left: 0; right: 0; display: grid; gap: 8px; z-index: 80; justify-items: center; pointer-events: none; }
 .toast { background: var(--accent); color: var(--accent-ink); padding: 11px 18px; border-radius: 14px; font-weight: 700; font-size: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.35); }

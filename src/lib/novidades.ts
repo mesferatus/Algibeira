@@ -1,5 +1,9 @@
 /** O que mudou em cada versão, da mais nova para a mais antiga. */
 export const NOVIDADES: { id: string; itens: [string, string][] }[] = [
+  { id: '2026-12-31c', itens: [
+    ['🏦', 'O app corrige sozinho quando o banco cai na conta errada: acerta o saldo e tira os repetidos, com cópia antes e Desfazer'],
+    ['🧾', 'Aplicação, cofrinho e fatura paga não contam mais como gasto'],
+  ] },
   { id: '2026-12-31b', itens: [
     ['⚡', 'O app ficou bem mais rápido para quem tem muitos lançamentos do banco'],
     ['🐷', 'Quando o banco cai na conta dos cofrinhos, o app percebe, devolve tudo para a conta certa e guarda o valor deles'],

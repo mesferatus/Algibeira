@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { desviado, devolver, guardadoAntes, alinhar, buscar, chegou, comDiaDoBanco, diaDaqui, explicarErro, ErroBanco, estadoBanco, horaDeBuscar, juntarContas, lerItens, lerTransacao, ligarBanco, manterCofrinho, novos, palpite, periodo, pistaDe, sobras, soltas, type Banco } from '../lib/banco'
+import { foraDosCofres, guardadoCerto, faltaGuardado, arrumar, desviado, devolver, guardadoAntes, alinhar, buscar, chegou, comDiaDoBanco, diaDaqui, explicarErro, ErroBanco, estadoBanco, horaDeBuscar, juntarContas, lerItens, lerTransacao, ligarBanco, manterCofrinho, novos, palpite, periodo, pistaDe, sobras, soltas, type Banco } from '../lib/banco'
 import { lerExtrato, porNoApp, preparar } from '../lib/extrato'
-import { naConta, nasContas, saldoConta } from '../lib/contas'
+import { guardadoTotal, naConta, nasContas, saldoConta } from '../lib/contas'
 import { vazio } from '../lib/padrao'
 import type { Compromisso, Conta, Data } from '../lib/types'
 
@@ -108,7 +108,7 @@ describe('buscar', () => {
     const xs = chegou(base(), banco({ linhas: linhas(tx('1', -50, { description: 'APL APLIC AUT MAIS' }), tx('2', 0.1, { description: 'REND PAGO APLIC AUT MAIS' })) })); expect(novos(xs).map(l => l.fit)).toEqual(['pg:2'])
   })
   it('chave errada explica o que fazer', async () => { const e = await buscar(banco({ segredo: 'errado' }), base(), HOJE).catch(x => x); expect(explicarErro(e)).toMatch(/não aceitou/); expect(explicarErro(new ErroBanco(401, 'CLIENT_SECRET_EXPIRED'))).toMatch(/venceu/) })
-  it('hora de buscar e ponto de partida', () => { const n = 1e12; expect(horaDeBuscar(banco({ em: n }), n + 7 * 3_600_000)).toBe(true); expect(horaDeBuscar(banco({ em: n, tentou: n + 7 * 3_600_000 }), n + 7.5 * 3_600_000)).toBe(false); expect(palpite({ ...base(), contas: [conta('c', 'Nubank'), conta('i', 'Inter')] }, 'Banco Inter', false)).toBe('i') })
+  it('hora de buscar e ponto de partida', () => { const n = 1e12; expect(horaDeBuscar(banco({ em: n }), n + 7 * 3_600_000)).toBe(true); expect(horaDeBuscar(banco({ v: 2, em: n, tentou: n + 7 * 3_600_000 }), n + 7.5 * 3_600_000)).toBe(false); expect(palpite({ ...base(), contas: [conta('c', 'Nubank'), conta('i', 'Inter')] }, 'Banco Inter', false)).toBe('i') })
 })
 describe('deixar o app igual ao banco', () => {
   const l = (id: string, valor: number, data: string, p: object = {}) => ({ id, tipo: 'gasto' as const, valor, data, descricao: id, contaId: 'c', criadoEm: id, ...p })
@@ -145,6 +145,26 @@ describe('deixar o app igual ao banco', () => {
     const { d: r, repetidos, quantos } = devolver(d, { de: 'c', alvo: 'v' }, 90000, HOJE); expect(quantos).toBe(3); expect(repetidos.map(y => y.id)).toEqual(['veio'])
     expect(r.lancamentos.map(y => [y.id, y.contaId, y.fit])).toEqual([['mao', 'v', 'pg:2'], ['entrou', 'v', 'pg:3'], ['fatura', 'v', 'pg:1'], ['meu', 'c', undefined]]); expect(r.lancamentos[0]).toMatchObject({ compromissoId: 'x' })
     const fim = alinhar(r, certo, HOJE); expect(nasContas(fim, HOJE)).toBe(50000); expect(saldoConta(fim, 'c', HOJE)).toBe(90000); expect(desviado(fim, certo)).toBeUndefined(); expect(soltas(fim, certo)).toBeUndefined(); expect(novos(chegou(fim, certo))).toHaveLength(0)
+  })
+  it('arruma sozinho: histórico que entrou duas vezes nos cofrinhos fica uma vez só na principal, e cofrinho e aplicação saem dos gastos', () => {
+    const d: Data = { ...base(), contas: [{ ...conta('v', 'Conta principal'), saldoInicial: 345000 }, conta('c', 'Cofrinhos'), conta('k', 'Cartão', 'cartao')] }, p = { tipo: 'gasto' as const, contaId: 'c', criadoEm: 'x', data: '2026-05-10' }
+    d.lancamentos = [1, 2].flatMap(n => [{ ...p, id: `a${n}`, valor: 2000, descricao: 'Padaria', fit: n > 1 ? 'pg:2' : 'pg:velho' }, { ...p, id: `b${n}`, valor: 5000, descricao: 'APLICACAO COFRINHOS', fit: n > 1 ? 'pg:3' : 'pg:velho3' }])
+    d.lancamentos.push({ ...p, id: 'cdb', valor: 900, descricao: 'APLICACAO CDB', fit: 'pg:4' }, { ...p, id: 'meu', valor: 333, descricao: 'Feira', data: '2026-05-08' })
+    const x = banco({ acertado: true, contas: [{ id: 'ac', item: A, nome: 'itau', cartao: false, para: 'v', saldo: 18600 }], linhas: linhas(tx('0', -1, { date: '2026-05-01T00:00:00.000Z' }), tx('2', -20, { description: 'Padaria' }), tx('3', -50, { description: 'APLICACAO COFRINHOS' }), tx('4', -9, { description: 'APLICACAO CDB' })) })
+    const r = arrumar(d, x, desviado(d, x)!, 88000, HOJE); expect(r.lancamentos.map(y => [y.tipo, y.valor, y.contaId, y.paraContaId])).toEqual([['gasto', 2000, 'v', undefined], ['transferencia', 5000, 'v', 'c'], ['gasto', 333, 'c', undefined]])
+    expect(nasContas(r, HOJE)).toBe(18600); expect(saldoConta(r, 'c', HOJE)).toBe(88000); expect(desviado(r, x)).toBeUndefined()
+  })
+  it('cofrinhos e CDB com o mesmo nome: ignora os velhos e separa pelo total que a pessoa disse', async () => {
+    const inv = [['a', 3000.5, '2026-05-19'], ['b', 250.25, '2026-05-19'], ['c', 90, '2026-05-19'], ['velho', 700, '2025-11-02'], ['x', 12.3, '2026-05-18']].map(([id, balance, date]) => ({ id, balance, date: `${date}T00:00:00.000Z`, name: id === 'x' ? 'ACAO' : 'CDB', type: id === 'x' ? 'EQUITY' : 'FIXED_INCOME', status: 'ACTIVE' }))
+    vi.stubGlobal('fetch', async (u: string) => { const c = new URL(u).pathname; return new Response(JSON.stringify(c === '/auth' ? { apiKey: 'k' } : c === '/accounts' ? { results: [{ id: 'ac', type: 'BANK', balance: 1 }, { id: 'cc', type: 'CREDIT', name: 'Cartão', balance: 190.5 }] } : c === '/investments' ? { results: inv } : { results: u.includes('=cc') ? [tx('f', 180, { type: 'DEBIT', status: 'PENDING', date: '2026-07-05T12:00:00.000Z' })] : [] })) })
+    const d: Data = { ...base(), contas: [conta('c', 'Conta'), conta('p', 'Cofrinhos', 'poupanca'), conta('k', 'Cartão', 'cartao')] }, r = await buscar(banco({ contas: [] }), d, HOJE)
+    expect(r.contas.map(c => [c.nome, c.saldo])).toEqual([['Conta', 100], ['Cartão', 19050], ['Investimentos no banco', 335305]]); expect(foraDosCofres(banco(r), 99999)).toBeUndefined()
+    const foraCofre = foraDosCofres(banco(r), 325080); expect(foraCofre).toEqual(['c']); expect((await buscar(banco({ ...r, foraCofre }), d, HOJE)).contas.slice(2)).toMatchObject([{ nome: 'Cofrinhos no banco', saldo: 325075, para: 'p' }, { saldo: 10230, para: '' }]); vi.unstubAllGlobals()
+  })
+  it('o total dos cofrinhos já inclui os envelopes: não soma duas vezes', () => {
+    const d: Data = { ...base(), contas: [conta('c', 'Conta'), { ...conta('p', 'Cofrinhos', 'poupanca'), saldoInicial: 88000 }], envelopes: [{ id: 'e', nome: 'Reserva', icone: '', cor: '' }], movs: [{ id: 'm', envelopeId: 'e', valor: 110000, data: '2026-05-02' }] }, x = { ...b(), acertado: true }
+    expect(faltaGuardado(d, x)?.id).toBe('p'); expect(faltaGuardado(d, { ...x, guardado: true })).toBeUndefined(); const r = guardadoCerto(d, x, 'p', 500000, HOJE)
+    expect(nasContas(r, HOJE)).toBe(50000); expect(guardadoTotal(r, HOJE)).toBe(500000); expect(r.envelopes[0].contaId).toBe('p'); expect(guardadoCerto(d, x, 'p', 1000, HOJE).envelopes[0].contaId).toBeUndefined()
   })
   it('poupança vazia do banco nunca zera o cofrinho do app, nem é ligada a ele sozinha', async () => {
     const d: Data = { ...base(), contas: [conta('c', 'Conta'), { ...conta('p', 'Cofrinhos', 'poupanca'), saldoInicial: 88000 }] }, x = banco({ contas: [{ id: 'ap', item: A, nome: 'Poupança', cartao: false, para: 'p', saldo: 0 }] })

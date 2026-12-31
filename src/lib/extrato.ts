@@ -7,7 +7,7 @@ import { quitar } from './quitar'
 import { uid } from './padrao'
 
 export interface Linha { data: string; valor: number; descricao: string; /** código do banco, único por lançamento */ fit?: string; /** categoria sugerida pelo banco, se o app não souber uma melhor */ pista?: string; /** o banco diz que é entre contas suas */ entreSuas?: boolean; /** o banco diz que é o pagamento da fatura do cartão */ fatura?: boolean; /** recado do Pix ou o que a pessoa escreveu na conferência */ obs?: string }
-export type Achado = Linha & { categoriaId?: string; /** já existe no app */ ja?: Lancamento; /** pagamento de fatura ou transferência entre contas suas */ interno?: boolean; /** conta do app de onde saiu ou onde entrou */ conta: string; /** é o pagamento desta conta cadastrada; certo = o nome também bate */ paga?: { v: Vencimento; certo: boolean }; /** só mudou de lugar: conta do app que está do outro lado (cofrinho ou cartão) */ destino?: string; /** já foi conferido antes */ visto?: boolean }
+export type Achado = Linha & { categoriaId?: string; /** já existe no app */ ja?: Lancamento; /** pagamento de fatura ou transferência entre contas suas */ interno?: boolean; /** conta do app de onde saiu ou onde entrou */ conta: string; /** é o pagamento desta conta cadastrada; certo = o nome também bate */ paga?: { v: Vencimento; certo: boolean }; /** só mudou de lugar: conta do app que está do outro lado (cofrinho ou cartão) */ /** já está no app como gasto ou entrada, mas só mudou de lugar: era para ser transferência para cá */ iria?: string; destino?: string; /** já foi conferido antes */ visto?: boolean }
 
 const dia = (s: string): string | null => {
   const x = s.trim(); let m = /^(\d{4})-?(\d{2})-?(\d{2})/.exec(x), r = m && [m[1], m[2], m[3]]
@@ -82,9 +82,9 @@ export function preparar(d: Data, linhas: Linha[], contaId: string, { pronto = f
     const paga = ja || cartao && !sai ? undefined : contaPaga(contas, usadas, x, n, !!interno, contaId)
     if (paga?.certo) usadas.add(chaveVenc(paga.v))
     // fatura só vira transferência quando o banco também manda as compras do cartão; senão elas sumiriam das contas
-    const destino = ja || cartao || !interno ? undefined : /cofrinho/.test(n) ? cofrinho(d, contaId) : sai && cartaoLigado && (x.fatura || /fatura|pagto.*cartao/.test(n)) ? cartaoLigado : undefined
+    const lugar = cartao || !interno ? undefined : /cofrinho/.test(n) ? cofrinho(d, contaId) : sai && cartaoLigado && (x.fatura || /fatura|pagto.*cartao/.test(n)) ? cartaoLigado : undefined
     const pista = x.pista && d.categorias.some(c => c.id === x.pista && c.tipo === (sai ? 'gasto' : 'entrada')) ? x.pista : undefined
-    return { ...x, conta: contaId, ja, interno, paga, destino, categoriaId: interno || pronto && ja || SEM_NOME.test(n) ? undefined : ideia(x.descricao, sai ? 'gasto' : 'entrada') ?? pista }
+    return { ...x, conta: contaId, ja, interno, paga, destino: ja ? undefined : lugar, ...(ja && lugar ? { iria: lugar } : {}), categoriaId: interno || pronto && ja || SEM_NOME.test(n) ? undefined : ideia(x.descricao, sai ? 'gasto' : 'entrada') ?? pista }
   })
 }
 /** a conta do app que faz as vezes dos cofrinhos do banco */
