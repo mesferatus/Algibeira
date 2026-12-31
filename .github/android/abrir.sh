@@ -15,14 +15,15 @@ quem() { echo "processo: $(adb shell pidof $P)"; adb logcat -d | grep -E "$P" | 
 # Só nesse caso, escrito pelo próprio Android, abre de novo uma vez e avisa; qualquer outra queda continua sendo falha.
 # uso: iniciar <segundos> <comando de abrir, para o shell do aparelho>
 iniciar() {
-  local pid; timeout 60 adb shell "$2"; pid=$(adb shell pidof $P | tr -d '\r'); sleep "$1"
+  local pid; timeout 60 adb shell "$2"; pid=$(adb shell pidof $P | tr -d '\r'); [ -n "$pid" ] || pid=$(adb logcat -d | grep -oE "Start proc [0-9]+:$P/" | tail -1 | grep -oE '[0-9]+' | head -1); sleep "$1"
   if [ -z "$(adb shell pidof $P | tr -d '\r')" ] && [ -n "$pid" ] && adb logcat -d | grep "Killing $pid:$P" | grep -q "depends on provider com.google.android.gms/"; then
     echo "AVISO: o Android fechou o app junto com os serviços do Google; abrindo de novo"; timeout 60 adb shell "$2"; sleep "$1"
   fi
   ligar
 }
 abrir() { timeout 20 adb shell am force-stop $P; iniciar "${1:-12}" "am start -W -n $P/.MainActivity"; }
-conferir() { timeout "${T:-60}" node .github/android/conferir.mjs "$@" || { falhou "$*"; quem; }; }
+# a ligação do adb com o emulador às vezes cai entre duas etapas e leva a porta junto, com o app aberto: só refaz a porta
+conferir() { adb forward --list | grep -q tcp:9222 || { echo "AVISO: a porta do adb caiu; ligando de novo"; adb wait-for-device; ligar; }; timeout "${T:-60}" node .github/android/conferir.mjs "$@" || { falhou "$*"; quem; }; }
 servir() { [ -n "${S:-}" ] && kill $S; (cd "teste/$1" && exec python3 -m http.server 8123 >/dev/null 2>&1) & S=$!; sleep 1; }
 # o emulador não tem placa de vídeo: o WebView desenha pelo processador, sem GPU (só vale neste aparelho de teste)
 adb shell "echo '_ --disable-gpu-rasterization --disable-accelerated-2d-canvas' > /data/local/tmp/webview-command-line"
