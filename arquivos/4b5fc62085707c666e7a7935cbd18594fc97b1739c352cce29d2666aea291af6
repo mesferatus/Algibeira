@@ -1,2 +1,0 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/web-opRJt-Fw.js","assets/index-9azOQpXm.js","assets/index-B_vekDBz.css"])))=>i.map(i=>d[i]);
-import{d3 as p,d4 as r}from"./index-9azOQpXm.js";const o=p("App",{web:()=>r(()=>import("./web-opRJt-Fw.js"),__vite__mapDeps([0,1,2])).then(e=>new e.AppWeb)});export{o as App};
