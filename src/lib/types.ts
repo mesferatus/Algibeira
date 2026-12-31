@@ -55,6 +55,8 @@ export interface Lancamento extends Base {
   reembolsoDe?: string
   /** true: não soma em entradas nem em saídas (o dinheiro só passou por aqui); false: a pessoa mandou contar. O saldo não muda. */
   fora?: boolean
+  /** resgate: quanto do valor é rendimento. É a única parte que conta como entrada. */
+  rendeu?: number
   /** pagamento ou recebimento desta dívida */
   dividaId?: string
   /** dividendo ou rendimento pago por este investimento */
@@ -138,6 +140,10 @@ export interface Investimento extends Base {
   hist: { data: string; aplicado: number; atual: number; /** estimado pelo CDI, e não digitado */ auto?: boolean }[]
   /** rende esta % do CDI: o valor de hoje é estimado a partir do último ponto digitado */
   cdi?: number
+  /** segue o valor do banco ligado */
+  banco?: 'renda' | 'acao'
+  /** já está dentro dos cofrinhos, que são uma conta: aparece na carteira, mas não soma de novo */
+  dentro?: boolean
   /** guarda o dinheiro deste envelope */
   envelopeId?: string
   /** código na bolsa (PETR4, HGLG11) ou sigla da moeda (BTC): com a quantidade, o valor anda pela cotação */

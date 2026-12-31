@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { soRenda, foraDosCofres, guardadoCerto, faltaGuardado, arrumar, desviado, devolver, guardadoAntes, alinhar, buscar, chegou, comDiaDoBanco, diaDaqui, explicarErro, ErroBanco, estadoBanco, horaDeBuscar, juntarContas, lerItens, lerTransacao, ligarBanco, manterCofrinho, novos, palpite, periodo, pistaDe, sobras, soltas, type Banco } from '../lib/banco'
 import { lerExtrato, porNoApp, preparar } from '../lib/extrato'
-import { entrouNoMes, gastoAte, liquidos, guardadoTotal, naConta, nasContas, saldoConta } from '../lib/contas'
+import { cdbPelaConta, emCdb, guardadosDa, rendeuCada, seguirBanco } from '../lib/investeBanco'
+import { patrimonio, pontoEm, entrouNoMes, gastoAte, liquidos, guardadoTotal, naConta, nasContas, saldoConta } from '../lib/contas'
 import { vazio } from '../lib/padrao'
 import type { Compromisso, Conta, Data } from '../lib/types'
 
@@ -208,4 +209,27 @@ describe('o que conta como entrada e saída', () => {
   it('o que chega depois já entra certo', () => { const b = ligado(), d = com(), xs = chegou(d, b), r = porNoApp({ ...d, settings: { ...d.settings, faturaPaga: true } }, xs.filter(x => !x.interno || x.destino)); confere(r); expect(r.lancamentos.find(l => l.fit === 'pg:inv')).toMatchObject({ fora: true }) })
   it('sem a escolha da fatura, vale cada compra; entrada no cartão nunca é renda', () => { const d = soRenda(antigo(), ligado(), HOJE), x = { ...d, settings: { ...d.settings, faturaPaga: undefined } }; expect(gastoAte(x, M)).toBe(13000); expect(entrouNoMes(x, M)).toBe(170000) })
   it('anotado à mão fica de fora até o banco confirmar', () => { const d = soRenda(antigo(), ligado(), HOJE); expect(d.lancamentos.find(l => l.id === 'solta')!.fora).toBe(true); const b = ligado(); b.linhas = [...b.linhas, ...linhas(tx('ok', 50, { description: 'Loja devolveu', date: '2026-05-12T12:00:00.000Z' }))]; const xs = chegou(d, b); expect(porNoApp(d, [], xs.filter(x => x.ja)).lancamentos.find(l => l.id === 'solta')).toMatchObject({ fit: 'pg:ok', fora: undefined }) })
+})
+describe('a carteira segue o banco', () => {
+  const dep = (id: string, v: number, d: string, dia: string) => tx(id, v, { description: d, date: `${dia}T12:00:00.000Z` }), M = '2026-05'
+  const ls = () => linhas(dep('d1', -50, 'APLICACAO COFRINHOS', '2026-05-02'), dep('r1', 50.07, 'RESGATE COFRINHOS', '2026-05-06'), dep('r2', 333.33, 'RESGATE COFRINHOS', '2026-05-07'), dep('c1', -200, 'APLICACAO CDB XY', '2026-05-05'), dep('c2', -100, 'APLICACAO CDB XY', '2026-05-15'), dep('s', 900, 'Pagamento de salário', '2026-05-05'))
+  const b = (p: Partial<Banco> = {}) => banco({ acertado: true, limpo: true, investe: true, linhas: ls(), contas: [{ id: 'ac', item: A, nome: 'Banco', cartao: false, para: 'c', saldo: 70000 }, { id: `inv:cofre:${A}`, item: A, nome: 'Cofrinhos no banco', cartao: false, para: 'g', saldo: 510000, partes: [{ id: 'x', v: 510000 }] }, { id: `inv:resto:${A}`, item: A, nome: 'Investimentos no banco', cartao: false, para: '', saldo: 31426, partes: [{ id: 'y', v: 30041 }, { id: 'z', v: 1385, acao: true }] }], ...p })
+  const d0 = (): Data => ({ ...base(), contas: [...base().contas, { ...conta('g', 'Cofrinhos', 'poupanca'), saldoInicial: 510000 }] })
+  const faz = (d: Data, x = b()) => alinhar(seguirBanco(porNoApp(d, novos(chegou(d, x))), x, HOJE), x, HOJE)
+  it('cria CDB e ações com o valor do banco, põe os movimentos e só o rendimento conta', () => {
+    const d = faz(d0()), v = (n: string) => pontoEm(d.investimentos.find(i => i.nome === n)!, HOJE); expect(v('CDB')).toMatchObject({ aplicado: 30000, atual: 30041 }); expect(v('Ações')).toMatchObject({ atual: 1385 })
+    expect(entrouNoMes(d, M)).toBe(90007); expect(gastoAte(d, M)).toBe(0); expect(naConta(d, 'c', HOJE)).toBe(70000); expect(patrimonio(d, HOJE)).toBe(70000 + 510000 + 31426)
+    expect(d.lancamentos.filter(l => l.investimentoId).map(l => [l.tipo, l.valor])).toEqual([['transferencia', 10000], ['transferencia', 20000]]); expect(seguirBanco(d, b(), HOJE)).toBe(d)
+  })
+  it('usa o CDB que a pessoa já tinha, sem criar outro, e o cofrinho cadastrado não soma duas vezes', () => {
+    const inv = (id: string, nome: string, v: number) => ({ id, nome, tipo: 'cdb' as const, hist: [{ data: '2026-05-01', aplicado: v, atual: v }] }), d = faz({ ...d0(), investimentos: [inv('meu', 'CDB XY', 5000), inv('vi', 'Cofrinho Viagem', 80000)], lancamentos: [{ id: 'm', tipo: 'transferencia', valor: 10000, data: '2026-05-15', descricao: 'Aporte: CDB XY', contaId: 'c', investimentoId: 'meu', criadoEm: '' }] })
+    expect(d.investimentos.map(i => [i.id, !!i.dentro, pontoEm(i, HOJE).atual])).toEqual([['meu', false, 30041], ['vi', true, 80000], ['banco:acao', false, 1385]]); expect(d.lancamentos.filter(l => l.investimentoId === 'meu')).toHaveLength(2)
+    expect(guardadosDa(d, HOJE)).toMatchObject([{ atual: 510000, dentro: [{ id: 'vi' }] }]); expect(patrimonio(d, HOJE)).toBe(70000 + 510000 + 31426)
+  })
+  it('resgate sem depósito que explique não vira rendimento; aplicação apagada não volta', () => {
+    expect(rendeuCada([{ id: 'a', data: '2026-05-01', valor: 1000 }, { id: 'b', data: '2026-05-02', valor: -1100 }]).get('b')).toBe(0)
+    const d = { ...d0(), apagados: [{ id: 'banco:acao', at: '' }] }; expect(faz(d).investimentos.map(i => i.id)).toEqual(['banco:renda'])
+  })
+  it('descobre qual é o CDB pelo que saiu da conta', () => { const x = b({ contas: [b().contas[0], { ...b().contas[2], partes: [{ id: 'x', v: 510000 }, { id: 'y', v: 30041 }, { id: 'z', v: 1385, acao: true }] }] }); expect(emCdb(d0(), x)).toBe(30000); expect(cdbPelaConta(x, 30000)).toEqual(['y']) })
+  it('CDB todo resgatado zera', () => { const d = faz(d0()), x = b({ linhas: [...ls(), ...linhas(dep('fim', 300.41, 'RESGATE CDB XY', '2026-05-19'))] }); x.contas = x.contas.slice(0, 2); const r = seguirBanco(d, x, HOJE); expect(pontoEm(r.investimentos.find(i => i.nome === 'CDB')!, HOJE).atual).toBe(0) })
 })

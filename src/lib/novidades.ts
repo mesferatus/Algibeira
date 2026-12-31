@@ -1,5 +1,9 @@
 /** O que mudou em cada versão, da mais nova para a mais antiga. */
 export const NOVIDADES: { id: string; itens: [string, string][] }[] = [
+  { id: '2026-12-31e', itens: [
+    ['📈', 'Investir segue o banco: CDB, ações e cofrinhos com o valor de lá, e cada aplicação e resgate da conta aparece'],
+    ['🐷', 'Guardar e resgatar se anulam: do resgate, só o rendimento conta como entrada'],
+  ] },
   { id: '2026-12-31d', itens: [
     ['💰', 'Entrou só conta o que é seu de verdade: resgate, devolução, dinheiro que entra no cartão e Pix que não é recebimento cadastrado ficam de fora'],
     ['💳', 'A fatura do cartão conta como gasto no dia em que você paga, sem somar as compras de novo'],

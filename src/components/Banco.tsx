@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useBrl, useStore } from '../lib/store'
-import { soRenda, alinhar, arrumar, atualizarBanco, carregarBanco, chegou, desligarBanco, desviado, disseGuardado, guardadoAntes, estadoBanco, faltaGuardado, guardadoCerto, horaDeBuscar, lerItens, ligarBanco, ligarCorrente, mudarBanco, novos, ouvirBanco, puxarTudo, soltas } from '../lib/banco'
+import { soRenda, alinhar, arrumar, atualizarBanco, carregarBanco, chegou, desligarBanco, desviado, disseGuardado, guardadoAntes, estadoBanco, faltaGuardado, guardadoCerto, horaDeBuscar, lerItens, ligarBanco, ligarCorrente, mudarBanco, novos, ouvirBanco, puxarTudo, soltas, type Banco } from '../lib/banco'
 import { contarFatura, naConta } from '../lib/contas'
 import { listBackups, makeBackup } from '../lib/backup'
 import { logErro } from '../lib/diag'
 import { irPara } from '../lib/nav'
 import { lembrarDe } from '../lib/lembrar'
 import { acharValor } from '../lib/frase'
-import type { Conta } from '../lib/types'
+import { cdbPelaConta, emCdb, seguirBanco } from '../lib/investeBanco'
+import type { Conta, Data } from '../lib/types'
 import { comIcones } from '../lib/comIcones'
 import { avisar, confirmar, perguntar } from './Dialogo'
 import { useEditores } from './editores'
@@ -26,6 +27,7 @@ function useAcerto() {
 }
 
 /** roda uma vez no app: busca ao abrir e ao voltar, sem travar nada */
+const igual = (d: Data, b: Banco) => alinhar(b.investe ? seguirBanco(d, b) : d, b)
 export function BancoSozinho() {
   const { data, agora, deOutro, mudar } = useStore(), { b, ocupado } = useBanco(), mexendo = useRef(false)
   // o banco caiu na conta do dinheiro guardado: corrige sozinho, uma vez, com uma cópia antes e o Desfazer no aviso
@@ -45,8 +47,16 @@ export function BancoSozinho() {
       const certo = estadoBanco().b; if (certo) mudar(d => soRenda(d, certo), 'Entradas e saídas acertadas pelo banco ✓')
     })().catch(e => logErro('acertar entradas', e)).finally(() => { mexendo.current = false })
   }, [data, b, ocupado]) // eslint-disable-line react-hooks/exhaustive-deps
+  // a carteira também segue o banco. Na primeira vez guarda uma cópia e deixa desfazer
+  useEffect(() => {
+    if (!b?.acertado || !b.limpo || b.investe || ocupado || mexendo.current || !b.contas.some(c => c.partes)) return
+    mexendo.current = true; void (async () => {
+      const fora = b.foraCofre ? undefined : cdbPelaConta(b, emCdb(agora(), b)); await makeBackup(agora(), true); await mudarBanco({ investe: true, ...(fora ? { foraCofre: fora, guardado: true } : {}) }); if (fora) await atualizarBanco(agora)
+      const certo = estadoBanco().b; if (certo) mudar(d => alinhar(seguirBanco(d, certo), certo), 'Investimentos iguais aos do banco ✓')
+    })().catch(e => logErro('investimentos do banco', e)).finally(() => { mexendo.current = false })
+  }, [data, b, ocupado]) // eslint-disable-line react-hooks/exhaustive-deps
   // o saldo segue o do banco, mesmo com lançamentos esperando conferência: quando entram, ele é acertado de novo
-  useEffect(() => { if (b?.acertado && b.em && Date.now() - b.em < 36 * 3_600_000 && alinhar(agora(), b) !== agora()) deOutro(d => alinhar(d, b)) }, [b?.em, b?.acertado]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (b?.acertado && b.em && Date.now() - b.em < 36 * 3_600_000 && igual(agora(), b) !== agora()) deOutro(d => igual(d, b)) }, [b?.em, b?.acertado]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const ver = () => { if (document.hidden || !navigator.onLine) return; void carregarBanco().then(b => { if (horaDeBuscar(b)) return atualizarBanco(agora) }).catch(e => logErro('banco', e)) }
     const t = setTimeout(ver, 3000); document.addEventListener('visibilitychange', ver); return () => { clearTimeout(t); document.removeEventListener('visibilitychange', ver) }

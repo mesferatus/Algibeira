@@ -372,3 +372,5 @@ html.eh-widget, html.eh-widget body, html.eh-widget #root { background: transpar
 .hero-bt{display:block;width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:inherit;cursor:pointer}
 .hero-bt>.k,.hero-bt>.big,.hero-bt>b{display:block}
 .conta-l>.chip{display:block;margin:-6px 0 10px 50px}
+/* Investir: o que já está dentro dos cofrinhos */
+.linha.dentro{padding-left:50px}

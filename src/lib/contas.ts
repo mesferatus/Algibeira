@@ -32,8 +32,8 @@ export const dividaCartoes = (d: Data, ate = today()) => -soma(d.contas.filter(c
 
 // ---------------- investimentos ----------------
 export const pontoEm = (i: Investimento, ate = today()) => i.hist.filter(h => h.data <= ate).at(-1) ?? { data: ate, aplicado: 0, atual: 0 }
-export const totalInvestido = (d: Data, ate = today()) => soma(d.investimentos, i => pontoEm(i, ate).atual)
-export const totalAplicado = (d: Data, ate = today()) => soma(d.investimentos, i => pontoEm(i, ate).aplicado)
+export const totalInvestido = (d: Data, ate = today()) => soma(d.investimentos.filter(i => !i.dentro), i => pontoEm(i, ate).atual)
+export const totalAplicado = (d: Data, ate = today()) => soma(d.investimentos.filter(i => !i.dentro), i => pontoEm(i, ate).aplicado)
 /** dinheiro + investimentos − dívida dos cartões */
 export const patrimonio = (d: Data, ate = today()) => saldoTotal(d, ate) + totalInvestido(d, ate) - dividaCartoes(d, ate)
 /** patrimônio no fim de cada um dos últimos n meses (o atual vai até hoje) */
@@ -71,15 +71,17 @@ export const CAT_FATURA = 'fatura-cartao'
  * O que conta em entradas e saídas:
  *  • o reembolso abate do gasto, e só conta o que passar do valor dele;
  *  • o que a pessoa marcou para não contar fica de fora, e dinheiro que entra no cartão nunca é renda;
+ *  • guardar e resgatar se anulam: do resgate, só o rendimento conta;
  *  • com `faturaPaga`, o gasto do cartão é a fatura, no dia em que sai da conta, e não cada compra.
  */
 export const liquidos = (d: Data): Lancamento[] => lembra(guardaLiq, d, () => {
   const gastos = new Map(d.lancamentos.filter(l => l.tipo === 'gasto').map(l => [l.id, l])), volta = new Map<string, number>(), sobra = new Map<string, number>()
   for (const l of d.lancamentos) { const g = l.tipo === 'entrada' && l.reembolsoDe ? gastos.get(l.reembolsoDe) : undefined; if (!g) continue; const usa = Math.min(l.valor, g.valor - (volta.get(g.id) ?? 0)); volta.set(g.id, (volta.get(g.id) ?? 0) + usa); sobra.set(l.id, l.valor - usa) }
   const xs = volta.size ? d.lancamentos.map(l => volta.has(l.id) ? { ...l, valor: l.valor - volta.get(l.id)! } : sobra.has(l.id) ? { ...l, valor: sobra.get(l.id)! } : l).filter(l => l.valor > 0) : d.lancamentos
-  const cartao = new Set(d.contas.filter(c => c.tipo === 'cartao').map(c => c.id)), paga = d.settings.faturaPaga
+  const cartao = new Set(d.contas.filter(c => c.tipo === 'cartao').map(c => c.id)), paga = d.settings.faturaPaga, rend = d.categorias.find(c => c.tipo === 'entrada' && /rend|invest/i.test(c.nome))?.id
   return xs.flatMap((l): Lancamento[] => l.fora || cartao.has(l.contaId) && (l.tipo === 'entrada' || paga && l.tipo === 'gasto') ? []
-    : paga && l.tipo === 'transferencia' && l.contaId && l.paraContaId && cartao.has(l.paraContaId) && !cartao.has(l.contaId) ? [{ ...l, tipo: 'gasto', categoriaId: CAT_FATURA }] : [l])
+    : paga && l.tipo === 'transferencia' && l.contaId && l.paraContaId && cartao.has(l.paraContaId) && !cartao.has(l.contaId) ? [{ ...l, tipo: 'gasto', categoriaId: CAT_FATURA }]
+    : l.tipo === 'transferencia' && l.rendeu ? [{ ...l, tipo: 'entrada', valor: l.rendeu, categoriaId: rend }] : [l])
 })
 /** lançamentos do mês; o índice por mês é montado uma vez por versão dos dados, para anos de uso não pesarem */
 export function doMes(d: Data, mes: string, tipo?: Lancamento['tipo']) {
