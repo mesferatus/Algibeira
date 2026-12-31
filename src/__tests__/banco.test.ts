@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { podePedir, vigiarBanco, mudarBanco, soRenda, foraDosCofres, guardadoCerto, faltaGuardado, arrumar, desviado, devolver, guardadoAntes, alinhar, buscar, chegou, comDiaDoBanco, diaDaqui, explicarErro, ErroBanco, estadoBanco, horaDeBuscar, juntarContas, lerItens, lerTransacao, ligarBanco, manterCofrinho, novos, palpite, periodo, pistaDe, sobras, soltas, type Banco } from '../lib/banco'
+import { aplicadoEm, vigiarBanco, soRenda, foraDosCofres, guardadoCerto, faltaGuardado, arrumar, desviado, devolver, guardadoAntes, alinhar, buscar, chegou, comDiaDoBanco, diaDaqui, explicarErro, ErroBanco, estadoBanco, horaDeBuscar, juntarContas, lerItens, lerTransacao, ligarBanco, manterCofrinho, novos, palpite, periodo, pistaDe, sobras, soltas, type Banco } from '../lib/banco'
 import { lerExtrato, porNoApp, preparar } from '../lib/extrato'
-import { caixinha, cdbPelaConta, emCdb, guardadosDa, rendeuCada, seguirBanco } from '../lib/investeBanco'
+import { caixinha, cdbPelaConta, emCdb, guardadosDa, rendeuCada, seguirBanco, rendimento } from '../lib/investeBanco'
 import { patrimonio, pontoEm, entrouNoMes, gastoAte, liquidos, guardadoTotal, naConta, nasContas, saldoConta } from '../lib/contas'
 import { vazio } from '../lib/padrao'
 import type { Compromisso, Conta, Data } from '../lib/types'
@@ -109,7 +109,7 @@ describe('buscar', () => {
     const xs = chegou(base(), banco({ linhas: linhas(tx('1', -50, { description: 'APL APLIC AUT MAIS' }), tx('2', 0.1, { description: 'REND PAGO APLIC AUT MAIS' })) })); expect(novos(xs).map(l => l.fit)).toEqual(['pg:2'])
   })
   it('chave errada explica o que fazer', async () => { const e = await buscar(banco({ segredo: 'errado' }), base(), HOJE).catch(x => x); expect(explicarErro(e)).toMatch(/não aceitou/); expect(explicarErro(new ErroBanco(401, 'CLIENT_SECRET_EXPIRED'))).toMatch(/venceu/) })
-  it('hora de buscar e ponto de partida', () => { const n = 1e12; expect(horaDeBuscar(banco({ em: n }), n + 7 * 3_600_000)).toBe(true); expect(horaDeBuscar(banco({ v: 2, em: n, tentou: n + 7 * 3_600_000 }), n + 7.5 * 3_600_000)).toBe(false); expect(palpite({ ...base(), contas: [conta('c', 'Nubank'), conta('i', 'Inter')] }, 'Banco Inter', false)).toBe('i') })
+  it('hora de buscar e ponto de partida', () => { const n = 1e12; expect(horaDeBuscar(banco({ em: n }), n + 7 * 3_600_000)).toBe(true); expect(horaDeBuscar(banco({ v: 3, em: n, tentou: n + 7 * 3_600_000 }), n + 7.5 * 3_600_000)).toBe(false); expect(palpite({ ...base(), contas: [conta('c', 'Nubank'), conta('i', 'Inter')] }, 'Banco Inter', false)).toBe('i') })
 })
 describe('deixar o app igual ao banco', () => {
   const l = (id: string, valor: number, data: string, p: object = {}) => ({ id, tipo: 'gasto' as const, valor, data, descricao: id, contaId: 'c', criadoEm: id, ...p })
@@ -234,22 +234,26 @@ describe('a carteira segue o banco', () => {
   it('CDB todo resgatado zera', () => { const d = faz(d0()), x = b({ linhas: [...ls(), ...linhas(dep('fim', 300.41, 'RESGATE CDB XY', '2026-05-19'))] }); x.contas = x.contas.slice(0, 2); const r = seguirBanco(d, x, HOJE); expect(pontoEm(r.investimentos.find(i => i.nome === 'CDB')!, HOJE).atual).toBe(0) })
 })
 
-describe('pedir dados novos ao banco', () => {
-  const H = 3_600_000, n = 1e12
-  it('respeita o intervalo e o limite do mês', () => {
-    expect(podePedir(banco(), A, n - 4 * H, n)).toBe(true); expect(podePedir(banco(), A, n - 2 * H, n)).toBe(false); expect(podePedir(banco(), A, n - 2 * H, n, true)).toBe(true); expect(podePedir(banco(), A, n - H / 2, n, true)).toBe(false)
-    expect(podePedir(banco({ semPedir: n + H }), A, 0, n)).toBe(false); expect(podePedir(banco({ pedidos: { [A]: Array.from({ length: 150 }, (_, i) => n - (150 - i) * 4 * H) } }), A, 0, n)).toBe(false); expect(podePedir(banco({ pedidos: { [A]: Array.from({ length: 6 }, (_, i) => n - (24 - i * 3.5) * H + 1) } }), A, 0, n)).toBe(false)
+describe('a Pluggy busca sozinha', () => {
+  it('o app só olha se chegou coisa nova, nunca pede a busca, e baixa o gasto quando chega', async () => {
+    let quando = Date.now() - 5 * 3_600_000, baixou = 0; const metodos = new Set<string>()
+    vi.stubGlobal('fetch', async (u: string, o?: RequestInit) => { const c = new URL(u), r = (j: unknown) => new Response(JSON.stringify(j)); if (c.pathname !== '/auth') metodos.add(o?.method ?? 'GET')
+      if (c.pathname.startsWith('/items')) return r({ status: 'UPDATED', lastUpdatedAt: new Date(quando).toISOString(), connector: { name: 'Azul' } })
+      if (c.pathname.includes('transactions')) baixou++
+      return r(c.pathname === '/auth' ? { apiKey: 'k' } : c.pathname === '/accounts' ? { results: [{ id: 'ac', type: 'BANK', name: 'Conta', balance: 10 }] } : c.pathname === '/investments' ? { results: [] } : { results: baixou > 1 ? [tx('novo', -9, { date: new Date().toISOString() })] : [] }) })
+    await ligarBanco('cli', 'seg', [A], base()); expect(baixou).toBe(1); quando = Date.now(); await vigiarBanco(base)
+    expect(baixou).toBe(2); expect(estadoBanco().b!.linhas.map(l => l.fit)).toEqual(['pg:novo']); expect([...metodos]).toEqual(['GET']); vi.unstubAllGlobals()
   })
-  it('dados velhos: pede, espera o banco responder e baixa o gasto novo; recusa não insiste', async () => {
-    vi.useFakeTimers(); let pediu = 0, olhadas = 0, recusa = false
-    vi.stubGlobal('fetch', async (u: string, o?: RequestInit) => { const c = new URL(u), r = (j: unknown, status = 200) => new Response(JSON.stringify(j), { status })
-      if (o?.method === 'PATCH') { pediu++; olhadas = 0; return recusa ? r({}, 403) : r({ status: 'UPDATING' }) }
-      if (c.pathname.startsWith('/items')) return r({ status: pediu && !recusa && ++olhadas < 2 ? 'UPDATING' : 'UPDATED', lastUpdatedAt: new Date(pediu && !recusa ? Date.now() : Date.now() - 5 * H).toISOString(), connector: { name: 'Azul' } })
-      return r(c.pathname === '/auth' ? { apiKey: 'k' } : c.pathname === '/accounts' ? { results: [{ id: 'ac', type: 'BANK', name: 'Conta', balance: 10 }] } : c.pathname === '/investments' ? { results: [] } : { results: pediu && !recusa ? [tx('novo', -9, { date: new Date().toISOString() })] : [] }) })
-    await ligarBanco('cli', 'seg', [A], base()); const v = vigiarBanco(base, true); await vi.advanceTimersByTimeAsync(20_000); await v
-    expect(pediu).toBe(1); expect(estadoBanco().b!.linhas.map(l => l.fit)).toEqual(['pg:novo']); expect(estadoBanco().b!.pedidos![A]).toHaveLength(1)
-    recusa = true; await mudarBanco({ pedidos: {} }); await vigiarBanco(base, true); expect(estadoBanco().b!.semPedir).toBeGreaterThan(Date.now()); await vigiarBanco(base, true); expect(pediu).toBe(2)
-    vi.useRealTimers(); vi.unstubAllGlobals()
+})
+describe('quanto os investimentos renderam', () => {
+  it('tira o aplicado da quantidade, em reais ou em centavos, e não chuta', () => {
+    expect(aplicadoEm({ balance: 500.8, amount: 502.1, quantity: 50000 })).toBe(50000); expect(aplicadoEm({ balance: 300.4, amount: 301.2, quantity: 300 })).toBe(30000); expect(aplicadoEm({ balance: 300.4, amount: 301.2, quantity: 12 })).toBeUndefined(); expect(aplicadoEm({ balance: 300 })).toBeUndefined()
+  })
+  it('soma cofrinhos e CDB, e o depósito depois da leitura não vira rendimento', () => {
+    const x = banco({ acertado: true, contas: [{ id: 'inv:cofre:i', item: A, nome: 'Cofrinhos', cartao: false, para: 'k', partes: [{ id: '1', v: 50080, posto: 50000 }] }, { id: 'inv:resto:i', item: A, nome: 'Resto', cartao: false, para: '', partes: [{ id: '2', v: 30041, posto: 30000 }] }] })
+    const d0: Data = { ...base(), contas: [...base().contas.filter(c => c.id !== 'k'), { id: 'k', nome: 'Cofrinhos', tipo: 'poupanca', icone: '', cor: '', saldoInicial: 50080 }], lancamentos: [] }, d = seguirBanco(d0, x, HOJE)
+    expect(rendimento(d, HOJE.slice(0, 7), HOJE)).toEqual({ agora: 121, voltou: 0, sabe: true }); expect(seguirBanco(d, x, HOJE)).toBe(d)
+    expect(rendimento({ ...d, contas: d.contas.map(c => c.id === 'k' ? { ...c, saldoInicial: 90080 } : c) }, HOJE.slice(0, 7), HOJE).agora).toBe(121)
   })
 })
 

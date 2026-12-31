@@ -91,6 +91,15 @@ export function FaixaBanco() {
   return null
 }
 
+/** de quando são os dados do banco: o que veio depois ainda não chegou. Se a busca falhou, diz por quê */
+export function SeloBanco() {
+  const { b, ocupado, pedindo } = useBanco(); if (!b?.acertado) return null
+  const ate = Math.max(0, ...b.contas.map(c => c.ate ?? 0)), t = new Date(ate), hoje = new Date(), ontem = new Date(Date.now() - 86_400_000), hora = t.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+  const dia = t.toDateString() === hoje.toDateString() ? 'hoje' : t.toDateString() === ontem.toDateString() ? 'ontem' : `dia ${t.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}`
+  const texto = ocupado || pedindo ? 'Buscando no banco…' : b.erro ? `Banco: ${b.erro}` : ate ? `Banco até ${dia}, ${hora}. O que veio depois ainda não chegou.` : ''
+  return texto ? <div className="sub" role="status" {...{ onClick: () => { lembrarDe('ajustes.abrir', 'bancos'); irPara('ajustes') } }}>{texto}</div> : null
+}
+
 export function AjusteBanco() {
   const { data, agora, mudar, toast } = useStore(), brl = useBrl(), { abrir } = useEditores(), { b, ocupado, pedindo, n } = useNovos(), acertar = useAcerto(), ate = Math.max(0, ...b?.contas.map(c => c.ate ?? 0) ?? []), hora = (t: number) => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
   const [id, setId] = useState(''), [segredo, setSegredo] = useState(''), [itens, setItens] = useState(''), [erro, setErro] = useState(''), [trocar, setTrocar] = useState(false), codigos = lerItens(itens)
@@ -108,8 +117,9 @@ export function AjusteBanco() {
     {campos}
     <p className="muted">As chaves ficam só neste aparelho, fora do backup. Não mande para ninguém. A Pluggy recebe os dados que o banco enviar; o Algibeira não tem servidor.</p></>
   return <>
-    <p className={b.erro ? '' : 'muted'} role="status" style={b.erro ? { color: 'var(--bad)' } : undefined}>{ocupado ? 'Buscando…' : pedindo ? 'Pedi os dados de agora ao banco. Leva até uns três minutos…' : b.erro ?? `${ate ? `Dados do banco de ${hora(ate)}` : `Busquei ${b.em ? hora(b.em) : 'ainda não'}`}. Ao abrir, eu peço de novo se tiver mais de 3 horas.`}</p>
-    <div className="row wrap">{b.contas.length > 0 && !b.acertado && <Btn variant="primary" disabled={ocupado} onClick={() => void acertar()}>Acertar pelo banco</Btn>}{n > 0 && b.acertado && <Btn variant="primary" onClick={() => abrir({ k: 'importar', banco: true })}>Conferir {n} {n === 1 ? 'novo' : 'novos'}</Btn>}<Btn variant="soft" disabled={ocupado || pedindo} onClick={() => void vigiarBanco(agora, true)}>Buscar agora</Btn>{!n && b.acertado && <Btn variant="ghost" onClick={() => abrir({ k: 'importar', banco: true })}>Ver o que chegou</Btn>}</div>
+    <p className={b.erro ? '' : 'muted'} role="status" style={b.erro ? { color: 'var(--bad)' } : undefined}>{ocupado ? 'Buscando…' : pedindo ? 'A Pluggy está buscando no banco agora. Leva até uns três minutos…' : b.erro ?? (ate ? `Dados do banco de ${hora(ate)}. Olhei ${b.em ? hora(b.em) : 'agora'} e era o mais novo que havia.` : `Busquei ${b.em ? hora(b.em) : 'ainda não'}.`)}</p>
+    <div className="row wrap">{b.contas.length > 0 && !b.acertado && <Btn variant="primary" disabled={ocupado} onClick={() => void acertar()}>Acertar pelo banco</Btn>}{n > 0 && b.acertado && <Btn variant="primary" onClick={() => abrir({ k: 'importar', banco: true })}>Conferir {n} {n === 1 ? 'novo' : 'novos'}</Btn>}<Btn variant="soft" disabled={ocupado || pedindo} onClick={() => void vigiarBanco(agora, true)}>Ver se chegou</Btn>{!n && b.acertado && <Btn variant="ghost" onClick={() => abrir({ k: 'importar', banco: true })}>Ver o que chegou</Btn>}</div>
+    <p className="muted" style={{ margin: 0 }}>Quem busca no banco é a Pluggy, cerca de uma vez por dia. Na conexão grátis o app não consegue pedir antes: assim que chega, entra sozinho. Você pode abrir o <a href="https://meu.pluggy.ai" target="_blank" rel="noreferrer">Meu Pluggy</a> para ver a conexão.</p>
     {b.contas.length > 0 && <p className="muted" style={{ margin: 0 }}>{b.acertado ? 'O saldo do app segue o do banco.' : 'Acertar puxa tudo que o banco liberar, mostra o que entra e o que sai, e deixa o saldo igual ao de lá.'}</p>}
     {b.contas.some(c => c.repete) && <p className="muted" style={{ margin: 0 }}>{b.contas.filter(c => c.repete).map(c => c.nome).join(', ')}: a mesma conta apareceu em duas conexões, então uso só uma, para nada entrar em dobro.</p>}
     {b.contas.filter(c => !c.repete).map(c => { const conta = data.contas.find(x => x.id === c.para), app = conta && !c.cartao ? naConta(data, conta.id) : undefined

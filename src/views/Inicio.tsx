@@ -4,10 +4,11 @@ import { Reorder, motion } from 'framer-motion'
 import { useBrl, useStore } from '../lib/store'
 import { useEditores } from '../components/editores'
 import { Card, CountUp, DoneToggle, Empty, Icon, Modal, Page, plural, useIsMobile } from '../components/ui'
-import { FaixaBanco } from '../components/Banco'
+import { FaixaBanco, SeloBanco } from '../components/Banco'
 import { Area, Donut } from '../components/charts'
 import { Barra, LinhaLanc, LinhaVenc, quando } from '../components/linhas'
-import { agenda, comparaMes, diaNoMes, dividaCartoes, doDiaADia, emAberto, evolucao, livreAgora, mais, mesDe, noEnvelope, orcamento, patrimonio, porCategoria, guardadoDaConta, guardadoTotal, naConta, nasContas, somaMes } from '../lib/contas'
+import { agenda, comparaMes, diaNoMes, dividaCartoes, doDiaADia, emAberto, evolucao, livreAgora, mais, mesDe, noEnvelope, orcamento, patrimonio, porCategoria, guardadoDaConta, guardadoTotal, naConta, nasContas, somaMes, totalInvestido } from '../lib/contas'
+import { rendimento } from '../lib/investeBanco'
 import { WD, addDays, daysBetween, fmt, iso, parse, today, MONTHS } from '../lib/date'
 import { CORES_NIVEL } from '../lib/nomes'
 import { pct } from '../lib/dinheiro'
@@ -26,7 +27,7 @@ export default function Inicio() {
   const hoje = today(), mes = mesDe(hoje), [sel, setSel] = useState(hoje), [organizar, setOrganizar] = useState(false)
   const n = useMemo(() => {
     const fimAnt = diaNoMes(somaMes(mes, -1), 31), pat = patrimonio(data)
-    return { saldo: nasContas(data), partes: data.contas.filter(doDiaADia).map(c => ({ nome: c.nome, v: naConta(data, c.id) })).filter(x => x.v), guardado: guardadoTotal(data), semSaldo: data.contas.find(c => guardadoDaConta(data, c.id) > 0 && naConta(data, c.id) < 0), pat, patDif: pat - patrimonio(data, fimAnt), cmp: comparaMes(data), orc: orcamento(data, mes), livre: livreAgora(data), cats: porCategoria(data, mes), evo: evolucao(data), divida: dividaCartoes(data), abertas: emAberto(data, 7) }
+    return { saldo: nasContas(data), partes: data.contas.filter(doDiaADia).map(c => ({ nome: c.nome, v: naConta(data, c.id) })).filter(x => x.v), guardado: guardadoTotal(data), investido: totalInvestido(data), rende: rendimento(data, mes), semSaldo: data.contas.find(c => guardadoDaConta(data, c.id) > 0 && naConta(data, c.id) < 0), pat, patDif: pat - patrimonio(data, fimAnt), cmp: comparaMes(data), orc: orcamento(data, mes), livre: livreAgora(data), cats: porCategoria(data, mes), evo: evolucao(data), divida: dividaCartoes(data), abertas: emAberto(data, 7) }
   }, [data, mes])
   const semana = useMemo(() => { const d = new Date(), volta = (d.getDay() - data.settings.weekStart + 7) % 7; return Array.from({ length: 7 }, (_, i) => iso(addDays(d, i - volta))) }, [data.settings.weekStart, hoje]) // eslint-disable-line react-hooks/exhaustive-deps
   const naSemana = useMemo(() => agenda(data, semana[0], semana[6]), [data, semana])
@@ -41,14 +42,15 @@ export default function Inicio() {
     <div className="k hero-k">{data.contas.filter(c => doDiaADia(c) && !c.arquivada).length > 1 ? 'Nas contas' : 'Na conta'}<button className="hero-olho" aria-label={data.settings.discreto ? 'Mostrar valores' : 'Esconder valores'} aria-pressed={!!data.settings.discreto} title="Esconder ou mostrar valores (H)" onClick={() => { play('tap'); setSettings({ discreto: !data.settings.discreto }) }}><Icon n={data.settings.discreto ? 'olhoFechado' : 'olho'} s={18} /></button></div>
     <div className="big"><CountUp value={n.saldo} fmt={brl} /></div>
     {n.partes.length > 1 && <div className="sub">{n.partes.map(x => `${x.nome} ${brl(x.v)}`).join(' · ')}</div>}
-    {n.guardado > 0 && <div className="sub" {...clicavel(() => irPara('envelopes'))}>+ {brl(n.guardado)} guardados · {brl(n.saldo + n.guardado)} ao todo</div>}
+    {n.guardado + n.investido > 0 && <div className="sub" {...clicavel(() => irPara(n.investido > 0 ? 'carteira' : 'envelopes'))}>+ {[n.guardado > 0 && `${brl(n.guardado)} guardados`, n.investido > 0 && `${brl(n.investido)} investidos`].filter(Boolean).join(' · ')} · {brl(n.saldo + n.guardado + n.investido)} ao todo</div>}
+    <SeloBanco />
     {n.semSaldo && <div className="sub" {...clicavel(() => abrir({ k: 'conta', c: n.semSaldo }))}>{comIcones('⚠️ ')}Você guardou mais do que o app sabia que tinha em {n.semSaldo.nome}. Toque para acertar o saldo.</div>}
     {n.divida > 0 && <div className="sub">{brl(n.divida)} no cartão</div>}
     <div className="split">
-      <div {...clicavel(() => irPara('gastos'))}><span className="k">Gastei em {MONTHS[Number(mes.slice(5)) - 1].toLowerCase()}</span><b className="gold">{brl(n.cmp.agora)}</b>{n.orc.limite > 0 && n.cmp.agora > n.orc.usado && <small>{brl(n.cmp.agora - n.orc.usado)} em contas e gastos sem limite</small>}{!mob && n.cmp.pct !== null && <small>{pct(n.cmp.pct, true)} que até dia {Number(hoje.slice(8))} do mês passado</small>}</div>
-      <div {...clicavel(() => irPara(n.orc.limite > 0 ? 'orcamento' : 'envelopes'))}>{n.orc.limite > 0 ? <><span className="k">Ainda posso gastar</span><b style={{ color: n.orc.resta < 0 ? 'var(--gasto-ruim)' : undefined }}>{brl(Math.max(0, n.orc.resta))}</b><small>{n.orc.resta < 0 ? `passou ${brl(-n.orc.resta)} do orçamento` : `usei ${brl(n.orc.usado)} dos ${brl(n.orc.limite)} com limite`}</small></>
+      <div {...clicavel(() => irPara('gastos'))}><span className="k">Gastei em {MONTHS[Number(mes.slice(5)) - 1].toLowerCase()}</span><b className="gold">{brl(n.cmp.agora)}</b>{!mob && n.cmp.pct !== null && <small>{pct(n.cmp.pct, true)} que até dia {Number(hoje.slice(8))} do mês passado</small>}</div>
+      <div {...clicavel(() => irPara(n.orc.limite > 0 ? 'orcamento' : 'envelopes'))}>{n.orc.limite > 0 ? <><span className="k">{n.orc.resta < 0 ? 'Passei do limite em' : 'Ainda posso gastar'}</span><b style={{ color: n.orc.resta < 0 ? 'var(--gasto-ruim)' : undefined }}>{brl(Math.abs(n.orc.resta))}</b><small>gastei {brl(n.orc.usado)} de {brl(n.orc.limite)} em {n.orc.itens.length <= 2 ? n.orc.itens.map(i => i.cat.nome).join(' e ') : `${n.orc.itens.length} categorias com limite`}</small></>
         : <><span className="k">Livre até {fmt(n.livre.ate)}</span><b style={{ color: n.livre.livre < 0 ? 'var(--gasto-ruim)' : undefined }}>{brl(n.livre.livre)}</b><small>já tirando contas{mob ? '' : ' e envelopes'}</small></>}</div>
-    </div></motion.div>
+    </div>{n.rende.sabe && <button type="button" className="hero-bt hero-inv" onClick={() => irPara('carteira')}><span className="k">Rendeu nos investimentos ›</span><b>{n.rende.agora > 0 ? '+' : ''}{brl(n.rende.agora)}</b><small>no que está aplicado hoje{n.rende.voltou > 0 ? ` · mais ${brl(n.rende.voltou)} que já voltou para a conta em ${MONTHS[Number(mes.slice(5)) - 1].toLowerCase()}` : ''}</small></button>}</motion.div>
   const atalhos = <div className="actions">{[{ l: 'Gasto', i: 'descer', c: 'var(--c4)', f: () => abrir({ k: 'lancar', tipo: 'gasto' }) }, { l: 'Entrada', i: 'subir', c: 'var(--ok)', f: () => abrir({ k: 'lancar', tipo: 'entrada' }) }, { l: 'Item de compra', i: 'sacola', c: 'var(--c1)', f: () => abrir({ k: 'item', lista: 'mercado' }) }].map((a, i) =>
     <motion.button key={a.l} className="action" onClick={a.f} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: .3 + i * .05, type: 'spring', stiffness: 300, damping: 24 }} whileHover={{ y: -3 }} whileTap={{ scale: .95 }}><span className="circ" style={{ background: `color-mix(in srgb, ${a.c} 18%, transparent)`, color: a.c }}><Icon n={a.i} s={18} /></span>{a.l}</motion.button>)}</div>
   const recibo = <motion.button className="rc-open" whileTap={{ scale: .9 }} whileHover={{ y: -2 }} title="A impressorinha imprime o resumo do dia (R)" aria-label="Recibo do dia" onClick={() => window.dispatchEvent(new Event('algibeira:recibo'))}><span className="mini-pr"><i className="mp-paper" /><i className="mp-body" /><i className="mp-led" /></span><span className="rc-l">Recibo</span></motion.button>

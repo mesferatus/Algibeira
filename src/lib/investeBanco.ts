@@ -5,7 +5,7 @@
  */
 import type { Conta, Data, Investimento, Lancamento } from './types'
 import { MARCA, chegou, eCofre, type Banco } from './banco'
-import { comPonto, pontoEm, saldoConta, totalInvestido } from './contas'
+import { comPonto, doMes, pontoEm, saldoConta, totalAplicado, totalInvestido } from './contas'
 import { daysBetween, today } from './date'
 import { plano } from './frase'
 import type { Achado } from './extrato'
@@ -27,6 +27,8 @@ export function rendeuCada(xs: { id: string; data: string; valor: number }[]): M
   }
   return r
 }
+/** valor de hoje menos o aplicado; undefined se faltar saber de algum */
+const lucroDe = (ps?: { v: number; posto?: number }[]) => ps?.length && ps.every(p => p.posto !== undefined) ? ps.reduce((s, p) => s + p.v - p.posto!, 0) : undefined
 /** soma do que foi posto e ainda não voltou */
 const aplicadoDe = (xs: { id: string; valor: number }[], rende: Map<string, number>) => xs.reduce((s, x) => s + x.valor + (rende.get(x.id) ?? 0), 0)
 
@@ -47,9 +49,11 @@ export function seguirBanco(d: Data, b: Banco, hoje = today()): Data {
   const xs = chegou(d, b), cofre = b.contas.find(c => c.id.startsWith('inv:cofre') && d.contas.some(x => x.id === c.para)), sumidos = new Set(d.apagados.map(a => a.id))
   let inv = d.investimentos, ls = d.lancamentos
   if (cofre && inv.some(i => COFRE.test(plano(i.nome)) && i.dentro === undefined)) inv = inv.map(i => COFRE.test(plano(i.nome)) && i.dentro === undefined ? { ...i, dentro: true } : i)
+  // o que rendeu o dinheiro que está nos cofrinhos agora
+  const lucro = cofre ? lucroDe(cofre.partes) : undefined, contas = cofre && d.contas.some(c => c.id === cofre.para && c.rendendo !== lucro) ? d.contas.map(c => c.id === cofre.para ? { ...c, rendendo: lucro } : c) : d.contas
   const rende = new Map<string, number>(rendeuCada(movimentos(xs, 'cofre'))), destino = new Map<Tipo, string>()
   for (const t of ['renda', 'acao'] as const) {
-    const partes = b.contas.filter(c => c.id.startsWith('inv:resto')).flatMap(c => c.partes ?? []).filter(p => !!p.acao === (t === 'acao')), atual = partes.reduce((s, p) => s + p.v, 0), ms = movimentos(xs, t), rs = rendeuCada(ms), posto = aplicadoDe(ms, rs)
+    const partes = b.contas.filter(c => c.id.startsWith('inv:resto')).flatMap(c => c.partes ?? []).filter(p => !!p.acao === (t === 'acao')), atual = partes.reduce((s, p) => s + p.v, 0), ms = movimentos(xs, t), rs = rendeuCada(ms), lucro = lucroDe(partes), posto = lucro === undefined ? aplicadoDe(ms, rs) : atual - lucro
     rs.forEach((v, k) => rende.set(k, v))
     const id = `banco:${t}`, livres = inv.filter(i => !i.dentro && !i.exemplo && !i.papel && !COFRE.test(plano(i.nome)) && doTipo(i, t)), eu = inv.find(i => i.banco === t) ?? (livres.length === 1 ? livres[0] : livres.find(i => t === 'renda' && i.tipo === 'cdb' && livres.filter(x => x.tipo === 'cdb').length === 1))
     // sem saber qual dos cadastrados é, ou com cotação própria, não cria outro por cima
@@ -71,7 +75,7 @@ export function seguirBanco(d: Data, b: Banco, hoje = today()): Data {
   // o rendimento de cada resgate que já está no app
   const certo = (l: Lancamento) => l.tipo === 'transferencia' && l.fit && rende.has(l.fit) ? rende.get(l.fit) || undefined : l.rendeu
   if (ls.some(l => certo(l) !== l.rendeu)) ls = ls.map(l => { const v = certo(l); return v === l.rendeu ? l : { ...l, rendeu: v } })
-  return inv === d.investimentos && ls === d.lancamentos ? d : { ...d, investimentos: inv, lancamentos: ls }
+  return inv === d.investimentos && ls === d.lancamentos && contas === d.contas ? d : { ...d, contas, investimentos: inv, lancamentos: ls }
 }
 
 /** a caixinha de investimentos: quanto tem hoje, e quanto foi guardado e resgatado no mês. O que veio do banco vale mais que o anotado à mão. */
@@ -80,11 +84,16 @@ export function caixinha(d: Data, mes: string, hoje = today()): { total: number;
   let guardou = 0, tirou = 0; for (const l of ys) if (l.investimentoId ? l.contaId : cofres.has(l.paraContaId ?? '')) guardou += l.valor; else tirou += l.valor
   return { total: totalInvestido(d, hoje) + guardadosDa(d, hoje).reduce((s, x) => s + x.atual, 0), guardou, tirou }
 }
+/** quanto rendeu: o que está aplicado hoje e, à parte, o que já voltou para a conta no mês */
+export function rendimento(d: Data, mes: string, hoje = today()): { agora: number; voltou: number; sabe: boolean } {
+  const cs = guardadosDa(d, hoje), agora = totalInvestido(d, hoje) - totalAplicado(d, hoje) + cs.reduce((s, x) => s + x.atual - x.aplicado, 0), voltou = doMes(d, mes, 'entrada').reduce((s, l) => s + (l.rendeu ?? 0), 0)
+  return { agora, voltou, sabe: agora !== 0 || voltou !== 0 || cs.some(x => x.conta.rendendo !== undefined) }
+}
 /** cofrinhos e poupança como aparecem na tela Investir: quanto tem e quanto foi posto, quando os movimentos explicam o saldo */
 export function guardadosDa(d: Data, hoje = today()): { conta: Conta; atual: number; aplicado: number; dentro: Investimento[] }[] {
   const dentro = d.investimentos.filter(i => i.dentro), xs = d.contas.filter(c => !c.arquivada && eCofre(c)).map(conta => {
     const atual = saldoConta(d, conta.id, hoje), posto = d.lancamentos.reduce((s, l) => l.tipo !== 'transferencia' || l.data > hoje ? s : l.paraContaId === conta.id ? s + l.valor : l.contaId === conta.id ? s - l.valor + (l.rendeu ?? 0) : s, 0)
-    return { conta, atual, aplicado: posto > 0 && posto <= atual && atual <= posto * 1.15 ? posto : atual, dentro: [] as Investimento[] }
+    return { conta, atual, aplicado: conta.rendendo !== undefined ? atual - conta.rendendo : posto > 0 && posto <= atual && atual <= posto * 1.15 ? posto : atual, dentro: [] as Investimento[] }
   }).filter(x => x.atual > 0)
   const alvo = xs.find(x => COFRE.test(plano(x.conta.nome))) ?? xs[0]; if (alvo) alvo.dentro = dentro; return xs
 }

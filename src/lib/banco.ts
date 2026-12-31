@@ -14,11 +14,11 @@ import { cofrinho, porNoApp, preparar, separarRenda, type Achado, type Linha } f
 import { removerVarios } from './remover'
 import type { Conta, Data, Lancamento } from './types'
 
-export interface ContaBanco { id: string; item: string; nome: string; cartao: boolean; saldo?: number; /** quando o banco mandou este saldo */ ate?: number; /** investimentos: de que ele é feito */ partes?: { id: string; v: number; acao?: boolean }[]; /** banco e número: a mesma conta em duas conexões entra uma vez só */ chave?: string; repete?: boolean; /** conta do app que recebe os lançamentos; vazio = não usar */ para: string }
-export interface Banco { id: string; segredo: string; itens: string[]; contas: ContaBanco[]; desde: string; linhas: (Linha & { origem: string })[]; /** já conferidos: não voltam a ser oferecidos */ vistos: string[]; em?: number; tentou?: number; erro?: string; /** a pessoa já acertou o app pelo banco: daí em diante o saldo segue o de lá */ acertado?: boolean; /** já corrigiu sozinho a conta errada uma vez: se a pessoa desfez, não insiste */ arrumou?: boolean; /** a pessoa já disse quanto tem guardado no banco */ guardado?: boolean; /** aplicações que não são cofrinho */ foraCofre?: string[]; /** formato em que as contas foram lidas */ v?: number; /** com quais regras já acertou o que conta como entrada e saída */ limpo?: boolean | number; /** a carteira já segue o banco */ investe?: boolean; /** quer conferir antes de cada lançamento entrar */ confere?: boolean; /** quando o app pediu para a Pluggy buscar no banco, por conexão */ pedidos?: Record<string, number[]>; /** a Pluggy não deixou pedir: até quando não insistir */ semPedir?: number; /** contas do app que a pessoa disse que são outras, e não a do banco */ separadas?: string[] }
+export interface ContaBanco { id: string; item: string; nome: string; cartao: boolean; saldo?: number; /** quando o banco mandou este saldo */ ate?: number; /** investimentos: de que ele é feito */ partes?: { id: string; v: number; acao?: boolean; /** quanto foi aplicado, quando dá para saber */ posto?: number }[]; /** banco e número: a mesma conta em duas conexões entra uma vez só */ chave?: string; repete?: boolean; /** conta do app que recebe os lançamentos; vazio = não usar */ para: string }
+export interface Banco { id: string; segredo: string; itens: string[]; contas: ContaBanco[]; desde: string; linhas: (Linha & { origem: string })[]; /** já conferidos: não voltam a ser oferecidos */ vistos: string[]; em?: number; tentou?: number; erro?: string; /** a pessoa já acertou o app pelo banco: daí em diante o saldo segue o de lá */ acertado?: boolean; /** já corrigiu sozinho a conta errada uma vez: se a pessoa desfez, não insiste */ arrumou?: boolean; /** a pessoa já disse quanto tem guardado no banco */ guardado?: boolean; /** aplicações que não são cofrinho */ foraCofre?: string[]; /** formato em que as contas foram lidas */ v?: number; /** com quais regras já acertou o que conta como entrada e saída */ limpo?: boolean | number; /** a carteira já segue o banco */ investe?: boolean; /** quer conferir antes de cada lançamento entrar */ confere?: boolean; /** contas do app que a pessoa disse que são outras, e não a do banco */ separadas?: string[] }
 
 /** muda quando a leitura do banco muda: quem já ligou busca de novo ao abrir */
-const FORMATO = 2
+const FORMATO = 3
 const K = 'banco', BASE = 'https://api.pluggy.ai', HORA = 3_600_000
 export const MARCA = 'pg:'
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
@@ -125,6 +125,14 @@ export const desdeOComeco = (hoje = today()) => mais(hoje, -365)
 /** sem o número da conta, duas são a mesma quando mandam os mesmos lançamentos (três ou mais) */
 const jeito = (ls: Linha[]) => ls.length < 3 ? '' : ls.map(l => `${l.data}|${l.valor}|${l.descricao}`).sort().join('\n')
 const ePoupanca = (c: Obj) => txt(c.type) !== 'CREDIT' && (txt(c.subtype) === 'SAVINGS_ACCOUNT' || /poupan/i.test(`${txt(c.name)} ${txt(c.marketingName)}`))
+/**
+ * Quanto foi aplicado num CDB. O Itaú não manda o lucro: a quantidade de títulos é o valor aplicado, em reais ou em centavos.
+ * Só vale quando fica logo abaixo do valor bruto; fora disso, não se sabe.
+ */
+export function aplicadoEm(x: Obj): number | undefined {
+  const bruto = num(x.amount) ?? num(x.balance) ?? 0, q = num(x.quantity) ?? 0, v = Math.round(num(x.balance)! * 100)
+  const c = [q * 100, q].map(Math.round).find(p => p > 0 && p <= bruto * 100 + 1 && bruto * 100 <= p * 1.5); return c === undefined || c > v * 1.05 ? undefined : c
+}
 /** cofrinhos e caixinhas chegam como investimento; o resto dos investimentos só aparece para quem quiser ligar. Sem essa permissão no banco, segue sem. */
 async function guardados(item: string, chave: string, b: Banco, d: Data): Promise<ContaBanco[]> {
   const xs = await pedir(`/investments?itemId=${encodeURIComponent(item)}`, chave).then(lista, () => null)
@@ -134,7 +142,7 @@ async function guardados(item: string, chave: string, b: Banco, d: Data): Promis
   const acao = (x: Obj) => txt(x.type) === 'EQUITY', cofre = (x: Obj) => /cofrinho|caixinha/i.test(txt(x.name)) || !!b.foraCofre && !acao(x) && !b.foraCofre.includes(txt(x.id))
   return ([['cofre', 'Cofrinhos no banco', vivos.filter(cofre)], ['resto', 'Investimentos no banco', vivos.filter(x => !cofre(x))]] as const).flatMap(([k, nome, ys]) => {
     const id = `inv:${k}:${item}`, antes = b.contas.find(c => c.id === id); if (!ys.length) return []
-    const partes = ys.map(y => ({ id: txt(y.id), v: Math.round(num(y.balance)! * 100), ...(acao(y) ? { acao: true } : {}) }))
+    const partes = ys.map(y => ({ id: txt(y.id), v: Math.round(num(y.balance)! * 100), ...(acao(y) ? { acao: true } : { posto: aplicadoEm(y) }) }))
     return [{ id, item, nome, cartao: false, partes, saldo: partes.reduce((s, y) => s + y.v, 0), para: antes ? antes.para : k === 'cofre' ? cofrinho(d) ?? '' : '' }]
   })
 }
@@ -334,7 +342,7 @@ export function soRenda(d: Data, b: Banco, hoje = today()): Data {
 export const comDiaDoBanco = (d: Data, xs: Achado[]): Data => { const dia = new Map(xs.filter(x => x.ja && !x.ja.fit && x.ja.data !== x.data).map(x => [x.ja!.id, x.data])); return dia.size ? { ...d, lancamentos: d.lancamentos.map(l => dia.has(l.id) ? { ...l, data: dia.get(l.id)! } : l) } : d }
 
 // ---------------- guardado neste aparelho ----------------
-export interface EstadoBanco { b: Banco | null; ocupado: boolean; /** esperando o banco mandar os dados de agora */ pedindo?: boolean }
+export interface EstadoBanco { b: Banco | null; ocupado: boolean; /** a Pluggy está buscando no banco agora */ pedindo?: boolean }
 let est: EstadoBanco = { b: null, ocupado: false }, lido = false
 const ouvem = new Set<(e: EstadoBanco) => void>()
 export const estadoBanco = () => est
@@ -378,17 +386,13 @@ async function volta(d: () => Data) {
   catch (e) { await mudarBanco({ erro: explicarErro(e), tentou: Date.now() }) } finally { mostra({ ocupado: false }) }
 }
 // ---------------- pedir dados novos ao banco ----------------
-/**
- * A Pluggy busca no banco sozinha uma vez por dia; para o gasto de agora aparecer, o app pede.
- * O Open Finance libera 240 buscas de lançamentos por mês em cada banco, contando as automáticas: aqui são no máximo 6 por dia e 150 por mês.
- */
-export function podePedir(b: Banco, item: string, ultima: number, agora = Date.now(), forca = false) {
-  const ps = (b.pedidos?.[item] ?? []).filter(t => agora - t < 31 * 24 * HORA), espera = forca ? HORA : 3 * HORA
-  return !(b.semPedir && agora < b.semPedir) && agora - ultima > espera && agora - (ps.at(-1) ?? 0) > espera && ps.filter(t => agora - t < 24 * HORA).length < 6 && ps.length < 150
-}
 let vigiando: Promise<void> | null = null, olhou = 0
 const dormir = (ms: number) => new Promise(r => setTimeout(r, ms))
-/** Olha se a Pluggy tem coisa nova e, se os dados estão velhos, pede para ela buscar no banco. Só baixa os lançamentos quando há o que baixar. */
+/*
+ * Olha se a Pluggy tem coisa nova e só baixa os lançamentos quando há. Não dá para pedir que ela busque no banco: a conexão grátis (Meu Pluggy)
+ * recusa PATCH /items/{id} com MEU_PLUGGY_ITEM_UPDATE_NOT_ALLOWED, e quem busca é o próprio Meu Pluggy, cerca de uma vez por dia.
+ * https://docs.pluggy.ai/pt/reference/error-codes
+ */
 export function vigiarBanco(d: () => Data, forca = false): Promise<void> {
   if (vigiando || !forca && Date.now() - olhou < 2 * 60_000) return vigiando ?? Promise.resolve()
   return vigiando = vigiar(d, forca).finally(() => { vigiando = null; if (est.pedindo) mostra({ pedindo: false }) })
@@ -401,13 +405,7 @@ async function vigiar(d: () => Data, forca: boolean) {
     for (const item of b.itens) {
       const it = obj(await pedir(`/items/${encodeURIComponent(item)}`, chave)), veio = Date.parse(txt(it.lastUpdatedAt)) || 0, tinha = Math.max(0, ...b.contas.filter(c => c.item === item).map(c => c.ate ?? 0))
       if (veio > tinha) baixar = true
-      if (txt(it.status) === 'UPDATING') { espera.push(item); continue }
-      if (!veio || !podePedir(est.b ?? b, item, veio, Date.now(), forca)) continue
-      try {
-        await pedir(`/items/${encodeURIComponent(item)}`, chave, {}, 'PATCH'); espera.push(item)
-        await mudarBanco({ pedidos: { ...est.b?.pedidos, [item]: [...est.b?.pedidos?.[item] ?? [], Date.now()].filter(t => Date.now() - t < 31 * 24 * HORA) } })
-      // 409 é cedo demais; as outras recusas não mudam de uma hora para outra
-      } catch (e) { if (e instanceof ErroBanco && [400, 401, 403, 404].includes(e.status)) await mudarBanco({ semPedir: Date.now() + 24 * HORA }) }
+      if (txt(it.status) === 'UPDATING') espera.push(item)
     }
     if (baixar) await atualizarBanco(d)
     if (!espera.length) return

@@ -1,7 +1,12 @@
 /** O que mudou em cada versão, da mais nova para a mais antiga. */
 export const NOVIDADES: { id: string; itens: [string, string][] }[] = [
+  { id: '2026-12-31g', itens: [
+    ['📈', 'O Início mostra quanto os investimentos renderam, e o total soma também CDB e ações'],
+    ['🏦', 'O Início diz até quando vão os dados do banco. Quem busca lá é a Pluggy, cerca de uma vez por dia'],
+    ['🧾', 'Em Dinheiro, o mês que fecha no vermelho explica de onde veio o dinheiro, e mostra o que você recebeu e não conta como entrada'],
+  ] },
   { id: '2026-12-31f', itens: [
-    ['🏦', 'O gasto novo chega sozinho: ao abrir, o app pede os dados de agora ao banco e põe tudo direto na lista'],
+    ['🏦', 'O que a Pluggy trouxer do banco entra direto na lista, sem precisar conferir'],
     ['📈', 'Investimentos têm a caixinha deles em Gastos, com o total. Guardar dinheiro não conta como saída'],
     ['🔄', 'A versão nova entra assim que você abre ou volta para o app'],
   ] },

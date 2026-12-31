@@ -12,6 +12,8 @@ export interface Conta extends Base {
   arquivada?: boolean
   /** cartão: com os dois dias, a fatura se soma sozinha. `desde` é o dia em que isso foi ligado */
   fecha?: number; vence?: number; desde?: string; limite?: number; pagaCom?: string
+  /** cofrinho ligado ao banco: quanto o que está lá hoje já rendeu */
+  rendendo?: number
 }
 
 export interface Categoria extends Base {
