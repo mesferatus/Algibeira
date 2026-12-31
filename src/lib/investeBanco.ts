@@ -5,7 +5,7 @@
  */
 import type { Conta, Data, Investimento, Lancamento } from './types'
 import { MARCA, chegou, eCofre, type Banco } from './banco'
-import { comPonto, pontoEm, saldoConta } from './contas'
+import { comPonto, pontoEm, saldoConta, totalInvestido } from './contas'
 import { daysBetween, today } from './date'
 import { plano } from './frase'
 import type { Achado } from './extrato'
@@ -74,6 +74,12 @@ export function seguirBanco(d: Data, b: Banco, hoje = today()): Data {
   return inv === d.investimentos && ls === d.lancamentos ? d : { ...d, investimentos: inv, lancamentos: ls }
 }
 
+/** a caixinha de investimentos: quanto tem hoje, e quanto foi guardado e resgatado no mês. O que veio do banco vale mais que o anotado à mão. */
+export function caixinha(d: Data, mes: string, hoje = today()): { total: number; guardou: number; tirou: number } {
+  const cofres = new Set(d.contas.filter(eCofre).map(c => c.id)), xs = d.lancamentos.filter(l => l.tipo === 'transferencia' && l.data.startsWith(mes) && l.data <= hoje && (l.investimentoId || cofres.has(l.contaId) !== cofres.has(l.paraContaId ?? ''))), doBanco = xs.filter(l => l.fit), ys = doBanco.length ? doBanco : xs
+  let guardou = 0, tirou = 0; for (const l of ys) if (l.investimentoId ? l.contaId : cofres.has(l.paraContaId ?? '')) guardou += l.valor; else tirou += l.valor
+  return { total: totalInvestido(d, hoje) + guardadosDa(d, hoje).reduce((s, x) => s + x.atual, 0), guardou, tirou }
+}
 /** cofrinhos e poupança como aparecem na tela Investir: quanto tem e quanto foi posto, quando os movimentos explicam o saldo */
 export function guardadosDa(d: Data, hoje = today()): { conta: Conta; atual: number; aplicado: number; dentro: Investimento[] }[] {
   const dentro = d.investimentos.filter(i => i.dentro), xs = d.contas.filter(c => !c.arquivada && eCofre(c)).map(conta => {

@@ -479,8 +479,11 @@ test('meus bancos: liga, confere o que chegou, lembra a categoria e dá a conta 
   await expect(hero(page)).toHaveText(/^\D*640,00/); await page.getByRole('button', { name: 'Responder', exact: true }).click(); await page.locator('.dlg input').fill('1.250,00'); await page.locator('.dlg').getByRole('button', { name: 'OK' }).click()
   await expect(page.locator('.hero')).toContainText(/1\.250,00 guardados/); await expect(hero(page)).toHaveText(/^\D*640,00/); await expect(page.locator('.banco-f')).toHaveCount(0)
   // no dia seguinte chega mais um: a loja já vem com a última categoria, e o que entrou não volta
-  lista = [...lista, tx('d', 12, 'Pix enviado Shopee')]; await page.evaluate(() => { localStorage.setItem('algibeira:view', 'ajustes') }); await page.reload(); await page.getByRole('button', { name: /Meus bancos/ }).click(); await page.getByRole('button', { name: 'Buscar agora' }).click()
+  lista = [...lista, tx('d', 12, 'Pix enviado Shopee')]; await page.evaluate(() => { localStorage.setItem('algibeira:view', 'ajustes') }); await page.reload(); await page.getByRole('button', { name: /Meus bancos/ }).click(); await page.getByLabel(/entra direto, sem conferir/).uncheck(); await page.getByRole('button', { name: 'Buscar agora' }).click()
   await page.getByRole('button', { name: 'Conferir 1 novo' }).click(); await expect(janela(page).getByLabel('Categoria de Pix enviado Shopee')).toHaveValue(/casa|beleza/)
+  // sem a conferência, o próximo entra direto ao abrir o app
+  await page.keyboard.press('Escape'); await page.getByLabel(/entra direto, sem conferir/).check(); lista = [...lista, tx('e', 13, 'Padaria Nova')]; await page.getByRole('button', { name: 'Buscar agora' }).click(); await expect(page.getByText(/Padaria Nova.*chegou do banco/)).toBeVisible()
+  await ir(page, 'Gastos'); await expect(page.getByRole('button', { name: /Padaria Nova/ })).toBeVisible()
   expect(await page.evaluate(() => JSON.stringify({ ...localStorage }))).not.toContain('segredo-certo')
 })
 test('Entrou e Saiu abrem o que foi somado, e um toque tira ou põe de volta', async ({ page }) => {

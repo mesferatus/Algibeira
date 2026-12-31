@@ -374,3 +374,7 @@ html.eh-widget, html.eh-widget body, html.eh-widget #root { background: transpar
 .conta-l>.chip{display:block;margin:-6px 0 10px 50px}
 /* Investir: o que já está dentro dos cofrinhos */
 .linha.dentro{padding-left:50px}
+/* Gastos: investimentos à parte, sem somar em Entrou nem em Saiu */
+.hero-inv{margin-top:14px;padding-top:12px;border-top:1px solid color-mix(in srgb,currentColor 18%,transparent);position:relative;z-index:1}
+.hero-inv>b{font-family:var(--f-titulo);font-size:20px}
+.hero-inv>small{display:block;font-size:12px;opacity:.75;margin-top:2px}

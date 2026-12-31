@@ -17,7 +17,7 @@ await js(`document.head.insertAdjacentHTML('beforeend', '<style>*,*::before,*::a
 // segunda abertura: os dados guardados precisam aparecer sozinhos, sem boas-vindas
 const [, , modo, versao] = process.argv, comDados = `!document.querySelector('.ob') && /R\\$\\s*[1-9]/.test(document.querySelector('.hero')?.innerText ?? '')`
 if (modo === 'versao') { await ate(`versão ${versao} com os dados`, `document.documentElement.dataset.versao === '${versao}' && ${comDados}`); process.exit(0) }
-if (modo === 'pronta') { await ate(`versão ${versao} baixada e conferida`, `localStorage.getItem('algibeira:versao-pronta') === '${versao}'`, 60); console.log('versão em uso:', await js('document.documentElement.dataset.versao')); process.exit(0) }
+if (modo === 'pronta') { await ate(`versão ${versao} baixada e conferida`, `['versao-pronta', 'trocada'].some(k => localStorage.getItem('algibeira:' + k) === '${versao}')`, 60); console.log('versão em uso:', await js('document.documentElement.dataset.versao')); process.exit(0) }
 if (modo === 'valores') { await ate('já abriu com os valores', `${comDados} && document.body.innerText.includes('1.234,00') && document.body.innerText.includes('Duda') && !document.querySelector('.overlay, .tour2')`); process.exit(0) }
 // anota R$ 10,00 na janela de gasto que o atalho abriu; depois da atualização, valores e gasto precisam estar lá
 const guardado = `(d => d.compromissos.filter(c => c.id === 'aluguel' && c.valor === 90000).length === 1 && d.lancamentos.length === 1 && d.lancamentos[0].valor === 1000 && !d.contas.some(c => c.exemplo))(JSON.parse(localStorage.getItem('algibeira:data')))`

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { soRenda, foraDosCofres, guardadoCerto, faltaGuardado, arrumar, desviado, devolver, guardadoAntes, alinhar, buscar, chegou, comDiaDoBanco, diaDaqui, explicarErro, ErroBanco, estadoBanco, horaDeBuscar, juntarContas, lerItens, lerTransacao, ligarBanco, manterCofrinho, novos, palpite, periodo, pistaDe, sobras, soltas, type Banco } from '../lib/banco'
+import { podePedir, vigiarBanco, mudarBanco, soRenda, foraDosCofres, guardadoCerto, faltaGuardado, arrumar, desviado, devolver, guardadoAntes, alinhar, buscar, chegou, comDiaDoBanco, diaDaqui, explicarErro, ErroBanco, estadoBanco, horaDeBuscar, juntarContas, lerItens, lerTransacao, ligarBanco, manterCofrinho, novos, palpite, periodo, pistaDe, sobras, soltas, type Banco } from '../lib/banco'
 import { lerExtrato, porNoApp, preparar } from '../lib/extrato'
-import { cdbPelaConta, emCdb, guardadosDa, rendeuCada, seguirBanco } from '../lib/investeBanco'
+import { caixinha, cdbPelaConta, emCdb, guardadosDa, rendeuCada, seguirBanco } from '../lib/investeBanco'
 import { patrimonio, pontoEm, entrouNoMes, gastoAte, liquidos, guardadoTotal, naConta, nasContas, saldoConta } from '../lib/contas'
 import { vazio } from '../lib/padrao'
 import type { Compromisso, Conta, Data } from '../lib/types'
@@ -232,4 +232,37 @@ describe('a carteira segue o banco', () => {
   })
   it('descobre qual é o CDB pelo que saiu da conta', () => { const x = b({ contas: [b().contas[0], { ...b().contas[2], partes: [{ id: 'x', v: 510000 }, { id: 'y', v: 30041 }, { id: 'z', v: 1385, acao: true }] }] }); expect(emCdb(d0(), x)).toBe(30000); expect(cdbPelaConta(x, 30000)).toEqual(['y']) })
   it('CDB todo resgatado zera', () => { const d = faz(d0()), x = b({ linhas: [...ls(), ...linhas(dep('fim', 300.41, 'RESGATE CDB XY', '2026-05-19'))] }); x.contas = x.contas.slice(0, 2); const r = seguirBanco(d, x, HOJE); expect(pontoEm(r.investimentos.find(i => i.nome === 'CDB')!, HOJE).atual).toBe(0) })
+})
+
+describe('pedir dados novos ao banco', () => {
+  const H = 3_600_000, n = 1e12
+  it('respeita o intervalo e o limite do mês', () => {
+    expect(podePedir(banco(), A, n - 4 * H, n)).toBe(true); expect(podePedir(banco(), A, n - 2 * H, n)).toBe(false); expect(podePedir(banco(), A, n - 2 * H, n, true)).toBe(true); expect(podePedir(banco(), A, n - H / 2, n, true)).toBe(false)
+    expect(podePedir(banco({ semPedir: n + H }), A, 0, n)).toBe(false); expect(podePedir(banco({ pedidos: { [A]: Array.from({ length: 150 }, (_, i) => n - (150 - i) * 4 * H) } }), A, 0, n)).toBe(false); expect(podePedir(banco({ pedidos: { [A]: Array.from({ length: 6 }, (_, i) => n - (24 - i * 3.5) * H + 1) } }), A, 0, n)).toBe(false)
+  })
+  it('dados velhos: pede, espera o banco responder e baixa o gasto novo; recusa não insiste', async () => {
+    vi.useFakeTimers(); let pediu = 0, olhadas = 0, recusa = false
+    vi.stubGlobal('fetch', async (u: string, o?: RequestInit) => { const c = new URL(u), r = (j: unknown, status = 200) => new Response(JSON.stringify(j), { status })
+      if (o?.method === 'PATCH') { pediu++; olhadas = 0; return recusa ? r({}, 403) : r({ status: 'UPDATING' }) }
+      if (c.pathname.startsWith('/items')) return r({ status: pediu && !recusa && ++olhadas < 2 ? 'UPDATING' : 'UPDATED', lastUpdatedAt: new Date(pediu && !recusa ? Date.now() : Date.now() - 5 * H).toISOString(), connector: { name: 'Azul' } })
+      return r(c.pathname === '/auth' ? { apiKey: 'k' } : c.pathname === '/accounts' ? { results: [{ id: 'ac', type: 'BANK', name: 'Conta', balance: 10 }] } : c.pathname === '/investments' ? { results: [] } : { results: pediu && !recusa ? [tx('novo', -9, { date: new Date().toISOString() })] : [] }) })
+    await ligarBanco('cli', 'seg', [A], base()); const v = vigiarBanco(base, true); await vi.advanceTimersByTimeAsync(20_000); await v
+    expect(pediu).toBe(1); expect(estadoBanco().b!.linhas.map(l => l.fit)).toEqual(['pg:novo']); expect(estadoBanco().b!.pedidos![A]).toHaveLength(1)
+    recusa = true; await mudarBanco({ pedidos: {} }); await vigiarBanco(base, true); expect(estadoBanco().b!.semPedir).toBeGreaterThan(Date.now()); await vigiarBanco(base, true); expect(pediu).toBe(2)
+    vi.useRealTimers(); vi.unstubAllGlobals()
+  })
+})
+
+describe('outros meses também batem com o banco', () => {
+  const M = '2026-04', t = (id: string, v: number, d: string, dia: string) => tx(id, v, { description: d, date: `${dia}T12:00:00.000Z` }), l = (id: string, valor: number, data: string, p: object = {}) => ({ id, tipo: 'gasto' as const, valor, data, descricao: id, contaId: 'c', criadoEm: id, ...p })
+  const b = () => banco({ acertado: true, em: Date.now(), linhas: linhas(t('ini', -1, 'Loja', '2026-04-01'), t('u1', -47, 'Compra débito Uber viagem', '2026-04-10'), t('u2', -47, 'Compra débito Uber viagem', '2026-04-11'), t('e1', 47, 'Estorno Uber viagem', '2026-04-12'), t('e2', 47, 'Estorno Uber viagem', '2026-04-12'), t('if', -60, 'Compra débito Restaurante Bom', '2026-04-15'), t('ip', 10, 'Devolução Restaurante Bom', '2026-04-16'), t('nf', -33, 'Farmácia', '2026-04-18'), t('sep', -100, 'Mercado', '2026-04-19')) })
+  it('devoluções abatem cada uma do seu gasto, o que falta entra e o que sobra não conta', () => {
+    const d0: Data = { ...base(), lancamentos: [l('repetido', 6000, '2026-04-22'), l('guardei', 9000, '2026-04-08', { tipo: 'transferencia', paraContaId: 'k' }), l('a', 7000, '2026-04-19', { descricao: 'Mercado', criadoEm: 'j' }), l('b', 3000, '2026-04-19', { descricao: 'Mercado', criadoEm: 'j', categoriaId: 'casa' })] }
+    const d = soRenda(d0, b(), HOJE); expect(entrouNoMes(d, M)).toBe(0); expect(gastoAte(d, M)).toBe(100 + 5000 + 3300 + 10000); expect(d.lancamentos.find(x => x.id === 'repetido')!.fora).toBe(true)
+    expect(new Set(d.lancamentos.flatMap(x => x.reembolsoDe ?? [])).size).toBe(3); const e = soRenda(d, b(), HOJE); expect(gastoAte(e, M)).toBe(18400); expect(e.lancamentos).toHaveLength(d.lancamentos.length)
+  })
+  it('investimento fica na caixinha dele, e não em Saiu', () => {
+    const d: Data = { ...base(), contas: [...base().contas, { ...conta('g', 'Cofrinhos', 'poupanca'), saldoInicial: 50000 }], investimentos: [{ id: 'i', nome: 'CDB', tipo: 'cdb', hist: [{ data: '2026-05-01', aplicado: 30000, atual: 30041 }] }], lancamentos: [l('1', 7000, '2026-05-03', { tipo: 'transferencia', paraContaId: 'g', fit: 'pg:1' }), l('2', 2000, '2026-05-04', { tipo: 'transferencia', contaId: 'g', paraContaId: 'c', fit: 'pg:2' }), l('3', 30000, '2026-05-01', { tipo: 'transferencia', investimentoId: 'i', fit: 'pg:3' })] }
+    expect(caixinha(d, '2026-05', HOJE)).toEqual({ total: 50000 + 5000 + 30041, guardou: 37000, tirou: 2000 }); expect(gastoAte(d, '2026-05')).toBe(0); expect(entrouNoMes(d, '2026-05')).toBe(0)
+  })
 })

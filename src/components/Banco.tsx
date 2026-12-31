@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useBrl, useStore } from '../lib/store'
-import { soRenda, alinhar, arrumar, atualizarBanco, carregarBanco, chegou, desligarBanco, desviado, disseGuardado, guardadoAntes, estadoBanco, faltaGuardado, guardadoCerto, horaDeBuscar, lerItens, ligarBanco, ligarCorrente, mudarBanco, novos, ouvirBanco, puxarTudo, soltas, type Banco } from '../lib/banco'
+import { REGRAS, soRenda, alinhar, arrumar, atualizarBanco, carregarBanco, chegou, desligarBanco, desviado, disseGuardado, guardadoAntes, estadoBanco, faltaGuardado, guardadoCerto, lerItens, ligarBanco, ligarCorrente, mudarBanco, novos, ouvirBanco, puxarTudo, soltas, vigiarBanco, conferidos, type Banco } from '../lib/banco'
 import { contarFatura, naConta } from '../lib/contas'
+import { porNoApp } from '../lib/extrato'
 import { listBackups, makeBackup } from '../lib/backup'
 import { logErro } from '../lib/diag'
 import { irPara } from '../lib/nav'
@@ -29,7 +30,7 @@ function useAcerto() {
 /** roda uma vez no app: busca ao abrir e ao voltar, sem travar nada */
 const igual = (d: Data, b: Banco) => alinhar(b.investe ? seguirBanco(d, b) : d, b)
 export function BancoSozinho() {
-  const { data, agora, deOutro, mudar } = useStore(), { b, ocupado } = useBanco(), mexendo = useRef(false)
+  const { data, agora, deOutro, mudar } = useStore(), { b, ocupado } = useBanco(), brl = useBrl(), mexendo = useRef(false)
   // o banco caiu na conta do dinheiro guardado: corrige sozinho, uma vez, com uma cópia antes e o Desfazer no aviso
   useEffect(() => {
     if (!b?.acertado || b.arrumou || ocupado || mexendo.current || !desviado(data, b)) return
@@ -41,25 +42,33 @@ export function BancoSozinho() {
   }, [data, b, ocupado]) // eslint-disable-line react-hooks/exhaustive-deps
   // o que o banco mostrou e não é renda sai das entradas, e a fatura passa a contar quando é paga: uma vez, com cópia e Desfazer
   useEffect(() => {
-    if (!b?.acertado || b.limpo || ocupado || mexendo.current || desviado(data, b)) return
+    if (!b?.acertado || b.limpo === REGRAS || ocupado || mexendo.current || desviado(data, b)) return
     mexendo.current = true; void (async () => {
-      await atualizarBanco(agora); await makeBackup(agora(), true); await mudarBanco({ limpo: true })
+      await atualizarBanco(agora); await makeBackup(agora(), true); await mudarBanco({ limpo: REGRAS })
       const certo = estadoBanco().b; if (certo) mudar(d => soRenda(d, certo), 'Entradas e saídas acertadas pelo banco ✓')
     })().catch(e => logErro('acertar entradas', e)).finally(() => { mexendo.current = false })
   }, [data, b, ocupado]) // eslint-disable-line react-hooks/exhaustive-deps
   // a carteira também segue o banco. Na primeira vez guarda uma cópia e deixa desfazer
   useEffect(() => {
-    if (!b?.acertado || !b.limpo || b.investe || ocupado || mexendo.current || !b.contas.some(c => c.partes)) return
+    if (!b?.acertado || b.limpo !== REGRAS || b.investe || ocupado || mexendo.current || !b.contas.some(c => c.partes)) return
     mexendo.current = true; void (async () => {
       const fora = b.foraCofre ? undefined : cdbPelaConta(b, emCdb(agora(), b)); await makeBackup(agora(), true); await mudarBanco({ investe: true, ...(fora ? { foraCofre: fora, guardado: true } : {}) }); if (fora) await atualizarBanco(agora)
       const certo = estadoBanco().b; if (certo) mudar(d => alinhar(seguirBanco(d, certo), certo), 'Investimentos iguais aos do banco ✓')
     })().catch(e => logErro('investimentos do banco', e)).finally(() => { mexendo.current = false })
   }, [data, b, ocupado]) // eslint-disable-line react-hooks/exhaustive-deps
+  // o que chega do banco entra direto, com a categoria que o app aprendeu; quem quiser conferir antes liga isso nos Ajustes
+  useEffect(() => {
+    if (!b?.acertado || b.limpo !== REGRAS || b.confere || ocupado || mexendo.current || desviado(data, b) || soltas(data, b)) return
+    const xs = novos(chegou(data, b)); if (!xs.length) return
+    mexendo.current = true; const so = xs.filter(x => !x.destino), um = so.length === 1 ? so[0] : undefined
+    mudar(d => alinhar(porNoApp(d, xs.map(x => ({ ...x, pagar: x.paga?.certo })), chegou(d, b).filter(x => x.ja)), b), um ? `${um.descricao}, ${brl(Math.abs(um.valor))}, chegou do banco ✓` : `${plural(xs.length, 'lançamento chegou', 'lançamentos chegaram')} do banco ✓`)
+    void conferidos(xs.map(x => x.fit!)).catch(e => logErro('banco', e)).finally(() => { mexendo.current = false })
+  }, [data, b, ocupado]) // eslint-disable-line react-hooks/exhaustive-deps
   // o saldo segue o do banco, mesmo com lançamentos esperando conferência: quando entram, ele é acertado de novo
   useEffect(() => { if (b?.acertado && b.em && Date.now() - b.em < 36 * 3_600_000 && igual(agora(), b) !== agora()) deOutro(d => igual(d, b)) }, [b?.em, b?.acertado]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    const ver = () => { if (document.hidden || !navigator.onLine) return; void carregarBanco().then(b => { if (horaDeBuscar(b)) return atualizarBanco(agora) }).catch(e => logErro('banco', e)) }
-    const t = setTimeout(ver, 3000); document.addEventListener('visibilitychange', ver); return () => { clearTimeout(t); document.removeEventListener('visibilitychange', ver) }
+    const ver = () => { if (document.hidden || !navigator.onLine) return; void carregarBanco().then(b => { if (b) return vigiarBanco(agora) }).catch(e => logErro('banco', e)) }
+    const t = setTimeout(ver, 2000), i = setInterval(ver, 10 * 60_000); document.addEventListener('visibilitychange', ver); return () => { clearTimeout(t); clearInterval(i); document.removeEventListener('visibilitychange', ver) }
   }, [agora])
   return null
 }
@@ -83,7 +92,7 @@ export function FaixaBanco() {
 }
 
 export function AjusteBanco() {
-  const { data, agora, mudar, toast } = useStore(), brl = useBrl(), { abrir } = useEditores(), { b, ocupado, n } = useNovos(), acertar = useAcerto()
+  const { data, agora, mudar, toast } = useStore(), brl = useBrl(), { abrir } = useEditores(), { b, ocupado, pedindo, n } = useNovos(), acertar = useAcerto(), ate = Math.max(0, ...b?.contas.map(c => c.ate ?? 0) ?? []), hora = (t: number) => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
   const [id, setId] = useState(''), [segredo, setSegredo] = useState(''), [itens, setItens] = useState(''), [erro, setErro] = useState(''), [trocar, setTrocar] = useState(false), codigos = lerItens(itens)
   const ligar = async () => { setErro(''); try { const veio = await ligarBanco(id || b?.id || '', segredo || b?.segredo || '', codigos.length ? codigos : b?.itens ?? [], agora()); setId(''); setSegredo(''); setItens(''); setTrocar(false); toast(veio ? 'Banco ligado ✓' : 'Chaves guardadas. Falta liberar o banco') } catch (e) { setErro((e as Error).message) } }
   const campos = <form className="pilha" onSubmit={e => { e.preventDefault(); void ligar() }}>
@@ -99,14 +108,15 @@ export function AjusteBanco() {
     {campos}
     <p className="muted">As chaves ficam só neste aparelho, fora do backup. Não mande para ninguém. A Pluggy recebe os dados que o banco enviar; o Algibeira não tem servidor.</p></>
   return <>
-    <p className={b.erro ? '' : 'muted'} role="status" style={b.erro ? { color: 'var(--bad)' } : undefined}>{ocupado ? 'Buscando…' : b.erro ?? `Busquei ${b.em ? new Date(b.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'ainda não'}. O banco costuma atualizar uma vez por dia.`}</p>
-    <div className="row wrap">{b.contas.length > 0 && !b.acertado && <Btn variant="primary" disabled={ocupado} onClick={() => void acertar()}>Acertar pelo banco</Btn>}{n > 0 && b.acertado && <Btn variant="primary" onClick={() => abrir({ k: 'importar', banco: true })}>Conferir {n} {n === 1 ? 'novo' : 'novos'}</Btn>}<Btn variant="soft" disabled={ocupado} onClick={() => void atualizarBanco(agora)}>Buscar agora</Btn>{!n && b.acertado && <Btn variant="ghost" onClick={() => abrir({ k: 'importar', banco: true })}>Ver o que chegou</Btn>}</div>
+    <p className={b.erro ? '' : 'muted'} role="status" style={b.erro ? { color: 'var(--bad)' } : undefined}>{ocupado ? 'Buscando…' : pedindo ? 'Pedi os dados de agora ao banco. Leva até uns três minutos…' : b.erro ?? `${ate ? `Dados do banco de ${hora(ate)}` : `Busquei ${b.em ? hora(b.em) : 'ainda não'}`}. Ao abrir, eu peço de novo se tiver mais de 3 horas.`}</p>
+    <div className="row wrap">{b.contas.length > 0 && !b.acertado && <Btn variant="primary" disabled={ocupado} onClick={() => void acertar()}>Acertar pelo banco</Btn>}{n > 0 && b.acertado && <Btn variant="primary" onClick={() => abrir({ k: 'importar', banco: true })}>Conferir {n} {n === 1 ? 'novo' : 'novos'}</Btn>}<Btn variant="soft" disabled={ocupado || pedindo} onClick={() => void vigiarBanco(agora, true)}>Buscar agora</Btn>{!n && b.acertado && <Btn variant="ghost" onClick={() => abrir({ k: 'importar', banco: true })}>Ver o que chegou</Btn>}</div>
     {b.contas.length > 0 && <p className="muted" style={{ margin: 0 }}>{b.acertado ? 'O saldo do app segue o do banco.' : 'Acertar puxa tudo que o banco liberar, mostra o que entra e o que sai, e deixa o saldo igual ao de lá.'}</p>}
     {b.contas.some(c => c.repete) && <p className="muted" style={{ margin: 0 }}>{b.contas.filter(c => c.repete).map(c => c.nome).join(', ')}: a mesma conta apareceu em duas conexões, então uso só uma, para nada entrar em dobro.</p>}
     {b.contas.filter(c => !c.repete).map(c => { const conta = data.contas.find(x => x.id === c.para), app = conta && !c.cartao ? naConta(data, conta.id) : undefined
       return <div key={c.id} className="field"><label htmlFor={`bc-${c.id}`}>{c.nome}</label><EscolheConta id={`bc-${c.id}`} d={data} valor={conta ? c.para : ''} vazio="Não usar" onChange={para => void mudarBanco({ contas: b.contas.map(x => x.id === c.id ? { ...x, para } : x) })} />
         {app !== undefined && c.saldo !== undefined && <small className="muted">No banco {brl(c.saldo)}{app === c.saldo ? ', igual ao app ✓' : ` · no app ${brl(app)}`}</small>}
         {c.cartao && c.saldo !== undefined && <small className="muted">A pagar no banco {brl(c.saldo)}{conta ? ` · no app ${brl(-naConta(data, conta.id))}` : ''}</small>}</div> })}
+    {b.acertado && <label className="marca"><input type="checkbox" checked={!b.confere} onChange={e => void mudarBanco({ confere: !e.target.checked || undefined })} /> O que chega do banco entra direto, sem conferir</label>}
     {data.contas.some(c => c.tipo === 'cartao') && <label className="marca"><input type="checkbox" checked={!!data.settings.faturaPaga} onChange={e => { const sim = e.target.checked; mudar(d => contarFatura(d, sim), sim ? 'A fatura conta no dia em que é paga ✓' : 'Cada compra do cartão conta no dia dela ✓') }} /> Contar o cartão só quando pago a fatura</label>}
     {b.acertado && <div className="row"><Btn variant="sm soft" disabled={ocupado} onClick={() => void acertar()}>Acertar tudo de novo</Btn></div>}
     {trocar ? campos : <div className="row wrap"><Btn variant="sm soft" onClick={() => setTrocar(true)}>Trocar chaves ou bancos</Btn><Btn variant="sm ghost" onClick={async () => { if (await confirmar('Desligar o banco? As chaves saem deste aparelho. O que já entrou no app fica.', { ok: 'Desligar' })) { await desligarBanco(); toast('Banco desligado') } }}>Desligar</Btn></div>}</>

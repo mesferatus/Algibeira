@@ -105,16 +105,25 @@ function contaPaga(contas: Vencimento[], usadas: Set<string>, x: Linha, n: strin
   return xs[0] && { v: xs[0].v, certo: xs[0].certo }
 }
 /** Entrada do banco que não é renda: resgate, devolução e Pix de alguém que não é um recebimento cadastrado, nem se repete, nem a pessoa já mandou contar. */
-export function naoEntra(d: Data, l: Lancamento, x?: Linha & { interno?: boolean }): Partial<Lancamento> {
+export function naoEntra(d: Data, l: Lancamento, x?: Linha & { interno?: boolean }, pagos = new Set(d.lancamentos.map(y => y.reembolsoDe))): Partial<Lancamento> {
   if (l.tipo !== 'entrada' || l.fora !== undefined || l.reembolsoDe || l.compromissoId || l.dividaId || l.proventoDe) return {}
   const n = plano(l.descricao); if (x?.interno) return { fora: true }
   if (/devol|estorn/.test(n)) {
-    const pagos = new Set(d.lancamentos.map(y => y.reembolsoDe)), g = d.lancamentos.filter(y => y.tipo === 'gasto' && y.contaId === l.contaId && y.valor === l.valor && y.data <= l.data && daysBetween(y.data, l.data) <= 30 && !pagos.has(y.id)).sort((a, b) => b.data.localeCompare(a.data))[0]
-    return g ? { reembolsoDe: g.id } : { fora: true }
+    // o gasto de mesmo valor; sem ele, um maior da mesma loja (devolveu só uma parte)
+    const loja = nomesDaLoja(n), perto = d.lancamentos.filter(y => y.tipo === 'gasto' && y.contaId === l.contaId && y.valor >= l.valor && y.data <= l.data && daysBetween(y.data, l.data) <= 30 && !pagos.has(y.id) && !y.fora).sort((a, b) => b.data.localeCompare(a.data)), mesma = perto.filter(y => { const m = nomesDaLoja(plano(y.descricao)); return loja.some(p => m.includes(p)) })
+    const g = mesma.find(y => y.valor === l.valor) ?? mesma[0] ?? perto.find(y => y.valor === l.valor); if (!g) return { fora: true }
+    pagos.add(g.id); return { reembolsoDe: g.id }
   }
   if (!/\bpix\b/.test(n) || x?.pista === 'salario') return {}
   const vale = d.compromissos.some(c => c.direcao === 'receber' && c.valor === l.valor) || d.lancamentos.some(y => y !== l && y.tipo === 'entrada' && (y.fora === false && plano(y.descricao) === n || !y.fora && y.contaId === l.contaId && y.valor === l.valor && y.data.slice(0, 7) !== l.data.slice(0, 7)))
   return vale ? {} : { fora: true }
+}
+/** o que identifica a loja no nome do lançamento, sem as palavras do banco */
+const nomesDaLoja = (n: string) => n.split(/[^a-z\d]+/).filter(p => p === '99' || p.length > 3 && !/^\d+$/.test(p) && !/^(devol\w*|estorn\w*|enviad\w|recebid\w|compra|debito|credito|cartao|pagamento|pagto|transf\w*|code|ltda|brasil|instituicao|tecnologia|servicos|online)$/.test(p))
+/** decide um por um, para duas devoluções não abaterem do mesmo gasto */
+export function separarRenda(d: Data, quais: Map<string, Achado>): Data {
+  const pagos = new Set(d.lancamentos.map(y => y.reembolsoDe)); let r = d.lancamentos, mudou = false
+  r = r.map(l => { const x = quais.get(l.id), p = x ? naoEntra(d, l, x, pagos) : {}; if (!Object.keys(p).length) return l; mudou = true; return { ...l, ...p } }); return mudou ? { ...d, lancamentos: r } : d
 }
 export const virarLancamento = (x: Achado, contaId: string, id: string): Lancamento => ({ id, tipo: x.valor < 0 ? 'gasto' : 'entrada', valor: Math.abs(x.valor), data: x.data, descricao: x.descricao, contaId, categoriaId: x.categoriaId, fit: x.fit, ...(x.obs ? { obs: x.obs } : {}), criadoEm: new Date().toISOString() })
 /** Põe no app o que foi escolhido: conta cadastrada é dada como paga (fatura vira transferência); o resto entra como lançamento. O que já existia só ganha o código do banco. */
@@ -128,5 +137,5 @@ export function porNoApp(d: Data, xs: (Achado & { pagar?: boolean })[], ja: Acha
     r = { ...r, lancamentos: [...r.lancamentos, x.destino ? { ...l, tipo: 'transferencia', categoriaId: undefined, contaId: sai ? x.conta : x.destino, paraContaId: sai ? x.destino : x.conta } : l] }; if (!x.destino && x.fit?.startsWith('pg:')) chegaram.set(l.id, x)
   }
   // só no fim: a devolução pode chegar antes do gasto que ela devolve
-  return chegaram.size ? { ...r, lancamentos: r.lancamentos.map(l => { const x = chegaram.get(l.id); return x ? { ...l, ...naoEntra(r, l, x) } : l }) } : r
+  return separarRenda(r, chegaram)
 }

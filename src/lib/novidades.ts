@@ -1,5 +1,10 @@
 /** O que mudou em cada versão, da mais nova para a mais antiga. */
 export const NOVIDADES: { id: string; itens: [string, string][] }[] = [
+  { id: '2026-12-31f', itens: [
+    ['🏦', 'O gasto novo chega sozinho: ao abrir, o app pede os dados de agora ao banco e põe tudo direto na lista'],
+    ['📈', 'Investimentos têm a caixinha deles em Gastos, com o total. Guardar dinheiro não conta como saída'],
+    ['🔄', 'A versão nova entra assim que você abre ou volta para o app'],
+  ] },
   { id: '2026-12-31e', itens: [
     ['📈', 'Investir segue o banco: CDB, ações e cofrinhos com o valor de lá, e cada aplicação e resgate da conta aparece'],
     ['🐷', 'Guardar e resgatar se anulam: do resgate, só o rendimento conta como entrada'],

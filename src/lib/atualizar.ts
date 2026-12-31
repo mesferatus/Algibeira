@@ -53,6 +53,8 @@ export async function aplicar(): Promise<boolean> {
   if (pc) return pcPronta ? pc.aplicar() : false
   const v = guarda(); if (!nativo || !v || Number(v) <= VERSAO) return false
   guarda(null) // se der errado, tenta de novo na próxima busca, sem ficar em círculo
+  // grava o que ainda estava na memória antes de recarregar
+  window.dispatchEvent(new Event('pagehide')); try { localStorage.setItem('algibeira:trocada', v) } catch { /* sem acesso */ }
   try { await Versao.usar({ v }); return true } catch (e) { logErro('usar versão nova', e); return false }
 }
 
@@ -90,17 +92,19 @@ async function limpar(fica: string) {
   try { for (const x of (await Filesystem.readdir({ path: 'versoes', directory: Directory.Data })).files) if (x.name !== fica) await Filesystem.rmdir({ path: `versoes/${x.name}`, directory: Directory.Data, recursive: true }) } catch { /* nenhuma baixada */ }
 }
 
-/** liga a busca: ao abrir, ao voltar e a cada 30 min. Com a versão pronta, troca quando o app sai da tela. */
+/** liga a busca: ao abrir, ao voltar e a cada 10 min. Com a versão pronta, troca logo na abertura (se ninguém tocou em nada), ao voltar para o app ou quando ele sai da tela. */
 export function atualizarSozinho(aviso: (r: { r: 'pronta' | 'apk'; v?: number; url?: string }) => void) {
   if (!nativo && !pc) return () => { /* no navegador quem cuida é o service worker */ }
-  let ultima = 0, avisada = 0, fora: number | undefined
-  const ver = async () => { if (!sozinha() || Date.now() - ultima < 1_800_000) return; ultima = Date.now(); const x = await procurar(); if (x.r === 'erro') ultima = Date.now() - 1_500_000; if ((x.r === 'pronta' || x.r === 'apk') && x.v !== avisada) { avisada = x.v!; aviso({ ...x, r: x.r }) } }
+  let ultima = 0, avisada = 0, fora: number | undefined, saiu = 0, toque = 0; const abriu = Date.now(), tocou = () => { toque = Date.now() }
+  // com janela aberta (algo pela metade) espera
+  const livre = () => sozinha() && !document.querySelector('.overlay, .tour2, .leque-bg, .dlg, .ob') && !(document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement)
+  const ver = async () => { if (!sozinha() || Date.now() - ultima < 600_000) return; ultima = Date.now(); const x = await procurar(); if (x.r === 'erro') ultima = Date.now() - 540_000; if (x.r === 'pronta' && nativo && !toque && Date.now() - abriu < 60_000 && !document.hidden && livre() && await aplicar()) return; if ((x.r === 'pronta' || x.r === 'apk') && x.v !== avisada) { avisada = x.v!; aviso({ ...x, r: x.r }) } }
   const muda = () => {
     clearTimeout(fora)
-    if (!document.hidden) void ver()
-    // com janela aberta (algo pela metade) espera; a troca acontece na próxima abertura
-    else fora = window.setTimeout(() => { if (sozinha() && document.hidden && !document.querySelector('.overlay, .tour2, .leque-bg')) void aplicar() }, 15_000)
+    // o Android costuma congelar o app fora da tela: se a troca não aconteceu lá, acontece na volta
+    if (!document.hidden) { if (nativo && versaoPronta() && Date.now() - saiu > 5000 && livre()) void aplicar(); else void ver() }
+    else { saiu = Date.now(); fora = window.setTimeout(() => { if (document.hidden && livre()) void aplicar() }, 15_000) }
   }
-  const t = setTimeout(() => void ver(), 5000), i = setInterval(() => { if (!document.hidden) void ver() }, 300_000); document.addEventListener('visibilitychange', muda)
-  return () => { clearTimeout(t); clearInterval(i); clearTimeout(fora); document.removeEventListener('visibilitychange', muda) }
+  const t = setTimeout(() => void ver(), 1500), i = setInterval(() => { if (!document.hidden) void ver() }, 300_000); document.addEventListener('visibilitychange', muda); document.addEventListener('pointerdown', tocou, true)
+  return () => { clearTimeout(t); clearInterval(i); clearTimeout(fora); document.removeEventListener('visibilitychange', muda); document.removeEventListener('pointerdown', tocou, true) }
 }
