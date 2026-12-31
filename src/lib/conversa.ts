@@ -4,7 +4,7 @@
  */
 import type { Categoria, Compromisso, Data, ItemCompra, Lancamento, Lista } from './types'
 import { uid } from './padrao'
-import { agenda, assinaturas, comparaMes, diaNoMes, dividaCartoes, emAberto, gastoAte, guardadoDaConta, guardadoTotal, livreAgora, mais, mesDe, naConta, nasContas, noEnvelope, orcamento, patrimonio, porCategoria, porMesDe, raiz, somaMes, totalAplicado, totalInvestido, vencimentos, type Vencimento } from './contas'
+import { liquidos, agenda, assinaturas, comparaMes, diaNoMes, dividaCartoes, emAberto, gastoAte, guardadoDaConta, guardadoTotal, livreAgora, mais, mesDe, naConta, nasContas, noEnvelope, orcamento, patrimonio, porCategoria, porMesDe, raiz, somaMes, totalAplicado, totalInvestido, vencimentos, type Vencimento } from './contas'
 import { MONTHS, WD, daysBetween, fmt, parse, today } from './date'
 import { acharConta, acharData, acharValor, acharVezes, adivinharCategoria, lerLancamento, limpar, numeros, plano, separar, type Lido } from './frase'
 import { lerItem, norm, secaoDe, ultimaCompra } from './mercado'
@@ -214,7 +214,7 @@ export function conversar(d: Data, pedido: string, brl: (v: number) => string, h
 /** quanto sobra num mês comum: o que entra todo mês, menos as contas e o dia a dia dos últimos 30 dias */
 export function sobraDoMes(d: Data, hoje = today()) {
   const fixo = (dir: Compromisso['direcao']) => d.compromissos.filter(c => c.direcao === dir && !c.pausado && !c.cartaoId && (!c.fim || c.fim > hoje)).reduce((s, c) => s + porMesDe(c), 0)
-  const solto = d.lancamentos.filter(l => l.tipo === 'gasto' && !l.compromissoId && l.data > mais(hoje, -30) && l.data <= hoje).reduce((s, l) => s + l.valor, 0)
+  const solto = liquidos(d).filter(l => l.tipo === 'gasto' && !l.compromissoId && l.data > mais(hoje, -30) && l.data <= hoje).reduce((s, l) => s + l.valor, 0)
   return Math.round(fixo('receber') - fixo('pagar') - solto)
 }
 function responder(d: Data, n: string, brl: (v: number) => string, hoje: string): Resposta | null {
@@ -245,7 +245,7 @@ function responder(d: Data, n: string, brl: (v: number) => string, hoje: string)
   if (tem(/\b(envelopes?|guardado|guardei|separado|reserva|metas?)\b/) && tem(/\b(quanto|quais|como|envelopes?|metas?|falta)\b/)) return { texto: d.envelopes.length ? `Nos envelopes:\n${linhas(d.envelopes.map(e => { const v = noEnvelope(d, e.id); return `${e.icone} ${e.nome}: ${brl(v)}${e.meta ? ` de ${brl(e.meta)}` : ''}` }))}` : 'Você ainda não tem envelopes.' }
   if (tem(/\b(investi\w*|rendeu|rendimento|carteira de investimento)\b/)) { const v = totalInvestido(d, hoje), a = totalAplicado(d, hoje); return { texto: d.investimentos.length ? `Você tem **${brl(v)}** investidos, ${v >= a ? 'rendimento' : 'queda'} de ${brl(Math.abs(v - a))} sobre o que aplicou.` : 'Nenhum investimento cadastrado ainda.' } }
   if (tem(/\bpatrimonio\b/)) return { texto: `Seu patrimônio é **${brl(patrimonio(d, hoje))}**: ${brl(nasContas(d, hoje))} nas contas, ${brl(guardadoTotal(d, hoje))} guardados, ${brl(totalInvestido(d, hoje))} investidos${dividaCartoes(d, hoje) > 0 ? ` e ${brl(dividaCartoes(d, hoje))} a pagar no cartão` : ''}.` }
-  if (tem(/\bmaior(es)? (gasto|gastos|despesa)\b/)) { const p = quandoFoi(n, hoje), xs = d.lancamentos.filter(l => l.tipo === 'gasto' && l.data >= p.de && l.data <= p.ate).sort((a, b) => b.valor - a.valor).slice(0, 3); return { texto: xs.length ? `Os maiores ${p.nome}:\n${linhas(xs.map(l => `${l.descricao} **${brl(l.valor)}** em ${fmt(l.data)}`))}` : `Nenhum gasto ${p.nome}.` } }
+  if (tem(/\bmaior(es)? (gasto|gastos|despesa)\b/)) { const p = quandoFoi(n, hoje), xs = liquidos(d).filter(l => l.tipo === 'gasto' && l.data >= p.de && l.data <= p.ate).sort((a, b) => b.valor - a.valor).slice(0, 3); return { texto: xs.length ? `Os maiores ${p.nome}:\n${linhas(xs.map(l => `${l.descricao} **${brl(l.valor)}** em ${fmt(l.data)}`))}` : `Nenhum gasto ${p.nome}.` } }
   if (tem(/\b(economizar|cortar|dica)\b/)) { const c = porCategoria(d, mes).filter(x => x.cat && !/^(casa|saude)$/.test(x.id)).slice(0, 2), a = assinaturas(d, hoje); return { texto: c.length ? `Olhando ${nomeMes(mes)}:\n${linhas([...c.map(x => `${x.cat!.nome} levou ${brl(x.total)}. Cortar 10% devolve ${brl(Math.round(x.total * .1))}.`), ...(a.itens.length ? [`Assinaturas somam ${brl(a.ano)} por ano. Vale rever as que você não usa.`] : [])])}` : 'Anote alguns gastos e eu te digo onde dá para cortar.' } }
   if (tem(/\bmedia\b/) || tem(/\bpor (dia|mes|semana)\b/) && tem(/\bgast/)) {
     const ms = [1, 2, 3].map(k => somaMes(mes, -k)).filter(m => gastoAte(d, m) > 0), id = adivinharCategoria(d, n.replace(/\b(media|mes|dia|semana)\b/g, ''), 'gasto'), de = (m: string) => id ? porCategoria(d, m).find(x => x.id === raiz(d.categorias, id)?.id)?.total ?? 0 : gastoAte(d, m)
@@ -265,15 +265,15 @@ function responder(d: Data, n: string, brl: (v: number) => string, hoje: string)
     // lugar exato: "quanto gastei com uber?" soma só o Uber, e não todo o transporte
     const lugar = /\b(?:com|n[ao]s?|em)\s+(?:[oa]s?\s+)?([a-z0-9][\w ]*?)\s*(?:(?:n?[eo]ss?e|neste|no|em|esta|essa|hoje|ontem|este|mes|semana|ano)\b.*)?\??$/.exec(n)?.[1]?.trim()
     if (lugar && lugar.length > 2 && !d.categorias.some(c => plano(c.nome) === lugar) && !MONTHS.some(m => plano(m) === lugar)) {
-      const p = quandoFoi(n, hoje), re = new RegExp(`\\b${lugar.replace(/[^\w ]/g, '.')}`), ls = d.lancamentos.filter(l => l.tipo === 'gasto' && l.data >= p.de && l.data <= p.ate && re.test(plano(l.descricao)))
+      const p = quandoFoi(n, hoje), re = new RegExp(`\\b${lugar.replace(/[^\w ]/g, '.')}`), ls = liquidos(d).filter(l => l.tipo === 'gasto' && l.data >= p.de && l.data <= p.ate && re.test(plano(l.descricao)))
       if (ls.length) return { texto: `Com **${ls[0].descricao}** você gastou **${brl(ls.reduce((s, l) => s + l.valor, 0))}** ${p.nome}, em ${ls.length} ${ls.length === 1 ? 'vez' : 'vezes'}.` }
     }
     const p = quandoFoi(n, hoje), semPeriodo = n.replace(/\b(neste|nesse|este|esse|no|do) mes\b/g, ''), id = adivinharCategoria(d, semPeriodo, 'gasto'), cat: Categoria | undefined = id ? d.categorias.find(c => c.id === id) : undefined
-    const ls = d.lancamentos.filter(l => l.tipo === 'gasto' && l.data >= p.de && l.data <= p.ate && (!cat || l.categoriaId === cat.id || d.categorias.find(c => c.id === l.categoriaId)?.pai === cat.id)), tot = ls.reduce((s, l) => s + l.valor, 0)
+    const ls = liquidos(d).filter(l => l.tipo === 'gasto' && l.data >= p.de && l.data <= p.ate && (!cat || l.categoriaId === cat.id || d.categorias.find(c => c.id === l.categoriaId)?.pai === cat.id)), tot = ls.reduce((s, l) => s + l.valor, 0)
     const cmp = !cat && p.nome === 'neste mês' ? comparaMes(d, hoje) : null
     return { texto: `${cat ? `${cat.icone} Com ${cat.nome.toLowerCase()}, você` : 'Você'} gastou **${brl(tot)}** ${p.nome}${ls.length ? `, em ${ls.length} ${ls.length === 1 ? 'lançamento' : 'lançamentos'}` : ''}.${cmp && cmp.antes ? ` ${cmp.dif > 0 ? 'São' : 'São'} ${brl(Math.abs(cmp.dif))} ${cmp.dif > 0 ? 'a mais' : 'a menos'} que no mesmo dia do mês passado.` : ''}${!cat && ls.length && p.de.slice(0, 7) === mes ? `\n${linhas(porCategoria(d, mes, p.ate).slice(0, 3).map(x => `${x.cat?.icone ?? '💸'} ${x.cat?.nome ?? 'Sem categoria'}: ${brl(x.total)}`))}` : ''}` }
   }
-  if (tem(/\b(entrou|recebi|ganhei|renda)\b/)) { const p = quandoFoi(n, hoje), t = d.lancamentos.filter(l => l.tipo === 'entrada' && l.data >= p.de && l.data <= p.ate).reduce((s, l) => s + l.valor, 0); return { texto: `Entrou **${brl(t)}** ${p.nome}.` } }
+  if (tem(/\b(entrou|recebi|ganhei|renda)\b/)) { const p = quandoFoi(n, hoje), t = liquidos(d).filter(l => l.tipo === 'entrada' && l.data >= p.de && l.data <= p.ate).reduce((s, l) => s + l.valor, 0); return { texto: `Entrou **${brl(t)}** ${p.nome}.` } }
   if (tem(/\b(mercado|lista|comprar|compras|desejos?)\b/)) {
     const l: Lista = tem(/\bdesejos?\b/) ? 'desejos' : 'mercado', xs = d.itens.filter(i => (l === 'desejos' ? i.lista === l : i.lista !== 'desejos') && !i.feito); return { texto: xs.length ? `Falta comprar:\n${linhas(xs.slice(0, 15).map(i => `${i.nome}${i.lista === 'urgentes' ? ' ⏰' : ''}`))}` : 'A lista está vazia ✨' } }
   if (tem(/\b(casa|limpeza|rotina|habitos?|cuidados?)\b/)) { const c = daCasa(d, hoje).filter(x => x.faltam <= 7), h = habitosDeHoje(d, hoje).filter(x => !x.dias.includes(hoje)); return { texto: c.length || h.length ? linhas([...c.map(x => `${x.c.icone} ${x.c.nome}: ${x.faltam < 0 ? `atrasado há ${-x.faltam} ${x.faltam === -1 ? 'dia' : 'dias'}` : x.faltam === 0 ? 'é hoje' : `em ${x.faltam} ${x.faltam === 1 ? 'dia' : 'dias'}`}`), ...h.map(x => `${x.icone} ${x.nome}: falta hoje`)]) : 'Casa e hábitos em dia ✨' } }

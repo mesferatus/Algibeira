@@ -5,7 +5,7 @@ import { useBrl, useStore } from '../lib/store'
 import { useEditores } from '../components/editores'
 import { Btn, Card, Empty, Icon, Page, Seg, useIsMobile } from '../components/ui'
 import { LinhaLanc, LinhaVenc } from '../components/linhas'
-import { agenda, mesDe, type Vencimento } from '../lib/contas'
+import { agenda, liquidos, mesDe, type Vencimento } from '../lib/contas'
 import type { Lancamento } from '../lib/types'
 import { useLembrado } from '../lib/lembrar'
 import { feriado } from '../lib/feriados'
@@ -25,7 +25,8 @@ function useDias(a: string, b: string, ver: Ver): Map<string, NoDia> {
     const m = new Map<string, NoDia>(), em = (ds: string) => { let x = m.get(ds); if (!x) m.set(ds, x = { vs: [], ls: [], os: [], saiu: 0 }); return x }
     if (ver !== 'gastos') for (const v of agenda(data, a, b)) em(v.ref).vs.push(v)
     // o que pagou uma conta já aparece como conta
-    if (ver !== 'contas') for (const l of data.lancamentos) if (l.data >= a && l.data <= b && l.tipo !== 'transferencia' && (ver === 'gastos' || !l.compromissoId)) { const x = em(l.data); x.ls.push(l); if (l.tipo === 'gasto') x.saiu += l.valor }
+    if (ver !== 'contas') for (const l of data.lancamentos) if (l.data >= a && l.data <= b && l.tipo !== 'transferencia' && (ver === 'gastos' || !l.compromissoId)) { const x = em(l.data); x.ls.push(l) }
+    if (ver !== 'contas') for (const l of liquidos(data)) if (l.tipo === 'gasto' && l.data >= a && l.data <= b && (ver === 'gastos' || !l.compromissoId)) em(l.data).saiu += l.valor
     // casa, compras com prazo e títulos da carteira que vencem
     if (ver === 'tudo') {
       for (const { c, quando } of daCasa(data, hoje)) if (quando >= a && quando <= b) em(quando < hoje ? hoje : quando).os.push({ id: c.id, icone: c.icone, nome: c.nome, f: () => abrir({ k: 'cuidado', c }) })

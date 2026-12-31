@@ -483,3 +483,10 @@ test('meus bancos: liga, confere o que chegou, lembra a categoria e dá a conta 
   await page.getByRole('button', { name: 'Conferir 1 novo' }).click(); await expect(janela(page).getByLabel('Categoria de Pix enviado Shopee')).toHaveValue(/casa|beleza/)
   expect(await page.evaluate(() => JSON.stringify({ ...localStorage }))).not.toContain('segredo-certo')
 })
+test('Entrou e Saiu abrem o que foi somado, e um toque tira ou põe de volta', async ({ page }) => {
+  await entrar(page); const dia = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10)
+  await page.evaluate(dia => { const d = JSON.parse(localStorage.getItem('algibeira:data')!), c = d.contas[0].id; d.lancamentos.push({ id: 'e1', tipo: 'entrada', valor: 90000, data: dia, descricao: 'Trabalho', contaId: c, criadoEm: 'x' }, { id: 'e2', tipo: 'entrada', valor: 200000, data: dia, descricao: 'Pix recebido Fulana', contaId: c, criadoEm: 'y' }, { id: 'g1', tipo: 'gasto', valor: 1500, data: dia, descricao: 'Padaria', contaId: c, criadoEm: 'z' }); d.updatedAt = new Date(Date.now() + 1000).toISOString(); localStorage.setItem('algibeira:data', JSON.stringify(d)) }, dia); await page.reload()
+  await ir(page, 'Gastos'); const entrou = page.getByRole('button', { name: /^Ver o que entrou/ }); await expect(entrou).toContainText('2.900,00'); await entrou.click(); await expect(page.getByText('Padaria')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Não contar Pix recebido Fulana' }).click(); await expect(entrou).toContainText('900,00'); await expect(entrou).not.toContainText('2.900,00')
+  await page.getByRole('button', { name: 'Contar Pix recebido Fulana', exact: true }).click(); await expect(entrou).toContainText('2.900,00'); await page.getByRole('button', { name: /^Ver o que saiu/ }).click(); await expect(page.getByText('Padaria')).toBeVisible()
+})

@@ -53,6 +53,8 @@ export interface Lancamento extends Base {
   tags?: string[]
   /** esta entrada devolve (parte de) um gasto: abate da categoria dele e não conta como renda */
   reembolsoDe?: string
+  /** true: não soma em entradas nem em saídas (o dinheiro só passou por aqui); false: a pessoa mandou contar. O saldo não muda. */
+  fora?: boolean
   /** pagamento ou recebimento desta dívida */
   dividaId?: string
   /** dividendo ou rendimento pago por este investimento */
@@ -204,6 +206,8 @@ export interface Settings {
   /** tamanho da letra: 1 = normal */
   letra?: number
   contaPadrao?: string
+  /** o cartão conta como gasto no dia em que a fatura é paga, e não em cada compra */
+  faturaPaga?: boolean
   /** gastos de um toque */
   favoritos?: Favorito[]
   /** arredonda cada gasto e guarda a diferença num envelope */

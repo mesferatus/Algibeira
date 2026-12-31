@@ -34,10 +34,10 @@ const mensal = (d: Data, l: Lancamento) => d.lancamentos.some(x => x !== l && x.
  */
 export function previsao(d: Data, hoje = today()) {
   const mes = mesDe(hoje), dia = Number(hoje.slice(8)), faltam = ultimoDia(mes) - dia, saiu = gastoAte(d, mes, hoje)
-  const soltos = d.lancamentos.filter(l => l.tipo === 'gasto' && !l.compromissoId && !l.parcela && l.data > mais(hoje, -30) && l.data <= hoje), valores = soltos.map(l => l.valor).sort((a, b) => a - b), meio = valores[valores.length >> 1] ?? 0
+  const soltos = liquidos(d).filter(l => l.tipo === 'gasto' && !l.compromissoId && !l.parcela && l.data > mais(hoje, -30) && l.data <= hoje), valores = soltos.map(l => l.valor).sort((a, b) => a - b), meio = valores[valores.length >> 1] ?? 0
   // aluguel, IPVA, um móvel: um gasto muito maior que o de costume acontece uma vez, não um pouco por dia
   const solto = soma(soltos.filter(l => l.valor < meio * 8 || soltos.length < 3 && !mensal(d, l)), l => l.valor)
-  const jaMarcadas = soma(d.lancamentos.filter(l => l.tipo === 'gasto' && l.data > hoje && mesDe(l.data) === mes), l => l.valor)
+  const jaMarcadas = soma(liquidos(d).filter(l => l.tipo === 'gasto' && l.data > hoje && mesDe(l.data) === mes), l => l.valor)
   const contas = soma(agenda(d, diaNoMes(mes, 1), diaNoMes(mes, 31), 'pagar').filter(v => !v.pago && !v.c.cartaoId), v => v.valor)
   return { saiu, contas: contas + jaMarcadas, ritmo: Math.round(solto / 30 * faltam), total: saiu + contas + jaMarcadas + Math.round(solto / 30 * faltam) }
 }

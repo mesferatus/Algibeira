@@ -1,11 +1,11 @@
 /* O resumo que o Gibi lê em voz alta: frases curtas, sem símbolos. */
 import type { Data } from './types'
-import { emAberto, gastoAte, livreAgora, mesDe, orcamento } from './contas'
+import { liquidos, emAberto, gastoAte, livreAgora, mesDe, orcamento } from './contas'
 import { daCasa, habitosDeHoje } from './rotina'
 import { daysBetween, iso } from './date'
 
 export function resumoFalado(d: Data, brl: (v: number) => string, agora = new Date()): string {
-  const hoje = iso(agora), h = agora.getHours(), nome = d.settings.userName.split(' ')[0], livre = livreAgora(d, hoje), quieto = !!d.settings.discreto, ab = emAberto(d, 3, hoje), venc = ab.filter(v => v.ref < hoje), prox = ab.filter(v => v.ref >= hoje).slice(0, 4), o = orcamento(d, mesDe(hoje)), gastoHoje = d.lancamentos.filter(l => l.tipo === 'gasto' && l.data === hoje).reduce((s, l) => s + l.valor, 0)
+  const hoje = iso(agora), h = agora.getHours(), nome = d.settings.userName.split(' ')[0], livre = livreAgora(d, hoje), quieto = !!d.settings.discreto, ab = emAberto(d, 3, hoje), venc = ab.filter(v => v.ref < hoje), prox = ab.filter(v => v.ref >= hoje).slice(0, 4), o = orcamento(d, mesDe(hoje)), gastoHoje = liquidos(d).filter(l => l.tipo === 'gasto' && l.data === hoje).reduce((s, l) => s + l.valor, 0)
   const v = (c: number) => brl(c).replace(/^-?R\$\s?/, '').replace(/\./g, '').replace(/,00$/, '') + ' reais', dia = (ref: string) => { const n = daysBetween(hoje, ref); return n === 0 ? 'hoje' : n === 1 ? 'amanhã' : `em ${n} dias` }, lista = (xs: string[]) => xs.length > 1 ? `${xs.slice(0, -1).join(', ')} e ${xs.at(-1)}` : xs[0] ?? ''
   const casa = daCasa(d, hoje).filter(c => c.faltam <= 0).map(c => c.c.nome.toLowerCase()), hab = habitosDeHoje(d, hoje).filter(x => !x.dias.includes(hoje)).length, passou = o.itens.filter(i => i.nivel === 'passou').map(i => i.cat.nome)
   return [

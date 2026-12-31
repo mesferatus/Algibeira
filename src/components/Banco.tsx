@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useBrl, useStore } from '../lib/store'
-import { alinhar, arrumar, atualizarBanco, carregarBanco, chegou, desligarBanco, desviado, disseGuardado, guardadoAntes, estadoBanco, faltaGuardado, guardadoCerto, horaDeBuscar, lerItens, ligarBanco, ligarCorrente, mudarBanco, novos, ouvirBanco, puxarTudo, soltas } from '../lib/banco'
-import { naConta } from '../lib/contas'
+import { soRenda, alinhar, arrumar, atualizarBanco, carregarBanco, chegou, desligarBanco, desviado, disseGuardado, guardadoAntes, estadoBanco, faltaGuardado, guardadoCerto, horaDeBuscar, lerItens, ligarBanco, ligarCorrente, mudarBanco, novos, ouvirBanco, puxarTudo, soltas } from '../lib/banco'
+import { contarFatura, naConta } from '../lib/contas'
 import { listBackups, makeBackup } from '../lib/backup'
 import { logErro } from '../lib/diag'
 import { irPara } from '../lib/nav'
@@ -37,6 +37,14 @@ export function BancoSozinho() {
       const certo = estadoBanco().b; if (certo) mudar(d => arrumar(d, certo, fora, valor), 'Saldo corrigido pelo banco ✓')
     })().catch(e => logErro('arrumar banco', e)).finally(() => { mexendo.current = false })
   }, [data, b, ocupado]) // eslint-disable-line react-hooks/exhaustive-deps
+  // o que o banco mostrou e não é renda sai das entradas, e a fatura passa a contar quando é paga: uma vez, com cópia e Desfazer
+  useEffect(() => {
+    if (!b?.acertado || b.limpo || ocupado || mexendo.current || desviado(data, b)) return
+    mexendo.current = true; void (async () => {
+      await atualizarBanco(agora); await makeBackup(agora(), true); await mudarBanco({ limpo: true })
+      const certo = estadoBanco().b; if (certo) mudar(d => soRenda(d, certo), 'Entradas e saídas acertadas pelo banco ✓')
+    })().catch(e => logErro('acertar entradas', e)).finally(() => { mexendo.current = false })
+  }, [data, b, ocupado]) // eslint-disable-line react-hooks/exhaustive-deps
   // o saldo segue o do banco, mesmo com lançamentos esperando conferência: quando entram, ele é acertado de novo
   useEffect(() => { if (b?.acertado && b.em && Date.now() - b.em < 36 * 3_600_000 && alinhar(agora(), b) !== agora()) deOutro(d => alinhar(d, b)) }, [b?.em, b?.acertado]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -65,7 +73,7 @@ export function FaixaBanco() {
 }
 
 export function AjusteBanco() {
-  const { data, agora, toast } = useStore(), brl = useBrl(), { abrir } = useEditores(), { b, ocupado, n } = useNovos(), acertar = useAcerto()
+  const { data, agora, mudar, toast } = useStore(), brl = useBrl(), { abrir } = useEditores(), { b, ocupado, n } = useNovos(), acertar = useAcerto()
   const [id, setId] = useState(''), [segredo, setSegredo] = useState(''), [itens, setItens] = useState(''), [erro, setErro] = useState(''), [trocar, setTrocar] = useState(false), codigos = lerItens(itens)
   const ligar = async () => { setErro(''); try { const veio = await ligarBanco(id || b?.id || '', segredo || b?.segredo || '', codigos.length ? codigos : b?.itens ?? [], agora()); setId(''); setSegredo(''); setItens(''); setTrocar(false); toast(veio ? 'Banco ligado ✓' : 'Chaves guardadas. Falta liberar o banco') } catch (e) { setErro((e as Error).message) } }
   const campos = <form className="pilha" onSubmit={e => { e.preventDefault(); void ligar() }}>
@@ -89,6 +97,7 @@ export function AjusteBanco() {
       return <div key={c.id} className="field"><label htmlFor={`bc-${c.id}`}>{c.nome}</label><EscolheConta id={`bc-${c.id}`} d={data} valor={conta ? c.para : ''} vazio="Não usar" onChange={para => void mudarBanco({ contas: b.contas.map(x => x.id === c.id ? { ...x, para } : x) })} />
         {app !== undefined && c.saldo !== undefined && <small className="muted">No banco {brl(c.saldo)}{app === c.saldo ? ', igual ao app ✓' : ` · no app ${brl(app)}`}</small>}
         {c.cartao && c.saldo !== undefined && <small className="muted">A pagar no banco {brl(c.saldo)}{conta ? ` · no app ${brl(-naConta(data, conta.id))}` : ''}</small>}</div> })}
+    {data.contas.some(c => c.tipo === 'cartao') && <label className="marca"><input type="checkbox" checked={!!data.settings.faturaPaga} onChange={e => { const sim = e.target.checked; mudar(d => contarFatura(d, sim), sim ? 'A fatura conta no dia em que é paga ✓' : 'Cada compra do cartão conta no dia dela ✓') }} /> Contar o cartão só quando pago a fatura</label>}
     {b.acertado && <div className="row"><Btn variant="sm soft" disabled={ocupado} onClick={() => void acertar()}>Acertar tudo de novo</Btn></div>}
     {trocar ? campos : <div className="row wrap"><Btn variant="sm soft" onClick={() => setTrocar(true)}>Trocar chaves ou bancos</Btn><Btn variant="sm ghost" onClick={async () => { if (await confirmar('Desligar o banco? As chaves saem deste aparelho. O que já entrou no app fica.', { ok: 'Desligar' })) { await desligarBanco(); toast('Banco desligado') } }}>Desligar</Btn></div>}</>
 }

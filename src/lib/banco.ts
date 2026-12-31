@@ -7,15 +7,15 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core'
 import { guardar, pegar } from './cofre'
 import { kvDel } from './idb'
-import { contaDoEnvelope, doDiaADia, guardadoDaConta, mais, naConta, saldoConta, temFatura } from './contas'
+import { contaDoEnvelope, contarFatura, doDiaADia, guardadoDaConta, mais, naConta, saldoConta, temFatura } from './contas'
 import { daysBetween, today } from './date'
 import { plano } from './frase'
-import { cofrinho, preparar, type Achado, type Linha } from './extrato'
+import { cofrinho, naoEntra, porNoApp, preparar, type Achado, type Linha } from './extrato'
 import { removerVarios } from './remover'
 import type { Conta, Data, Lancamento } from './types'
 
 export interface ContaBanco { id: string; item: string; nome: string; cartao: boolean; saldo?: number; /** quando o banco mandou este saldo */ ate?: number; /** investimentos: de que ele é feito */ partes?: { id: string; v: number; acao?: boolean }[]; /** banco e número: a mesma conta em duas conexões entra uma vez só */ chave?: string; repete?: boolean; /** conta do app que recebe os lançamentos; vazio = não usar */ para: string }
-export interface Banco { id: string; segredo: string; itens: string[]; contas: ContaBanco[]; desde: string; linhas: (Linha & { origem: string })[]; /** já conferidos: não voltam a ser oferecidos */ vistos: string[]; em?: number; tentou?: number; erro?: string; /** a pessoa já acertou o app pelo banco: daí em diante o saldo segue o de lá */ acertado?: boolean; /** já corrigiu sozinho a conta errada uma vez: se a pessoa desfez, não insiste */ arrumou?: boolean; /** a pessoa já disse quanto tem guardado no banco */ guardado?: boolean; /** aplicações que não são cofrinho */ foraCofre?: string[]; /** formato em que as contas foram lidas */ v?: number; /** contas do app que a pessoa disse que são outras, e não a do banco */ separadas?: string[] }
+export interface Banco { id: string; segredo: string; itens: string[]; contas: ContaBanco[]; desde: string; linhas: (Linha & { origem: string })[]; /** já conferidos: não voltam a ser oferecidos */ vistos: string[]; em?: number; tentou?: number; erro?: string; /** a pessoa já acertou o app pelo banco: daí em diante o saldo segue o de lá */ acertado?: boolean; /** já corrigiu sozinho a conta errada uma vez: se a pessoa desfez, não insiste */ arrumou?: boolean; /** a pessoa já disse quanto tem guardado no banco */ guardado?: boolean; /** aplicações que não são cofrinho */ foraCofre?: string[]; /** formato em que as contas foram lidas */ v?: number; /** já tirou das entradas o que não é renda */ limpo?: boolean; /** contas do app que a pessoa disse que são outras, e não a do banco */ separadas?: string[] }
 
 /** muda quando a leitura do banco muda: quem já ligou busca de novo ao abrir */
 const FORMATO = 2
@@ -306,9 +306,21 @@ export function alinhar(d: Data, b: Banco, hoje = today()): Data {
 /** Puxar um ano de idas ao cofrinho não muda quanto ele tem hoje: sem o saldo do banco para conferir, vale o que o app já mostrava. */
 export const manterCofrinho = (antes: Data, d: Data, b: Banco, hoje = today()): Data => { const id = cofrinho(d); if (!id || b.contas.some(c => c.para === id && c.saldo)) return d; const falta = saldoConta(antes, id, hoje) - saldoConta(d, id, hoje); return falta ? { ...d, contas: d.contas.map(c => c.id === id ? { ...c, saldoInicial: c.saldoInicial + falta } : c) } : d }
 /** veio do banco e a pessoa não disse o que foi */
-const soMudou = (l: Lancamento) => !!l.fit?.startsWith(MARCA) && !l.categoriaId && !l.obs && !l.compromissoId && !l.dividaId && !l.investimentoId && !l.reembolsoDe
+const solto = (l: Lancamento) => !!l.fit?.startsWith(MARCA) && !l.compromissoId && !l.dividaId && !l.investimentoId && !l.reembolsoDe
+const soMudou = (l: Lancamento) => solto(l) && !l.categoriaId && !l.obs
 /** ida ao cofrinho e fatura paga que entraram como gasto viram transferência */
-export const comDestino = (d: Data, xs: Achado[]): Data => { const vai = new Map(xs.filter(x => x.ja && x.iria && x.ja.tipo !== 'transferencia' && soMudou(x.ja)).map(x => [x.ja!.id, x])); return vai.size ? { ...d, lancamentos: d.lancamentos.map(l => { const x = vai.get(l.id); return x ? { ...l, tipo: 'transferencia' as const, contaId: x.valor < 0 ? x.conta : x.iria!, paraContaId: x.valor < 0 ? x.iria! : x.conta } : l }) } : d }
+export const comDestino = (d: Data, xs: Achado[]): Data => { const vai = new Map(xs.filter(x => x.ja && x.iria && x.ja.tipo !== 'transferencia' && solto(x.ja)).map(x => [x.ja!.id, x])); return vai.size ? { ...d, lancamentos: d.lancamentos.map(l => { const x = vai.get(l.id); return x ? { ...l, tipo: 'transferencia' as const, categoriaId: undefined, contaId: x.valor < 0 ? x.conta : x.iria!, paraContaId: x.valor < 0 ? x.iria! : x.conta } : l }) } : d }
+/** Tira das entradas o que não é renda: resgate, devolução, Pix que só passou pela conta e o que o app tem e o banco não. Nada é apagado e o saldo não muda. Com o cartão ligado, a fatura conta quando é paga. */
+export function soRenda(d: Data, b: Banco, hoje = today()): Data {
+  // fatura paga e ida ao cofrinho que o app ainda não tem entram agora: sem elas, a fatura não contaria
+  const xs = chegou(d, b), v = manterCofrinho(d, porNoApp(comDestino(d, xs), xs.filter(x => !x.ja && x.destino).map(x => ({ ...x, pagar: x.paga?.certo })), xs.filter(x => x.ja)), b, hoje), casados = new Map(chegou(v, b).filter(x => x.ja).map(x => [x.ja!.id, x])), de = new Map([...new Set(b.contas.filter(c => !c.cartao && !c.repete && c.para).map(c => c.para))].map(p => [p, periodo(b, p)?.de]))
+  const r: Data = { ...v, lancamentos: v.lancamentos.map(l => {
+    const ini = de.get(l.contaId); if (l.tipo !== 'entrada' || !ini) return l
+    const x = casados.get(l.id), p = x ? naoEntra(v, l, x) : l.fora === undefined && l.data >= ini && l.data <= hoje && !l.reembolsoDe ? { fora: true } : {}
+    return Object.keys(p).length ? { ...l, ...p } : l
+  }) }
+  return alinhar(b.contas.some(c => c.cartao && c.para) ? contarFatura(r, true) : r, b, hoje)
+}
 /** já anotado à mão: fica com o dia do banco */
 export const comDiaDoBanco = (d: Data, xs: Achado[]): Data => { const dia = new Map(xs.filter(x => x.ja && !x.ja.fit && x.ja.data !== x.data).map(x => [x.ja!.id, x.data])); return dia.size ? { ...d, lancamentos: d.lancamentos.map(l => dia.has(l.id) ? { ...l, data: dia.get(l.id)! } : l) } : d }
 

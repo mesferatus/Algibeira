@@ -1,6 +1,6 @@
 /* As linhas do recibo do dia. */
 import type { Data } from './types'
-import { emAberto, gastoAte, guardadoTotal, livreAgora, mais, mesDe, nasContas, orcamento, agenda } from './contas'
+import { liquidos, emAberto, gastoAte, guardadoTotal, livreAgora, mais, mesDe, nasContas, orcamento, agenda } from './contas'
 import { daCasa, habitosDeHoje } from './rotina'
 import { gibiLevel } from './niveis'
 import { WD, fmt, iso, parse } from './date'
@@ -13,7 +13,7 @@ const barra = (pct: number, n = 12) => { const x = Math.max(0, Math.min(n, Math.
 
 export function linhasDoRecibo(d: Data, brl: (v: number) => string, agora = new Date()): Linha[] {
   const hoje = iso(agora), mes = mesDe(hoje), l = (t: string): Linha => ({ k: 'l', t }), sub = (t: string): Linha => ({ k: 'sub', t }), h = (t: string): Linha => ({ k: 'h', t }), sep: Linha = { k: 'sep', t: '' }
-  const dia = d.lancamentos.filter(x => x.data === hoje), gastos = dia.filter(x => x.tipo === 'gasto'), entradas = dia.filter(x => x.tipo === 'entrada'), soma = (xs: { valor: number }[]) => xs.reduce((s, x) => s + x.valor, 0)
+  const dia = liquidos(d).filter(x => x.data === hoje), gastos = dia.filter(x => x.tipo === 'gasto'), entradas = dia.filter(x => x.tipo === 'entrada'), soma = (xs: { valor: number }[]) => xs.reduce((s, x) => s + x.valor, 0)
   const vencidas = emAberto(d, 0, hoje).filter(v => v.ref < hoje), hojeV = agenda(d, hoje, hoje).filter(v => !v.pago), prox = emAberto(d, 7, hoje).filter(v => v.ref > hoje), o = orcamento(d, mes), livre = livreAgora(d, hoje)
   const lista = d.itens.filter(i => i.lista !== 'desejos' && !i.feito), casa = daCasa(d, hoje).filter(c => c.faltam <= 0), hab = habitosDeHoje(d, hoje), lv = gibiLevel(d.settings.gibiXp)
   const n = Math.floor((parse(hoje).getTime() - new Date(agora.getFullYear(), 0, 0).getTime()) / 864e5), ola = agora.getHours() < 12 ? 'Bom dia' : agora.getHours() < 18 ? 'Boa tarde' : 'Boa noite', nome = d.settings.userName.split(' ')[0]
@@ -29,7 +29,7 @@ export function linhasDoRecibo(d: Data, brl: (v: number) => string, agora = new 
     h('PRÓXIMOS 7 DIAS'), ...(prox.length ? prox.slice(0, 6).map(v => l(pontos(`${fmt(v.ref)} ${v.c.nome}`, brl(v.valor)))) : [l('semana livre de contas ☕')]),
     ...(lista.length ? [sep, h('COMPRAR'), ...lista.slice(0, 8).map(i => l(`[ ] ${i.nome}${i.lista === 'urgentes' ? ' ⏰' : ''}`)), ...(lista.length > 8 ? [sub(`    e mais ${lista.length - 8}`)] : [])] : []),
     ...(casa.length || hab.length ? [sep, h('CASA E HÁBITOS'), ...casa.map(c => l(`[ ] ${c.c.nome}`)), ...hab.map(x => l(`[${x.dias.includes(hoje) ? '✓' : ' '}] ${x.nome}`))] : []), sep,
-    h('ONTEM'), l(pontos('Gastei', brl(soma(d.lancamentos.filter(x => x.tipo === 'gasto' && x.data === mais(hoje, -1)))))), sep,
+    h('ONTEM'), l(pontos('Gastei', brl(soma(liquidos(d).filter(x => x.tipo === 'gasto' && x.data === mais(hoje, -1)))))), sep,
     l(pontos(`Gibi nível ${lv.n}`, lv.name.replace('Gibi ', ''))), l(`${barra(lv.pct)} ${lv.pct}%`), sep,
     { k: 'small', t: FRASES[agora.getDate() % FRASES.length] }, { k: 'code', t: '|| ||| | |||| || | ||| |' }, { k: 'small', t: 'volte sempre ✿ Gibi 👛' },
   ]

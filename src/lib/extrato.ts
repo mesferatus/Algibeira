@@ -104,15 +104,29 @@ function contaPaga(contas: Vencimento[], usadas: Set<string>, x: Linha, n: strin
     .sort((a, b) => Number(b.certo) - Number(a.certo) || Number(b.igual) - Number(a.igual) || dist(a.v) - dist(b.v))
   return xs[0] && { v: xs[0].v, certo: xs[0].certo }
 }
+/** Entrada do banco que não é renda: resgate, devolução e Pix de alguém que não é um recebimento cadastrado, nem se repete, nem a pessoa já mandou contar. */
+export function naoEntra(d: Data, l: Lancamento, x?: Linha & { interno?: boolean }): Partial<Lancamento> {
+  if (l.tipo !== 'entrada' || l.fora !== undefined || l.reembolsoDe || l.compromissoId || l.dividaId || l.proventoDe) return {}
+  const n = plano(l.descricao); if (x?.interno) return { fora: true }
+  if (/devol|estorn/.test(n)) {
+    const pagos = new Set(d.lancamentos.map(y => y.reembolsoDe)), g = d.lancamentos.filter(y => y.tipo === 'gasto' && y.contaId === l.contaId && y.valor === l.valor && y.data <= l.data && daysBetween(y.data, l.data) <= 30 && !pagos.has(y.id)).sort((a, b) => b.data.localeCompare(a.data))[0]
+    return g ? { reembolsoDe: g.id } : { fora: true }
+  }
+  if (!/\bpix\b/.test(n) || x?.pista === 'salario') return {}
+  const vale = d.compromissos.some(c => c.direcao === 'receber' && c.valor === l.valor) || d.lancamentos.some(y => y !== l && y.tipo === 'entrada' && (y.fora === false && plano(y.descricao) === n || !y.fora && y.contaId === l.contaId && y.valor === l.valor && y.data.slice(0, 7) !== l.data.slice(0, 7)))
+  return vale ? {} : { fora: true }
+}
 export const virarLancamento = (x: Achado, contaId: string, id: string): Lancamento => ({ id, tipo: x.valor < 0 ? 'gasto' : 'entrada', valor: Math.abs(x.valor), data: x.data, descricao: x.descricao, contaId, categoriaId: x.categoriaId, fit: x.fit, ...(x.obs ? { obs: x.obs } : {}), criadoEm: new Date().toISOString() })
 /** Põe no app o que foi escolhido: conta cadastrada é dada como paga (fatura vira transferência); o resto entra como lançamento. O que já existia só ganha o código do banco. */
 export function porNoApp(d: Data, xs: (Achado & { pagar?: boolean })[], ja: Achado[] = []): Data {
   const marca = new Map(ja.filter(x => x.ja && x.fit && x.ja.fit !== x.fit && (!x.ja.fit || x.fit.startsWith('pg:'))).map(x => [x.ja!.id, x.fit!]))
-  let r: Data = marca.size ? { ...d, lancamentos: d.lancamentos.map(l => marca.has(l.id) ? { ...l, fit: marca.get(l.id) } : l) } : d
+  let r: Data = marca.size ? { ...d, lancamentos: d.lancamentos.map(l => marca.has(l.id) ? { ...l, fit: marca.get(l.id), ...(l.fora && !l.fit ? { fora: undefined } : {}) } : l) } : d
+  const chegaram = new Map<string, Achado>()
   for (const x of xs) {
     if (x.pagar && x.paga) { const p = quitar(r, x.paga.v, Math.abs(x.valor), x.conta, x.data); if (p !== r) { const novo = p.lancamentos[p.lancamentos.length - 1]; r = { ...p, lancamentos: p.lancamentos.map(l => l === novo ? { ...l, fit: x.fit, ...(x.obs ? { obs: x.obs } : {}) } : l) }; continue } }
     const l = virarLancamento(x, x.conta, uid()), sai = x.valor < 0
-    r = { ...r, lancamentos: [...r.lancamentos, x.destino ? { ...l, tipo: 'transferencia', categoriaId: undefined, contaId: sai ? x.conta : x.destino, paraContaId: sai ? x.destino : x.conta } : l] }
+    r = { ...r, lancamentos: [...r.lancamentos, x.destino ? { ...l, tipo: 'transferencia', categoriaId: undefined, contaId: sai ? x.conta : x.destino, paraContaId: sai ? x.destino : x.conta } : l] }; if (!x.destino && x.fit?.startsWith('pg:')) chegaram.set(l.id, x)
   }
-  return r
+  // só no fim: a devolução pode chegar antes do gasto que ela devolve
+  return chegaram.size ? { ...r, lancamentos: r.lancamentos.map(l => { const x = chegaram.get(l.id); return x ? { ...l, ...naoEntra(r, l, x) } : l }) } : r
 }

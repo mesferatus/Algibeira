@@ -62,21 +62,31 @@ export function comAporte(i: Investimento, data: string, valor: number, cotas = 
 }
 
 // ---------------- mês ----------------
-const guardaLiq = new WeakMap<Lancamento[], { n: number; xs: Lancamento[] }>(), guardaMes = new WeakMap<Lancamento[], { n: number; ix: Map<string, Lancamento[]> }>()
-/** os lançamentos com o reembolso já abatido do gasto; a entrada do reembolso só conta o que passar do valor dele */
-export function liquidos(d: Data): Lancamento[] {
-  const pronto = guardaLiq.get(d.lancamentos); if (pronto?.n === d.lancamentos.length) return pronto.xs
+type Guarda<T> = { n: number; c: Data['contas']; f?: boolean; x: T }
+const guardaLiq = new WeakMap<Lancamento[], Guarda<Lancamento[]>>(), guardaMes = new WeakMap<Lancamento[], Guarda<Map<string, Lancamento[]>>>()
+const lembra = <T,>(g: WeakMap<Lancamento[], Guarda<T>>, d: Data, faz: () => T): T => { const p = g.get(d.lancamentos), f = d.settings.faturaPaga; if (p && p.n === d.lancamentos.length && p.c === d.contas && p.f === f) return p.x; const x = faz(); g.set(d.lancamentos, { n: d.lancamentos.length, c: d.contas, f, x }); return x }
+/** categoria da fatura paga, quando o cartão conta no pagamento */
+export const CAT_FATURA = 'fatura-cartao'
+/**
+ * O que conta em entradas e saídas:
+ *  • o reembolso abate do gasto, e só conta o que passar do valor dele;
+ *  • o que a pessoa marcou para não contar fica de fora, e dinheiro que entra no cartão nunca é renda;
+ *  • com `faturaPaga`, o gasto do cartão é a fatura, no dia em que sai da conta, e não cada compra.
+ */
+export const liquidos = (d: Data): Lancamento[] => lembra(guardaLiq, d, () => {
   const gastos = new Map(d.lancamentos.filter(l => l.tipo === 'gasto').map(l => [l.id, l])), volta = new Map<string, number>(), sobra = new Map<string, number>()
   for (const l of d.lancamentos) { const g = l.tipo === 'entrada' && l.reembolsoDe ? gastos.get(l.reembolsoDe) : undefined; if (!g) continue; const usa = Math.min(l.valor, g.valor - (volta.get(g.id) ?? 0)); volta.set(g.id, (volta.get(g.id) ?? 0) + usa); sobra.set(l.id, l.valor - usa) }
-  const n = volta.size ? d.lancamentos.map(l => volta.has(l.id) ? { ...l, valor: l.valor - volta.get(l.id)! } : sobra.has(l.id) ? { ...l, valor: sobra.get(l.id)! } : l).filter(l => l.valor > 0) : d.lancamentos
-  guardaLiq.set(d.lancamentos, { n: d.lancamentos.length, xs: n }); return n
-}
+  const xs = volta.size ? d.lancamentos.map(l => volta.has(l.id) ? { ...l, valor: l.valor - volta.get(l.id)! } : sobra.has(l.id) ? { ...l, valor: sobra.get(l.id)! } : l).filter(l => l.valor > 0) : d.lancamentos
+  const cartao = new Set(d.contas.filter(c => c.tipo === 'cartao').map(c => c.id)), paga = d.settings.faturaPaga
+  return xs.flatMap((l): Lancamento[] => l.fora || cartao.has(l.contaId) && (l.tipo === 'entrada' || paga && l.tipo === 'gasto') ? []
+    : paga && l.tipo === 'transferencia' && l.contaId && l.paraContaId && cartao.has(l.paraContaId) && !cartao.has(l.contaId) ? [{ ...l, tipo: 'gasto', categoriaId: CAT_FATURA }] : [l])
+})
 /** lançamentos do mês; o índice por mês é montado uma vez por versão dos dados, para anos de uso não pesarem */
 export function doMes(d: Data, mes: string, tipo?: Lancamento['tipo']) {
-  const pronto = guardaMes.get(d.lancamentos); let ix = pronto?.n === d.lancamentos.length ? pronto.ix : undefined
-  if (!ix) { ix = new Map(); for (const l of liquidos(d)) { const m = mesDe(l.data), v = ix.get(m); if (v) v.push(l); else ix.set(m, [l]) } guardaMes.set(d.lancamentos, { n: d.lancamentos.length, ix }) }
-  const xs = ix.get(mes) ?? []; return tipo ? xs.filter(l => l.tipo === tipo) : [...xs]
+  const xs = lembra(guardaMes, d, () => { const ix = new Map<string, Lancamento[]>(); for (const l of liquidos(d)) { const m = mesDe(l.data), v = ix.get(m); if (v) v.push(l); else ix.set(m, [l]) } return ix }).get(mes) ?? []; return tipo ? xs.filter(l => l.tipo === tipo) : [...xs]
 }
+/** liga ou desliga o cartão contando no pagamento */
+export const contarFatura = (d: Data, sim: boolean): Data => ({ ...d, settings: { ...d.settings, faturaPaga: sim || undefined }, categorias: !sim || d.categorias.some(c => c.id === CAT_FATURA) ? d.categorias : [...d.categorias, { id: CAT_FATURA, nome: 'Fatura do cartão', icone: '💳', cor: '#8b7fb8', tipo: 'gasto' }] })
 export const gastoAte = (d: Data, mes: string, ate = '9999') => soma(doMes(d, mes, 'gasto').filter(l => l.data <= ate), l => l.valor)
 export const entrouNoMes = (d: Data, mes: string, ate = '9999') => soma(doMes(d, mes, 'entrada').filter(l => l.data <= ate), l => l.valor)
 /** gasto do mês até hoje e no mesmo dia do mês passado */

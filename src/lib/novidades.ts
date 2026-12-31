@@ -1,5 +1,10 @@
 /** O que mudou em cada versão, da mais nova para a mais antiga. */
 export const NOVIDADES: { id: string; itens: [string, string][] }[] = [
+  { id: '2026-12-31d', itens: [
+    ['💰', 'Entrou só conta o que é seu de verdade: resgate, devolução, dinheiro que entra no cartão e Pix que não é recebimento cadastrado ficam de fora'],
+    ['💳', 'A fatura do cartão conta como gasto no dia em que você paga, sem somar as compras de novo'],
+    ['👆', 'Em Dinheiro, toque em Entrou ou Saiu para ver o que foi somado e tirar ou pôr de volta'],
+  ] },
   { id: '2026-12-31c', itens: [
     ['🏦', 'O app corrige sozinho quando o banco cai na conta errada: acerta o saldo e tira os repetidos, com cópia antes e Desfazer'],
     ['🧾', 'Aplicação, cofrinho e fatura paga não contam mais como gasto'],

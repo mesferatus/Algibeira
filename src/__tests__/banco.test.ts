@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { foraDosCofres, guardadoCerto, faltaGuardado, arrumar, desviado, devolver, guardadoAntes, alinhar, buscar, chegou, comDiaDoBanco, diaDaqui, explicarErro, ErroBanco, estadoBanco, horaDeBuscar, juntarContas, lerItens, lerTransacao, ligarBanco, manterCofrinho, novos, palpite, periodo, pistaDe, sobras, soltas, type Banco } from '../lib/banco'
+import { soRenda, foraDosCofres, guardadoCerto, faltaGuardado, arrumar, desviado, devolver, guardadoAntes, alinhar, buscar, chegou, comDiaDoBanco, diaDaqui, explicarErro, ErroBanco, estadoBanco, horaDeBuscar, juntarContas, lerItens, lerTransacao, ligarBanco, manterCofrinho, novos, palpite, periodo, pistaDe, sobras, soltas, type Banco } from '../lib/banco'
 import { lerExtrato, porNoApp, preparar } from '../lib/extrato'
-import { guardadoTotal, naConta, nasContas, saldoConta } from '../lib/contas'
+import { entrouNoMes, gastoAte, liquidos, guardadoTotal, naConta, nasContas, saldoConta } from '../lib/contas'
 import { vazio } from '../lib/padrao'
 import type { Compromisso, Conta, Data } from '../lib/types'
 
@@ -187,4 +187,25 @@ describe('deixar o app igual ao banco', () => {
     expect((await buscar(banco({ contas: [] }), d, HOJE)).contas).toMatchObject([{ id: 'ac', para: 'c' }, { nome: 'Cofrinhos no banco', saldo: 1250, para: 'p' }, { nome: 'Investimentos no banco', saldo: 9900, para: '' }]); vi.unstubAllGlobals()
   })
   it('o que já estava anotado fica com o dia do banco', () => { const d = base(); d.lancamentos = [l('m', 2000, '2026-05-08')]; const xs = chegou(d, b()); expect(comDiaDoBanco(d, xs).lancamentos[0].data).toBe('2026-05-10') })
+})
+
+describe('o que conta como entrada e saída', () => {
+  const M = '2026-05', renda: Compromisso = { id: 'ajuda', nome: 'Ajuda', direcao: 'receber', valor: 80000, inicio: '2026-06-01', repete: 'mensal' }
+  const ls = () => [...linhas(tx('sal', 900, { description: 'Pagamento de salário', category: 'Salary' }), tx('ajuda', 800, { description: 'Pix recebido Beltrana' }), tx('inv', 2000, { description: 'Pix recebido Fulana' }), tx('ida', -2000, { description: 'APLICACAO COFRINHOS' }), tx('volta', 50.07, { description: 'RESGATE COFRINHOS' }),
+    tx('pix', -40, { description: 'Pix enviado Sicrana', date: '2026-05-04T12:00:00.000Z' }), tx('dev', 40, { description: 'Pix devolvido Sicrana', date: '2026-05-04T13:00:00.000Z' }), tx('fat', -300, { description: 'Pagamento de fatura', category: 'Credit card payment' }), tx('loja', -10, { description: 'Loja' })),
+    ...[tx('c1', 120, { type: 'DEBIT', description: 'Mercado Bom' }), tx('c2', -300, { type: 'CREDIT', description: 'PAGAMENTO COM SALDO', category: 'Credit card payment' })].map(x => ({ ...(lerTransacao(x as Record<string, unknown>, true, HOJE) as Exclude<ReturnType<typeof lerTransacao>, null | 'moeda'>), origem: 'ak' }))]
+  const ligado = () => banco({ acertado: true, em: Date.now(), linhas: ls(), contas: [{ id: 'ac', item: A, nome: 'Nubank', cartao: false, para: 'c', saldo: 100000 }, { id: 'ak', item: A, nome: 'Cartão', cartao: true, para: 'k', saldo: 12000 }] })
+  const com = (): Data => ({ ...base(), contas: [...base().contas, conta('g', 'Cofrinhos', 'poupanca')], compromissos: [renda] })
+  /** como ficou em quem importou nas versões anteriores: tudo virou gasto ou entrada, até com categoria */
+  const antigo = (): Data => ({ ...com(), lancamentos: [...ls().map((x, i) => ({ id: `l${i}`, criadoEm: '2026-05-10', tipo: x.valor < 0 ? 'gasto' as const : 'entrada' as const, valor: Math.abs(x.valor), data: x.data, descricao: x.descricao, contaId: x.origem === 'ak' ? 'k' : 'c', fit: x.fit, categoriaId: x.valor > 0 ? 'outras-entradas' : undefined })), { id: 'solta', criadoEm: '2026-05-10', tipo: 'entrada', valor: 5000, data: '2026-05-12', descricao: 'Resgate à mão', contaId: 'c' }] })
+  const confere = (d: Data) => { expect(entrouNoMes(d, M)).toBe(170000); expect(gastoAte(d, M)).toBe(31000); expect(liquidos(d).filter(l => l.tipo === 'gasto').map(l => l.valor).sort()).toEqual([1000, 30000]) }
+  it('acerta sozinho o que já estava no app, sem apagar nada nem mexer no saldo', () => {
+    const antes = antigo(), d = soRenda(antes, ligado(), HOJE); confere(d); expect(d.lancamentos).toHaveLength(antes.lancamentos.length); expect(naConta(d, 'c', HOJE)).toBe(100000)
+    expect(d.lancamentos.find(l => l.fit === 'pg:dev')!.reembolsoDe).toBe(d.lancamentos.find(l => l.fit === 'pg:pix')!.id)
+    const volta = { ...d, lancamentos: d.lancamentos.map(l => l.fit === 'pg:inv' ? { ...l, fora: false } : l) }; expect(entrouNoMes(volta, M)).toBe(370000); expect(entrouNoMes(soRenda(volta, ligado(), HOJE), M)).toBe(370000)
+  })
+  it('fatura paga que tinha ficado de fora entra', () => { const d = antigo(), x = { ...d, lancamentos: d.lancamentos.filter(l => l.fit !== 'pg:fat') }, b = ligado(); b.vistos = ['pg:fat']; confere(soRenda(x, b, HOJE)) })
+  it('o que chega depois já entra certo', () => { const b = ligado(), d = com(), xs = chegou(d, b), r = porNoApp({ ...d, settings: { ...d.settings, faturaPaga: true } }, xs.filter(x => !x.interno || x.destino)); confere(r); expect(r.lancamentos.find(l => l.fit === 'pg:inv')).toMatchObject({ fora: true }) })
+  it('sem a escolha da fatura, vale cada compra; entrada no cartão nunca é renda', () => { const d = soRenda(antigo(), ligado(), HOJE), x = { ...d, settings: { ...d.settings, faturaPaga: undefined } }; expect(gastoAte(x, M)).toBe(13000); expect(entrouNoMes(x, M)).toBe(170000) })
+  it('anotado à mão fica de fora até o banco confirmar', () => { const d = soRenda(antigo(), ligado(), HOJE); expect(d.lancamentos.find(l => l.id === 'solta')!.fora).toBe(true); const b = ligado(); b.linhas = [...b.linhas, ...linhas(tx('ok', 50, { description: 'Loja devolveu', date: '2026-05-12T12:00:00.000Z' }))]; const xs = chegou(d, b); expect(porNoApp(d, [], xs.filter(x => x.ja)).lancamentos.find(l => l.id === 'solta')).toMatchObject({ fit: 'pg:ok', fora: undefined }) })
 })
