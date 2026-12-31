@@ -36,6 +36,12 @@ echo "ligações com os serviços do Google: $(adb shell dumpsys activity provid
 conferir cupom
 T=120 conferir banco
 sleep 5; timeout 40 adb exec-out screencap -p > saida/reaberto.png
+echo "== aviso do banco vira gasto na hora"
+adb shell cmd notification allow_listener $P/$P.AvisoBanco; sleep 3
+adb shell "cmd notification post -t 'Itaú' um 'Você enviou R\$ 25,90 via Pix para Padaria Exemplo'"; conferir aviso 2590
+# com o app em segundo plano: entra quando a pessoa volta
+adb shell input keyevent KEYCODE_HOME; sleep 3; adb shell "cmd notification post -t 'Itaú' dois 'Você enviou R\$ 31,40 via Pix para Mercado Exemplo'"; adb shell "cmd notification post -t 'Itaú' tres 'Pix agendado de R\$ 77,00 para Ana'"; sleep 3
+adb shell am start -W -n $P/.MainActivity; sleep 3; conferir aviso 3140
 echo "== atalho e compartilhar de outro app"
 timeout 60 adb shell am start -W -n $P/.MainActivity --es atalho gasto; conferir janela 'Novo lançamento'
 timeout 20 adb shell am force-stop $P; iniciar 12 "am start -W -n $P/.MainActivity -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'Comprovante de Pix R\$ 45,90 para Padaria Exemplo'"; conferir janela '45,90'

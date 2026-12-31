@@ -11,6 +11,8 @@ import { acharValor } from '../lib/frase'
 import { cdbPelaConta, emCdb, seguirBanco } from '../lib/investeBanco'
 import type { Conta, Data } from '../lib/types'
 import { comIcones } from '../lib/comIcones'
+import { useAvisos } from './AvisoBanco'
+import { casarAvisos } from '../lib/avisoBanco'
 import { avisar, confirmar, perguntar } from './Dialogo'
 import { useEditores } from './editores'
 import { Campo, EscolheConta } from './campos'
@@ -64,6 +66,8 @@ export function BancoSozinho() {
     mudar(d => alinhar(porNoApp(d, xs.map(x => ({ ...x, pagar: x.paga?.certo })), chegou(d, b).filter(x => x.ja)), b), um ? `${um.descricao}, ${brl(Math.abs(um.valor))}, chegou do banco ✓` : `${plural(xs.length, 'lançamento chegou', 'lançamentos chegaram')} do banco ✓`)
     void conferidos(xs.map(x => x.fit!)).catch(e => logErro('banco', e)).finally(() => { mexendo.current = false })
   }, [data, b, ocupado]) // eslint-disable-line react-hooks/exhaustive-deps
+  // o que entrou pelo aviso do celular vira o lançamento do banco quando ele chega
+  useEffect(() => { if (b?.acertado && !ocupado && casarAvisos(agora(), b, chegou(agora(), b)) !== agora()) deOutro(d => casarAvisos(d, b, chegou(d, b))) }, [data.lancamentos, b, ocupado]) // eslint-disable-line react-hooks/exhaustive-deps
   // o saldo segue o do banco, mesmo com lançamentos esperando conferência: quando entram, ele é acertado de novo
   useEffect(() => { if (b?.acertado && b.em && Date.now() - b.em < 36 * 3_600_000 && igual(agora(), b) !== agora()) deOutro(d => igual(d, b)) }, [b?.em, b?.acertado]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -93,10 +97,10 @@ export function FaixaBanco() {
 
 /** de quando são os dados do banco: o que veio depois ainda não chegou. Se a busca falhou, diz por quê */
 export function SeloBanco() {
-  const { b, ocupado, pedindo } = useBanco(); if (!b?.acertado) return null
+  const { b, ocupado, pedindo } = useBanco(), avisos = useAvisos(); if (!b?.acertado) return null
   const ate = Math.max(0, ...b.contas.map(c => c.ate ?? 0)), t = new Date(ate), hoje = new Date(), ontem = new Date(Date.now() - 86_400_000), hora = t.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
   const dia = t.toDateString() === hoje.toDateString() ? 'hoje' : t.toDateString() === ontem.toDateString() ? 'ontem' : `dia ${t.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}`
-  const texto = ocupado || pedindo ? 'Buscando no banco…' : b.erro ? `Banco: ${b.erro}` : ate ? `Banco até ${dia}, ${hora}. O que veio depois ainda não chegou.` : ''
+  const texto = ocupado || pedindo ? 'Buscando no banco…' : b.erro ? `Banco: ${b.erro}` : ate ? `Banco até ${dia}, ${hora}. ${avisos?.ligado ? 'O que veio depois entra pelo aviso do Itaú.' : 'O que veio depois ainda não chegou.'}` : ''
   return texto ? <div className="sub" role="status" {...{ onClick: () => { lembrarDe('ajustes.abrir', 'bancos'); irPara('ajustes') } }}>{texto}</div> : null
 }
 

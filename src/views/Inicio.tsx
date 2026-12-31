@@ -4,6 +4,7 @@ import { Reorder, motion } from 'framer-motion'
 import { useBrl, useStore } from '../lib/store'
 import { useEditores } from '../components/editores'
 import { Card, CountUp, DoneToggle, Empty, Icon, Modal, Page, plural, useIsMobile } from '../components/ui'
+import { FaixaAvisos } from '../components/AvisoBanco'
 import { FaixaBanco, SeloBanco } from '../components/Banco'
 import { Area, Donut } from '../components/charts'
 import { Barra, LinhaLanc, LinhaVenc, quando } from '../components/linhas'
@@ -98,7 +99,7 @@ export default function Inicio() {
   const troca = (i: number, j: number) => { const o = [...ordem]; [o[i], o[j]] = [o[j], o[i]]; setSettings({ inicioOrdem: o }) }
   return <Page>
     <div className="head home"><div><h1>{ola}{data.settings.userName ? `, ${data.settings.userName}` : ''}</h1><p>{new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' })}</p><p className="frase-dia">“{fraseDoDia()}”</p></div><div className="sp" />{!nativo && !mob && <button className="btn sm ghost no-print" title="Salvar o painel inteiro em PDF" onClick={() => imprimirPainel()}>{comIcones('⬇ ')}PDF do painel</button>}</div>
-    <FaixaBanco />
+    <FaixaBanco /><FaixaAvisos />
     {mob ? <div className="ini-cel">{vence}{hero}{atalhos}{(urgentes.length > 0 || mercado > 0) && comprar}</div> : <div className="dash-top">{vence}<div className="dash-side">{hero}{atalhos}</div></div>}
     {!data.settings.exemplosVistos && data.contas.some(c => c.exemplo) && <div className="exemplo-faixa" role="status"><span>{comIcones('👀 ')}Estes números são <b>inventados</b>, só para explorar. O que você criar fica.</span><button className="btn sm primary" onClick={apagarExemplos}>Apagar exemplos</button><button className="btn sm ghost" onClick={() => setSettings({ exemplosVistos: true })}>Manter</button></div>}
     {!mob && comprar}

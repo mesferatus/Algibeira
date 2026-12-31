@@ -10,7 +10,7 @@ import { kvDel } from './idb'
 import { contaDoEnvelope, contarFatura, doDiaADia, guardadoDaConta, mais, naConta, saldoConta, temFatura } from './contas'
 import { daysBetween, today } from './date'
 import { plano } from './frase'
-import { cofrinho, porNoApp, preparar, separarRenda, type Achado, type Linha } from './extrato'
+import { cofrinho, deAviso, porNoApp, preparar, separarRenda, type Achado, type Linha } from './extrato'
 import { removerVarios } from './remover'
 import type { Conta, Data, Lancamento } from './types'
 
@@ -306,7 +306,7 @@ export function alinhar(d: Data, b: Banco, hoje = today()): Data {
     if (cs.every(c => !c.saldo) && !periodo(b, para)) continue
     // o que o banco já mostrou, ou que foi anotado antes de ele mandar o saldo, já está dentro dele
     const ate = Math.max(...cs.map(c => c.ate ?? b.em ?? 0)), desde = ate ? new Date(ate).toISOString() : ''; noBanco ??= new Set(chegou(d, b).flatMap(x => x.ja ? [x.ja.id] : []))
-    const recente = d.lancamentos.filter(l => !l.fit && l.criadoEm > desde && !noBanco!.has(l.id) && l.data <= hoje && l.data >= mais(hoje, -2) && (l.contaId === para || l.paraContaId === para)).reduce((s, l) => s + (l.contaId === para && l.tipo !== 'entrada' ? -l.valor : l.valor), 0)
+    const recente = d.lancamentos.filter(l => (!l.fit || deAviso(l)) && l.criadoEm > desde && !noBanco!.has(l.id) && l.data <= hoje && l.data >= mais(hoje, -2) && (l.contaId === para || l.paraContaId === para)).reduce((s, l) => s + (l.contaId === para && l.tipo !== 'entrada' ? -l.valor : l.valor), 0)
     const banco = cs.reduce((s, c) => s + c.saldo!, 0) * (conta.tipo === 'cartao' ? -1 : 1), falta = banco + recente - (eCofre(conta) ? saldoConta(d, para, hoje) : naConta(d, para, hoje)); if (falta) novo.set(para, conta.saldoInicial + falta)
   }
   return novo.size ? { ...d, contas: d.contas.map(c => novo.has(c.id) ? { ...c, saldoInicial: novo.get(c.id)! } : c) } : d

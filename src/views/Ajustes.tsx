@@ -6,6 +6,7 @@ import { useBrl, useStore } from '../lib/store'
 import { useEditores } from '../components/editores'
 import { Btn, Page, Seg, plural, useIsMobile } from '../components/ui'
 import { Bolinha, CampoValor, EscolheConta, emArvore } from '../components/campos'
+import { AjusteAvisos } from '../components/AvisoBanco'
 import { AjusteBanco, useBanco } from '../components/Banco'
 import { AjusteNuvem, AjustePasta, useNuvem } from '../components/Nuvem'
 import { chaveDe, decifrar, estaCifrado, salDe, cifrar } from '../lib/cifra'
@@ -151,7 +152,7 @@ export default function Ajustes() {
           <div>{data.contas.map(c => { const v = naConta(data, c.id), g = guardadoDaConta(data, c.id); return <div key={c.id} className="list-row linha"><div className="linha-c" {...clicavel(() => abrir({ k: 'conta', c }))}><Bolinha icone={c.icone} cor={c.cor} /><span className="linha-t"><b>{c.nome}</b><small>{TIPOS_CONTA[c.tipo].nome}{c.arquivada ? ' · arquivada' : ''}{g ? ` · mais ${brl(g)} guardados` : ''}</small></span><b className="num">{c.tipo === 'cartao' ? (v < 0 ? `deve ${brl(-v)}` : brl(v)) : brl(v)}</b></div></div> })}</div>
           <div className="row wrap"><Btn variant="sm soft" onClick={() => abrir({ k: 'conta' })}>+ Conta ou cartão</Btn></div>
           <div className="field"><label htmlFor="aj-padrao">Conta que já vem escolhida nos lançamentos</label><EscolheConta id="aj-padrao" d={data} valor={s.contaPadrao} onChange={v => setSettings({ contaPadrao: v || undefined })} vazio="Automática" /></div></Sec>
-        <Sec id="bancos" {...p} icon="🏦" title="Meus bancos" sub={banco.b ? banco.b.erro ? 'com problema' : `${plural(banco.b.itens.length, 'ligado', 'ligados')}` : 'trazer os gastos sozinho'}><AjusteBanco /></Sec>
+        <Sec id="bancos" {...p} icon="🏦" title="Meus bancos" sub={banco.b ? banco.b.erro ? 'com problema' : `${plural(banco.b.itens.length, 'ligado', 'ligados')}` : 'trazer os gastos sozinho'}><AjusteAvisos /><AjusteBanco /></Sec>
         <Sec id="categorias" {...p} icon="🏷️" title="Categorias" sub={`${data.categorias.length} categorias`}><Seg value={cats} onChange={setCats} options={[{ v: 'gasto', l: 'Gastos' }, { v: 'entrada', l: 'Entradas' }]} />
           <div>{emArvore(data.categorias, cats).map(c => <div key={c.id} className="list-row linha" style={c.pai ? { paddingLeft: 28 } : undefined}><div className="linha-c" {...clicavel(() => abrir({ k: 'categoria', c }))}><Bolinha icone={c.icone} cor={c.cor} /><span className="linha-t"><b>{c.nome}</b></span>{c.orcamento ? <small className="muted">limite {brl(c.orcamento)}</small> : null}</div></div>)}</div>
           <div className="row"><Btn variant="sm soft" onClick={() => abrir({ k: 'categoria', tipo: cats })}>+ Categoria</Btn></div></Sec>

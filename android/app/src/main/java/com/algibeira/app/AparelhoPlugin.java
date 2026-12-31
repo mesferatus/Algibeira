@@ -2,6 +2,7 @@ package com.algibeira.app;
 
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
@@ -14,6 +15,7 @@ import android.print.PrintAttributes;
 import android.print.PrintManager;
 import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
+import android.provider.Settings;
 import android.speech.RecognizerIntent;
 import android.speech.tts.TextToSpeech;
 import android.util.Base64;
@@ -309,6 +311,45 @@ public class AparelhoPlugin extends Plugin {
                 call.reject("não consegui ler a pasta: " + e.getMessage());
             }
         }).start();
+    }
+
+    // ---------------- avisos do banco ----------------
+    static void chegouAviso() {
+        if (vivo != null) vivo.notifyListeners("aviso", new JSObject());
+    }
+
+    @PluginMethod
+    public void avisos(PluginCall call) {
+        call.resolve(new JSObject().put("ligado", AvisoBanco.ligado(getContext())).put("itens", AvisoBanco.lista(getContext())));
+    }
+
+    @PluginMethod
+    public void tirarAvisos(PluginCall call) {
+        try {
+            AvisoBanco.tirar(getContext(), call.getArray("ids"));
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("avisos", e);
+        }
+    }
+
+    /** a tela do Android que libera o acesso às notificações, ou a do app, onde se permite a configuração restrita */
+    @PluginMethod
+    public void liberarAvisos(PluginCall call) {
+        ArrayList<Intent> xs = new ArrayList<>();
+        if (call.getBoolean("app", false)) xs.add(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getContext().getPackageName(), null)));
+        else {
+            if (Build.VERSION.SDK_INT >= 30) xs.add(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, new ComponentName(getContext(), AvisoBanco.class).flattenToString()));
+            xs.add(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"));
+        }
+        for (Intent i : xs) try {
+            getActivity().startActivity(i);
+            call.resolve();
+            return;
+        } catch (Exception e) {
+            // este celular não tem essa tela: tenta a próxima
+        }
+        call.reject("sem a tela de notificações");
     }
 
     // ---------------- widget ----------------

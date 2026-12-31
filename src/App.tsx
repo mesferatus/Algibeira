@@ -15,6 +15,7 @@ import { Novidades, Tour } from './components/Tour'
 import { Lock } from './components/Lock'
 import { BoasVindas } from './components/BoasVindas'
 import { Sincronia } from './components/Nuvem'
+import { AvisosSozinho } from './components/AvisoBanco'
 import { BancoSozinho } from './components/Banco'
 import { Busca } from './components/Busca'
 import { agenda, emAberto, livreAgora, mais as addDias, mesDe, orcamento, totalEnvelope } from './lib/contas'
@@ -316,7 +317,7 @@ function Casca() {
     <Busca aberta={busca} fechar={() => setBusca(false)} ir={irPara} nav={telas} />
     <Leque aberto={leque} fechar={() => setLeque(false)} />
     <Sincronia />
-    {pronto && s.onboarded && <BancoSozinho />}
+    {pronto && s.onboarded && <BancoSozinho />}{pronto && s.onboarded && <AvisosSozinho />}
     <Recibo aberto={recibo} fechar={() => setRecibo(false)} />
     <Modal open={teclas} onClose={() => setTeclas(false)} title="⌨️ Atalhos de teclado"><div className="keys">{ATALHOS.map(([k, l]) => <div key={k} className="key-row"><kbd>{k}</kbd><span>{l}</span></div>)}</div></Modal>
     <Novidades aberta={verNovas} fechar={() => setVerNovas(false)} />

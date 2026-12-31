@@ -55,6 +55,17 @@
             </intent-filter>
         </service>
 
+        <!-- só funciona se a pessoa liberar o acesso às notificações; lê apenas os avisos do Itaú (AvisoBanco.java) -->
+        <service
+            android:name=".AvisoBanco"
+            android:exported="true"
+            android:label="Gasto na hora"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

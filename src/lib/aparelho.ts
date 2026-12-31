@@ -8,12 +8,15 @@ import { emAberto, livreAgora, nasContas } from './contas'
 import { fmt, today } from './date'
 
 export interface Pedido { atalho?: string; texto?: string; titulo?: string; nome?: string; tipo?: string; base64?: string; erro?: string }
+/** aviso do Itaú guardado pelo Android (AvisoBanco.java) */
+export interface Aviso { id: string; app: string; titulo: string; texto: string; em: number }
 interface Plugin {
   pegarPedido(): Promise<Pedido>; addListener(e: 'pedido', f: () => void): Promise<PluginListenerHandle>
   telaAcesa(o: { ligado: boolean }): Promise<void>; esconder(o: { ligado: boolean }): Promise<void>; imprimir(o: { nome: string }): Promise<void>
   temDigital(): Promise<{ pode: boolean }>; digital(): Promise<{ ok: boolean }>
   ouvir(): Promise<{ texto: string }>; falar(o: { texto: string }): Promise<void>; calar(): Promise<void>; lerFoto(o: { base64: string }): Promise<{ texto: string }>
   escolherPasta(): Promise<{ uri?: string; nome?: string }>; gravarNaPasta(o: { uri: string; nome: string; texto: string }): Promise<void>; lerDaPasta(o: { uri: string; nome: string }): Promise<{ texto?: string }>
+  avisos(): Promise<{ ligado: boolean; itens: Aviso[] }>; tirarAvisos(o: { ids: string[] }): Promise<void>; liberarAvisos(o: { app: boolean }): Promise<void>; addListener(e: 'aviso', f: () => void): Promise<PluginListenerHandle>
   widget(o: { titulo: string; valor: string; linha: string }): Promise<void>
 }
 export const Aparelho = registerPlugin<Plugin>('Aparelho')

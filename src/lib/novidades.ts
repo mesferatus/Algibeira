@@ -1,5 +1,8 @@
 /** O que mudou em cada versão, da mais nova para a mais antiga. */
 export const NOVIDADES: { id: string; itens: [string, string][] }[] = [
+  { id: '2026-12-31h', itens: [
+    ['⚡', 'Gasto na hora: com a sua permissão, o app lê o aviso do Itaú e anota a compra ou o Pix. Ligue em Ajustes, Meus bancos (precisa do APK novo)'],
+  ] },
   { id: '2026-12-31g', itens: [
     ['📈', 'O Início mostra quanto os investimentos renderam, e o total soma também CDB e ações'],
     ['🏦', 'O Início diz até quando vão os dados do banco. Quem busca lá é a Pluggy, cerca de uma vez por dia'],
