@@ -1,5 +1,6 @@
 /* Importar extrato ou fatura (OFX e CSV). Lê tudo no aparelho; nada é enviado. */
 import type { Data, Lancamento } from './types'
+import { apelidoDe } from './apelidos'
 import { aprendida, pelasPalavras, plano } from './frase'
 import { daysBetween } from './date'
 import { agenda, mais, type Vencimento } from './contas'
@@ -74,7 +75,8 @@ export function preparar(d: Data, linhas: Linha[], contaId: string, { pronto = f
   const contas = xs.length ? agenda(d, mais(primeiro, -PERTO), mais(xs[0].data, PERTO)).filter(v => !v.pago && !v.c.exemplo && v.valor > 0) : []
   const porValor = new Map<number, Lancamento[]>(); for (const l of meus) { const v = porValor.get(l.valor); if (v) v.push(l); else porValor.set(l.valor, [l]) }
   const ideias = new Map<string, string | undefined>(), ideia = (texto: string, tipo: 'gasto' | 'entrada', certa?: string) => { const k = `${tipo}|${certa ?? ''}|${texto}`; if (!ideias.has(k)) ideias.set(k, aprendida(d, tipo, texto) ?? certa ?? pelasPalavras(d, texto, tipo)); return ideias.get(k) }
-  return xs.map((x, i) => {
+  return xs.map((y, i) => {
+    const ap = y.valor < 0 ? apelidoDe(d, y.descricao) : undefined, x = ap ? { ...y, descricao: ap.nome } : y
     const sai = x.valor < 0, v = Math.abs(x.valor), serve = (l: Lancamento) => !usados.has(l.id) && l.valor === v && (l.contaId === contaId && l.tipo !== 'entrada') === sai
     const ja = mesmo[i] ?? (porValor.get(v) ?? []).filter(l => livre(l, x) && serve(l) && Math.abs(daysBetween(l.data, x.data)) <= 3).sort((a, b) => Math.abs(daysBetween(a.data, x.data)) - Math.abs(daysBetween(b.data, x.data)))[0]
     if (ja) usados.add(ja.id)
@@ -84,7 +86,7 @@ export function preparar(d: Data, linhas: Linha[], contaId: string, { pronto = f
     // fatura só vira transferência quando o banco também manda as compras do cartão; senão elas sumiriam das contas
     const lugar = cartao || !interno ? undefined : /cofrinho/.test(n) ? cofrinho(d, contaId) : sai && cartaoLigado && (x.fatura || /fatura|pagto.*cartao/.test(n)) ? cartaoLigado : undefined
     const pista = x.pista && d.categorias.some(c => c.id === x.pista && c.tipo === (sai ? 'gasto' : 'entrada')) ? x.pista : undefined
-    return { ...x, conta: contaId, ja, interno, paga, destino: ja ? undefined : lugar, ...(ja && lugar ? { iria: lugar } : {}), categoriaId: interno || pronto && ja || SEM_NOME.test(n) ? undefined : ideia(x.descricao, sai ? 'gasto' : 'entrada', x.firme ? pista : undefined) ?? pista }
+    return { ...x, conta: contaId, ja, interno, paga, destino: ja ? undefined : lugar, ...(ja && lugar ? { iria: lugar } : {}), categoriaId: interno || pronto && ja || SEM_NOME.test(n) ? undefined : ap?.cat ?? ideia(x.descricao, sai ? 'gasto' : 'entrada', x.firme ? pista : undefined) ?? pista }
   })
 }
 /** a conta do app que faz as vezes dos cofrinhos do banco */

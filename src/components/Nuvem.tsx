@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../lib/store'
-import { Btn } from './ui'
+import { Ajuda, Btn } from './ui'
 import { avisar, confirmar, perguntar } from './Dialogo'
 import { nativo } from '../lib/nativo'
 import { abrirBackupDaNuvem, backupsDaNuvem, chaveDeAcesso, conferirNuvem, desligarNuvem, estadoNuvem, ligarNuvem, ouvirNuvem, sincronizar } from '../lib/nuvem'
@@ -41,7 +41,7 @@ export function AjusteNuvem({ usar }: { usar: (d: Data, de: string) => Promise<v
     catch (x) { await avisar((x as Error).message === 'Senha errada' ? 'Já existe um Algibeira nessa conta, e a senha não é essa. Use a mesma senha do outro aparelho.' : (x as Error).message) } finally { setIndo(false) }
   }
   if (!e.ligada) return <>
-    <p className="muted">Deixa o celular e o PC iguais usando um arquivo secreto na sua conta do GitHub, como no Kairotec. Ele vai cifrado com a sua senha: nem o GitHub consegue ler.</p>
+    <p className="muted">Deixa o celular e o PC iguais.</p><Ajuda t="É seguro?">Usa um arquivo secreto na sua conta do GitHub, como no Kairotec. Ele vai cifrado com a sua senha: nem o GitHub consegue ler.</Ajuda>
     <ol className="muted passos"><li><a href="https://github.com/settings/tokens/new?scopes=gist&description=Algibeira" target="_blank" rel="noreferrer">Crie uma chave de acesso no GitHub</a> só com a permissão “gist”. Se você sincroniza o Kairotec, a chave dele também serve.</li><li>Cole a chave aqui e crie uma senha.</li><li>No outro aparelho, use a mesma chave e a mesma senha.</li></ol>
     <form className="pilha" onSubmit={x => { x.preventDefault(); void ligar() }}>
       <div className="field"><label htmlFor="nv-chave">Chave de acesso do GitHub</label><input id="nv-chave" className="input" type="password" autoComplete="off" placeholder="ghp_…" value={chave} onChange={x => setChave(x.target.value)} /></div>
@@ -53,7 +53,7 @@ export function AjusteNuvem({ usar }: { usar: (d: Data, de: string) => Promise<v
     <div className="row wrap"><Btn variant="soft" disabled={e.ocupada} onClick={() => void sincronizar(agora, deOutro)}>Sincronizar agora</Btn>
       <Btn onClick={async () => { const k = await chaveDeAcesso(); if (k && await confirmar('Copiar a chave de acesso para usar no outro aparelho? Ela dá acesso aos seus Gists: não mande para ninguém.', { ok: 'Copiar' })) navigator.clipboard.writeText(k).then(() => toast('Chave copiada'), () => toast('Não deu para copiar')) }}>Copiar chave para o outro aparelho</Btn>
       <Btn variant="ghost" onClick={async () => { if (await confirmar('Parar de sincronizar neste aparelho? Os dados daqui ficam, e o arquivo cifrado continua no GitHub.', { ok: 'Desligar' })) { await desligarNuvem(); toast('Sincronização desligada') } }}>Desligar aqui</Btn></div>
-    <p className="muted">Também guardo um backup cifrado por dia na nuvem, os 14 últimos.</p>
+    <p className="muted">Um backup cifrado por dia, os 14 últimos.</p>
     {bks === null ? <div className="row"><Btn variant="sm ghost" onClick={() => backupsDaNuvem().then(setBks, x => void avisar((x as Error).message))}>Ver backups da nuvem</Btn></div>
       : bks.length ? <div>{bks.map(b => <div key={b} className="list-row"><span style={{ flex: 1 }}>{b.replace(/^backup-(\d+)-(\d+)-(\d+)\.txt$/, '$3/$2/$1')}</span><Btn variant="sm" onClick={async () => { try { await usar(await abrirBackupDaNuvem(b), 'deste backup da nuvem') } catch (x) { await avisar((x as Error).message) } }}>Usar</Btn></div>)}</div> : <p className="muted">Nenhum ainda.</p>}</>
 }
@@ -66,6 +66,6 @@ export function AjustePasta() {
     try { const x = await escolherPasta(s, agora()); if (!x) return; setP(x); toast(x.erro ? 'Não consegui gravar nessa pasta. Escolha outra.' : `Cópias em "${x.nome}" ✓`) } catch { await avisar('Não consegui abrir o seletor de pastas') }
   }
   return <div className="field"><span className="rot">Cópia automática numa pasta do celular</span>
-    <p className="muted" style={{ margin: 0 }}>{p ? <>Pasta “{p.nome}” · {p.erro ? 'a última cópia falhou: escolha a pasta de novo' : p.ok ? `última cópia ${p.ok.split('-').reverse().join('/')}` : 'ainda sem cópia'}</> : 'Uma cópia por dia, com senha, fora do app. Fica guardada mesmo se o Algibeira for desinstalado.'}</p>
+    <p className="muted" style={{ margin: 0 }}>{p ? <>Pasta “{p.nome}” · {p.erro ? 'a última cópia falhou: escolha a pasta de novo' : p.ok ? `última cópia ${p.ok.split('-').reverse().join('/')}` : 'ainda sem cópia'}</> : 'Uma cópia por dia, com senha, que fica mesmo se o app for desinstalado.'}</p>
     <div className="row wrap"><Btn variant="sm soft" onClick={() => void escolher()}>{p ? 'Trocar pasta' : 'Escolher pasta'}</Btn>{p && <><Btn variant="sm" onClick={async () => { await copiarNaPasta(agora(), true); const x = await pastaAtual(); setP(x); toast(x?.erro ? 'A cópia falhou' : 'Cópia feita ✓') }}>Copiar agora</Btn><Btn variant="sm ghost" onClick={async () => { await esquecerPasta(); setP(undefined) }}>Parar</Btn></>}</div></div>
 }

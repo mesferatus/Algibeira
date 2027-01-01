@@ -66,7 +66,7 @@ test('dinheiro guardado sai da conta e volta quando é tirado', async ({ page })
   await janela(page).getByRole('button', { name: 'Salvar' }).click()
   await expect(page.locator('.sec-t', { hasText: 'Envelopes' })).toContainText('700,00')
   await ir(page, 'Início')
-  await expect(hero(page)).toHaveText(/R\$\s700,00/); await expect(page.locator('.hero')).toContainText(/300,00 guardados · R\$\s1\.000,00 ao todo/)
+  await expect(hero(page)).toHaveText(/R\$\s700,00/); await expect(page.locator('.hero')).toContainText(/Guardado\s*R\$\s300,00.*Ao todo\s*R\$\s1\.000,00/)
   // guardar mais, tirar uma parte: a conta acompanha
   await ir(page, 'Orçamento'); const env = page.locator('.env', { hasText: 'Reserva' })
   await env.getByRole('button', { name: 'Guardar' }).click(); await janela(page).getByLabel('Valor', { exact: true }).fill('10000'); await expect(janela(page)).toContainText(/fica com R\$\s600,00/); await janela(page).getByRole('button', { name: 'Guardar', exact: true }).click()
@@ -337,8 +337,8 @@ test('mercado: modelo, despensa, cardápio e CDB que rende sozinho', async ({ pa
   await j.locator('.cardapio select').first().selectOption({ label: 'Sopa' }); await j.getByRole('button', { name: /Montar a lista/ }).click(); await fecha(); await expect(page.locator('.list-row.item')).toHaveCount(14)
   await ir(page, 'Investimentos'); await page.getByRole('button', { name: '+ Investimento' }).click(); await j.getByLabel('Nome').fill('CDB'); await j.getByLabel('Total aplicado').fill('100000'); await j.getByLabel(/do CDI/).fill('100')
   await j.getByLabel('Valores deste dia').fill('2026-01-05'); await j.getByRole('button', { name: 'Salvar' }).click()
-  await page.getByRole('button', { name: 'Pôr o CDI de hoje' }).click(); await j.getByLabel(/CDI ao ano/).fill('12'); await j.getByRole('button', { name: 'Salvar' }).click()
-  await expect(page.locator('.linha-c').filter({ hasText: 'CDB' }).locator('.num')).not.toHaveText(/1\.000,00/); await page.getByRole('button', { name: 'Ver o resumo' }).click(); await expect(j).toContainText('CDB (CDB')
+  await page.getByRole('button', { name: /Contra o CDI/ }).click(); await page.getByRole('button', { name: 'Pôr o CDI de hoje' }).click(); await j.getByLabel(/CDI ao ano/).fill('12'); await j.getByRole('button', { name: 'Salvar' }).click()
+  await expect(page.locator('.linha-c').filter({ hasText: 'CDB' }).locator('.num')).not.toHaveText(/1\.000,00/); await page.getByRole('button', { name: /Imposto de Renda/ }).first().click(); await page.getByRole('button', { name: 'Ver o resumo' }).click(); await expect(j).toContainText('CDB (CDB')
 })
 test('compra grande espera um dia; tema próprio, lojinha, planilha e agenda', async ({ page, isMobile }) => {
   await entrar(page); const j = janela(page), fecha = async () => { await page.keyboard.press('Escape'); await expect(page.locator('.overlay')).toHaveCount(0) }
@@ -392,7 +392,7 @@ test('dados cifrados com senha: nada em claro no aparelho, abre com a senha, e d
   await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Baixar backup e continuar' }).click()])
   await expect(dlg).toContainText('Escolha uma senha'); await responde('uma frase boa'); await expect(dlg).toContainText('Repita'); await responde('uma frase boa')
   await expect(page.getByRole('button', { name: 'Tirar a cifra' })).toBeVisible(); await page.waitForTimeout(500); expect(await guardado(page)).not.toContain('Duda')
-  await page.getByText('Esconder', { exact: true }).click(); await page.waitForTimeout(700); await page.getByText('Mostrar', { exact: true }).click(); await page.waitForTimeout(700); expect(await guardado(page)).not.toContain('Duda')
+  const olho = page.getByLabel('Esconder valores na tela'); await olho.check(); await page.waitForTimeout(700); await olho.uncheck(); await page.waitForTimeout(700); expect(await guardado(page)).not.toContain('Duda')
   await page.reload(); const senha = page.getByLabel('Senha dos dados'); await senha.fill('outra coisa'); await page.keyboard.press('Enter'); await expect(page.getByRole('status')).toContainText('Senha errada')
   await senha.fill('uma frase boa'); await page.keyboard.press('Enter'); await expect(page.getByRole('heading', { level: 1, name: 'Ajustes' })).toBeVisible(); await ir(page, 'Início'); await expect(hero(page)).toHaveText(/1\.000,00/); await page.waitForTimeout(5000); expect(await guardado(page)).not.toContain('Duda')
   await ir(page, 'Ajustes'); await page.locator('.sec-h, .aj button').filter({ hasText: 'Privacidade' }).first().click(); await page.getByRole('button', { name: 'Tirar a cifra' }).click(); await responde('uma frase boa'); await expect(page.getByRole('button', { name: 'Cifrar com senha' })).toBeVisible()
@@ -477,12 +477,12 @@ test('meus bancos: liga, confere o que chegou, lembra a categoria e dá a conta 
   // o banco caiu na conta dos cofrinhos: o app corrige sozinho ao abrir
   await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('algibeira:data')!), c = d.contas[0]; d.contas.push({ ...c, id: 'cof', nome: 'Cofrinhos', saldoInicial: 70000 }); for (const l of d.lancamentos) if (l.fit) l.contaId = 'cof'; d.updatedAt = new Date(Date.now() + 4000).toISOString(); localStorage.setItem('algibeira:data', JSON.stringify(d)); localStorage.setItem('algibeira:view', 'inicio') }); await page.reload()
   await expect(hero(page)).toHaveText(/^\D*640,00/); await page.getByRole('button', { name: 'Responder', exact: true }).click(); await page.locator('.dlg input').fill('1.250,00'); await page.locator('.dlg').getByRole('button', { name: 'OK' }).click()
-  await expect(page.locator('.hero')).toContainText(/1\.250,00 guardados/); await expect(hero(page)).toHaveText(/^\D*640,00/); await expect(page.locator('.banco-f')).toHaveCount(0)
+  await expect(page.locator('.hero')).toContainText(/Guardado\s*R\$\s1\.250,00/); await expect(hero(page)).toHaveText(/^\D*640,00/); await expect(page.locator('.banco-f')).toHaveCount(0)
   // no dia seguinte chega mais um: a loja já vem com a última categoria, e o que entrou não volta
-  lista = [...lista, tx('d', 12, 'Pix enviado Shopee')]; await page.evaluate(() => { localStorage.setItem('algibeira:view', 'ajustes') }); await page.reload(); await page.getByRole('button', { name: /Meus bancos/ }).click(); await page.getByLabel(/entra direto, sem conferir/).uncheck(); await page.getByRole('button', { name: 'Ver se chegou' }).click()
+  lista = [...lista, tx('d', 12, 'Pix enviado Shopee')]; await page.evaluate(() => { localStorage.setItem('algibeira:view', 'ajustes') }); await page.reload(); await page.getByRole('button', { name: /Meus bancos/ }).click(); await page.getByLabel('Entrar direto, sem conferir').uncheck(); await page.getByRole('button', { name: 'Ver se chegou' }).click()
   await page.getByRole('button', { name: 'Conferir 1 novo' }).click(); await expect(janela(page).getByLabel('Categoria de Pix enviado Shopee')).toHaveValue(/casa|beleza/)
   // sem a conferência, o próximo entra direto ao abrir o app
-  await page.keyboard.press('Escape'); await page.getByLabel(/entra direto, sem conferir/).check(); lista = [...lista, tx('e', 13, 'Padaria Nova')]; await page.getByRole('button', { name: 'Ver se chegou' }).click(); await expect(page.getByText(/Padaria Nova.*chegou do banco/)).toBeVisible()
+  await page.keyboard.press('Escape'); await page.getByLabel('Entrar direto, sem conferir').check(); lista = [...lista, tx('e', 13, 'Padaria Nova')]; await page.getByRole('button', { name: 'Ver se chegou' }).click(); await expect(page.getByText(/Padaria Nova.*chegou do banco/)).toBeVisible()
   // o lembrete para atualizar na Pluggy: 12h e 20h, com horários que a pessoa muda
   await page.getByLabel('Me lembrar de atualizar o banco').check(); const hs = page.getByLabel(/^Horário \d do lembrete/); await expect(hs).toHaveCount(2); await expect(hs.first()).toHaveValue('12:00'); await hs.first().fill('08:30'); await page.getByRole('button', { name: 'Tirar o horário 20:00' }).click(); await expect(hs).toHaveCount(1); await expect(hs).toHaveValue('08:30')
   await page.context().route('https://meu.pluggy.ai/**', r => r.fulfill({ body: 'ok' })); const [pluggy] = await Promise.all([page.waitForEvent('popup'), page.getByRole('button', { name: 'Atualizar na Pluggy' }).click()]); expect(pluggy.url()).toContain('meu.pluggy.ai'); await pluggy.close()

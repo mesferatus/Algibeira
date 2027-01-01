@@ -73,6 +73,9 @@ export const Page = ({ children }: { children: ReactNode }) => useIsMobile()
   ? <div className="page">{children}</div>
   : <motion.div className="page" initial={{ opacity: 0, y: 10, filter: 'blur(4px)' }} animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }} exit={{ opacity: 0, y: -6, filter: 'blur(4px)' }} transition={{ duration: .28, ease: [.2, .8, .2, 1] }}>{children}</motion.div>
 
+/** Explicação que só aparece para quem quer ler. */
+export const Ajuda = ({ t = 'Como funciona', children }: { t?: string; children: ReactNode }) => <details className="ajuda"><summary>{t}</summary><div>{children}</div></details>
+
 /** Estado vazio: ícone em círculo, frase curta e (opcional) uma ação. */
 export function Empty({ icon, text, action, onAction }: { icon: string; text: string; action?: string; onAction?: () => void }) {
   return <motion.div className="empty" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .3 }}>

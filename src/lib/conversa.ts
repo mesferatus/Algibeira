@@ -16,6 +16,7 @@ import { remover } from './remover'
 import { resumoFalado } from './resumo'
 import { THEMES } from './temas'
 import { truquePedido, type Truque } from './truques'
+import { apelidar, lerApelidos, quantosDe, type Apelido } from './apelidos'
 import { pedeSegredo } from './segredos'
 import { sorteiaTema } from './surpresa'
 
@@ -31,6 +32,7 @@ export type Acao =
   | { t: 'envelope'; id: string; valor: number }
   | { t: 'limite'; id: string; valor: number }
   | { t: 'habito' | 'cuidado'; id: string }
+  | { t: 'apelido'; a: Apelido }
 export type Efeito = { e: 'tema'; id: string } | { e: 'discreto'; v: boolean } | { e: 'recibo' } | { e: 'falar' } | { e: 'danca' } | { e: 'truque'; id: Truque | 'segredo' } | { e: 'ir'; tela: string }
 export interface Resposta { texto: string; acoes?: Acao[]; efeito?: Efeito; sugestoes?: string[]; naoEntendi?: boolean; carinho?: boolean }
 
@@ -54,6 +56,7 @@ export function descrever(d: Data, a: Acao, brl: (v: number) => string, hoje = t
     case 'conta': return `📅 ${a.c.nome} · ${brl(a.c.valor)} · ${a.c.repete === 'mensal' ? `todo dia ${Number(a.c.inicio.slice(8))}` : fmt(a.c.inicio)}`
     case 'envelope': { const e = d.envelopes.find(x => x.id === a.id); return `${e?.icone ?? '✉️'} ${a.valor > 0 ? 'Guardar' : 'Tirar'} ${brl(Math.abs(a.valor))} ${a.valor > 0 ? 'em' : 'de'} ${e?.nome ?? ''}` }
     case 'limite': return `🎯 Limite de ${d.categorias.find(c => c.id === a.id)?.nome}: ${brl(a.valor)} por mês`
+    case 'apelido': { const c = d.categorias.find(x => x.id === a.a.cat), n = quantosDe(d, a.a); return `🏷️ ${a.a.de[0].toUpperCase()}${a.a.de.slice(1)}${a.a.nome ? ` vira ${a.a.nome}` : ''}${c ? ` · ${c.nome}` : ''} · ${n} ${n === 1 ? 'gasto' : 'gastos'}` }
     case 'habito': { const h = d.habitos.find(x => x.id === a.id); return `${h?.icone} ${h?.nome} feito hoje` }
     case 'cuidado': { const c = d.cuidados.find(x => x.id === a.id); return `${c?.icone} ${c?.nome} feito hoje` }
   }
@@ -73,6 +76,7 @@ export function aplicar(d: Data, acoes: Acao[], hoje = today()): Data {
       case 'conta': return { ...x, compromissos: [...x.compromissos, { ...a.c, id: uid() }] }
       case 'envelope': return { ...x, movs: [...x.movs, { id: uid(), envelopeId: a.id, valor: a.valor < 0 ? -Math.min(-a.valor, Math.max(0, noEnvelope(x, a.id))) : a.valor, data: hoje }] }
       case 'limite': return { ...x, categorias: x.categorias.map(c => c.id === a.id ? { ...c, orcamento: a.valor } : c) }
+      case 'apelido': return apelidar(x, a.a)
       case 'habito': return { ...x, habitos: x.habitos.map(h => h.id === a.id ? cumprir(h, hoje) : h) }
       case 'cuidado': return { ...x, cuidados: x.cuidados.map(c => c.id === a.id && !c.feitos.includes(hoje) ? { ...c, feitos: [...c.feitos, hoje] } : c) }
     }
@@ -82,6 +86,7 @@ export function aplicar(d: Data, acoes: Acao[], hoje = today()): Data {
 export const AJUDA = `Escreva do seu jeito. Alguns exemplos:
 - **Anotar:** “gastei 32,50 no mercado ontem”, “recebi 200 de freela”
 - **Corrigir:** “muda o último gasto para 40”, “apaga o último gasto”
+- **Nome do banco:** “Sol Pagamentos é a Loja Azul”
 - **Parcelado:** “comprei um tênis de 300 em 3x no cartão”
 - **Lembrar:** “me lembra de levar o lixo sexta”
 - **Contas:** “paguei a luz”, “conta de internet 99,90 todo dia 10”
@@ -119,6 +124,10 @@ export function conversar(d: Data, pedido: string, brl: (v: number) => string, h
     const v = emAberto(d, 3, hoje).length; return { texto: `Oi${nome ? `, ${nome}` : ''}! 👛 ${v ? `Tem ${v} ${v === 1 ? 'conta' : 'contas'} para olhar nos próximos dias.` : 'Está tudo em dia por aqui.'} O que vamos anotar?`, sugestoes: chipsDaHora(d, agora).slice(0, 3) } }
   if (tem(/\b(obrigad[oa]|valeu|vlw|brigad[oa]|te amo|fofo|lindo|amei)\b/) && !acharValor(n)) return { texto: ['Imagina! 💛', 'Tamo junto! 🪙', 'Eu que agradeço 💛'][s.length % 3], carinho: true }
   if (tem(/^(ajuda|help|socorro|o que voce (faz|sabe)|como (te uso|funciona))/)) return { texto: AJUDA }
+
+  // ---- nomes do banco ----
+  const nomes = pergunta ? [] : lerApelidos(d, s)
+  if (nomes.length) return { texto: 'Entendi. Troco nesses e nos próximos que chegarem:', acoes: nomes.map(a => ({ t: 'apelido' as const, a })) }
 
   // ---- app ----
   if (tem(/\btema\b|\bmuda.*(cor|visual)\b/)) {

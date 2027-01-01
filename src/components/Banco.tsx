@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useBrl, useStore } from '../lib/store'
+import { acompanhar, dizerFatura, fecharPagas, proximaFatura, seguirCofres, umaReserva } from '../lib/reservas'
+import { nomesDeFabrica } from '../lib/apelidos'
 import { REGRAS, regra3, soRenda, alinhar, arrumar, atualizarBanco, carregarBanco, chegou, desligarBanco, desviado, disseGuardado, guardadoAntes, estadoBanco, faltaGuardado, guardadoCerto, lerItens, ligarBanco, ligarCorrente, mudarBanco, novos, ouvirBanco, puxarTudo, soltas, vigiarBanco, emDia, abrirPluggy, seguindoPluggy, conferidos, type Banco } from '../lib/banco'
 import { contarFatura, naConta } from '../lib/contas'
 import { porNoApp } from '../lib/extrato'
@@ -18,7 +20,7 @@ import { casarAvisos } from '../lib/avisoBanco'
 import { avisar, confirmar, perguntar } from './Dialogo'
 import { useEditores } from './editores'
 import { Campo, EscolheConta } from './campos'
-import { Btn, plural } from './ui'
+import { Ajuda, Btn, plural } from './ui'
 
 export function useBanco() { const [e, set] = useState(estadoBanco); useEffect(() => { void carregarBanco(); return ouvirBanco(set) }, []); return e }
 function useNovos() { const { data } = useStore(), e = useBanco(), n = useMemo(() => novos(chegou(data, e.b)).length, [data, e.b]); return { ...e, n } }
@@ -54,6 +56,22 @@ export function BancoSozinho() {
       const certo = estadoBanco().b; if (certo) mudar(d => regra3(antes === 2 ? d : soRenda(d, certo), certo), 'Entradas e categorias acertadas pelo banco ✓')
     })().catch(e => logErro('acertar entradas', e)).finally(() => { mexendo.current = false })
   }, [data, b, ocupado]) // eslint-disable-line react-hooks/exhaustive-deps
+  // nomes de empresa de pagamento viram o da loja: uma vez no que já existia, com cópia e Desfazer
+  useEffect(() => {
+    if (!b?.acertado || b.limpo !== REGRAS || data.settings.nomesProntos || ocupado || mexendo.current) return
+    const { n } = nomesDeFabrica(data); if (!n) return
+    mexendo.current = true; void makeBackup(agora(), true).then(() => mudar(d => { const r = nomesDeFabrica(d).d; return { ...r, settings: { ...r.settings, nomesProntos: true } } }, `${plural(n, 'gasto ganhou', 'gastos ganharam')} nome e categoria ✓`))
+      .catch(e => logErro('nomes do banco', e)).finally(() => { mexendo.current = false })
+  }, [data, b, ocupado]) // eslint-disable-line react-hooks/exhaustive-deps
+  // as reservas do mesmo cartão viram uma só, e a fatura já paga no banco fecha: uma vez, com cópia e Desfazer
+  const arrumaCartao = (d: Data) => fecharPagas(umaReserva(d))
+  useEffect(() => {
+    if (!b?.acertado || b.limpo !== REGRAS || data.settings.reservaUnica || ocupado || mexendo.current || arrumaCartao(data) === data) return
+    mexendo.current = true; void makeBackup(agora(), true).then(() => mudar(d => { const r = arrumaCartao(d); return { ...r, settings: { ...r.settings, reservaUnica: true } } }, 'Cartão em dia: uma reserva só ✓'))
+      .catch(e => logErro('reserva do cartão', e)).finally(() => { mexendo.current = false })
+  }, [data, b, ocupado]) // eslint-disable-line react-hooks/exhaustive-deps
+  // a fatura que soma as compras e as reservas ligadas aos cofrinhos andam com o que o banco manda
+  useEffect(() => { const segue = (d: Data) => seguirCofres(acompanhar(d), b); if (b?.acertado && !ocupado && segue(agora()) !== agora()) deOutro(segue) }, [data.lancamentos, data.compromissos, data.envelopes, b, ocupado]) // eslint-disable-line react-hooks/exhaustive-deps
   // a carteira também segue o banco. Na primeira vez guarda uma cópia e deixa desfazer
   useEffect(() => {
     if (!b?.acertado || b.limpo !== REGRAS || b.investe || ocupado || mexendo.current || !b.contas.some(c => c.partes)) return
@@ -115,6 +133,12 @@ export function FaixaBanco() {
   const cofre = faltaGuardado(data, b)
   if (cofre) return <div className="banco-f" role="status"><span>{comIcones('🐷 ')}Quanto tem em {cofre.nome} hoje?</span><button className="btn sm primary" onClick={() => void dizer(cofre)}>Responder</button></div>
   if (n) return <div className="banco-f" role="status"><span>{comIcones('🏦 ')}{plural(n, 'lançamento novo', 'lançamentos novos')} do banco</span><button className="btn sm primary" onClick={() => abrir({ k: 'importar', banco: true })}>Conferir</button></div>
+  const fat = b?.acertado ? proximaFatura(data) : undefined
+  if (fat) return <div className="banco-f" role="status"><span>{comIcones('💳 ')}{fat.conta.nome} pago. E a próxima fatura?</span><button className="btn sm primary" onClick={() => void (async () => {
+    const s = await perguntar('Quanto já tem na próxima fatura? As compras novas eu somo sozinho.', { inputMode: 'decimal', valor: (fat.palpite / 100).toFixed(2).replace('.', ',') }); if (!s?.trim()) return
+    const v = /^\D*0+([.,]0*)?\D*$/.test(s) ? 0 : acharValor(s)?.valor; if (v === undefined || v < 0) return void avisar('Não entendi o valor. Escreva só o número, como 1.250,00.')
+    mudar(d => dizerFatura(d, fat.v.c, v), 'Fatura acertada ✓')
+  })()}>Ver</button></div>
   if (b?.erro && /reconecte|venceu/.test(b.erro)) return <div className="banco-f" role="status"><span>{comIcones('🏦 ')}O banco parou de mandar os lançamentos</span><button className="btn sm soft" onClick={() => { lembrarDe('ajustes.abrir', 'bancos'); irPara('ajustes') }}>Ver</button></div>
   return null
 }
@@ -124,8 +148,8 @@ export function SeloBanco() {
   const { b, ocupado, pedindo } = useBanco(), avisos = useAvisos(); if (!b?.acertado) return null
   const ate = Math.max(0, ...b.contas.map(c => c.ate ?? 0)), t = new Date(ate), hoje = new Date(), ontem = new Date(Date.now() - 86_400_000), hora = t.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
   const dia = t.toDateString() === hoje.toDateString() ? 'hoje' : t.toDateString() === ontem.toDateString() ? 'ontem' : `dia ${t.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}`
-  const texto = ocupado || pedindo ? 'Buscando no banco…' : b.erro ? `Banco: ${b.erro}` : ate ? `Banco até ${dia}, ${hora}. ${avisos?.ligado ? 'O que veio depois entra pelo aviso do Itaú.' : 'Toque para atualizar.'}` : ''
-  return texto ? <div className="sub" role="status" {...{ onClick: () => { lembrarDe('ajustes.abrir', 'bancos'); irPara('ajustes') } }}>{texto}</div> : null
+  const texto = ocupado || pedindo ? 'buscando…' : b.erro ? 'com problema' : ate ? `${dia}, ${hora}` : ''
+  return texto ? <button type="button" className={`selo-b ${b.erro && !ocupado ? 'ruim' : ''}`} role="status" aria-label={`Banco: ${b.erro && !ocupado ? b.erro : texto}. ${avisos?.ligado ? 'O que veio depois entra pelo aviso do Itaú.' : 'Toque para atualizar.'}`} onClick={() => { lembrarDe('ajustes.abrir', 'bancos'); irPara('ajustes') }}>{comIcones('🔄')}{texto}</button> : null
 }
 
 export function AjusteBanco() {
@@ -140,23 +164,23 @@ export function AjusteBanco() {
     {erro && <p className="erro" role="alert" style={{ margin: 0 }}>{erro}</p>}
     <div className="row wrap"><Btn variant="primary" type="submit" disabled={ocupado || !b && (!id.trim() || !segredo.trim() || !codigos.length)}>{ocupado ? 'Buscando…' : b ? 'Guardar' : 'Ligar'}</Btn>{b && <Btn variant="ghost" onClick={() => setTrocar(false)}>Cancelar</Btn>}</div></form>
   if (!b) return <>
-    <p className="muted">Os gastos e entradas chegam sozinhos, e você confere antes de entrarem. Usa o Pluggy Passport, que é grátis para as suas próprias contas (até 5 bancos) e só lê: não movimenta dinheiro.</p>
+    <p className="muted">Os gastos e entradas chegam sozinhos. É grátis e só lê: não movimenta dinheiro.</p>
     <ol className="muted passos"><li>Entre no <a href="https://passport.pluggy.ai" target="_blank" rel="noreferrer">Pluggy Passport</a> e conecte seus bancos.</li><li>Abra “Acesso via API”, escolha os bancos e crie o acesso.</li><li>Guarde o Client ID e o Client Secret, que aparece uma vez só.</li><li>Em “Conexões na API”, espere “Disponível na API”, copie o itemId de cada banco e cole tudo aqui.</li></ol>
     {campos}
-    <p className="muted">As chaves ficam só neste aparelho, fora do backup. Não mande para ninguém. A Pluggy recebe os dados que o banco enviar; o Algibeira não tem servidor.</p></>
+    <Ajuda t="É seguro?">As chaves ficam só neste aparelho, fora do backup. Não mande para ninguém. O Pluggy Passport é grátis para as suas próprias contas, até 5 bancos. A Pluggy recebe os dados que o banco enviar; o Algibeira não tem servidor.</Ajuda></>
   return <>
-    <p className={b.erro ? '' : 'muted'} role="status" style={b.erro ? { color: 'var(--bad)' } : undefined}>{ocupado ? 'Buscando…' : pedindo ? 'A Pluggy está buscando no banco agora. Leva até uns três minutos…' : b.erro ?? (ate ? `Dados do banco de ${hora(ate)}. Olhei ${b.em ? hora(b.em) : 'agora'} e era o mais novo que havia.` : `Busquei ${b.em ? hora(b.em) : 'ainda não'}.`)}</p>
+    <p className={b.erro ? '' : 'muted'} role="status" style={b.erro ? { color: 'var(--bad)' } : undefined}>{ocupado ? 'Buscando…' : pedindo ? 'A Pluggy está buscando no banco agora. Leva até uns três minutos…' : b.erro ?? (ate ? `Dados do banco de ${hora(ate)}` : `Busquei ${b.em ? hora(b.em) : 'ainda não'}`)}</p>
     <div className="row wrap">{b.contas.length > 0 && !b.acertado && <Btn variant="primary" disabled={ocupado} onClick={() => void acertar()}>Acertar pelo banco</Btn>}{n > 0 && b.acertado && <Btn variant="primary" onClick={() => abrir({ k: 'importar', banco: true })}>Conferir {n} {n === 1 ? 'novo' : 'novos'}</Btn>}<Btn variant="soft" disabled={ocupado || pedindo} onClick={() => void vigiarBanco(agora, true)}>Ver se chegou</Btn><Btn variant="soft" onClick={abrirPluggy}>Atualizar na Pluggy</Btn>{!n && b.acertado && <Btn variant="ghost" onClick={() => abrir({ k: 'importar', banco: true })}>Ver o que chegou</Btn>}</div>
-    <p className="muted" style={{ margin: 0 }}>A Pluggy busca no banco sozinha cerca de uma vez por dia, no horário dela. Para ter os gastos de agora, toque em Atualizar na Pluggy, atualize o banco lá e volte para cá.</p>
+    <Ajuda t="Quando atualiza?">A Pluggy busca no banco sozinha cerca de uma vez por dia, no horário dela. Para ter os gastos de agora, toque em Atualizar na Pluggy, atualize o banco lá e volte para cá.{b.em ? ` Olhei ${hora(b.em)} e era o mais novo que havia.` : ''} O saldo do app segue o do banco.</Ajuda>
     <LembreteBanco />
-    {b.contas.length > 0 && <p className="muted" style={{ margin: 0 }}>{b.acertado ? 'O saldo do app segue o do banco.' : 'Acertar puxa tudo que o banco liberar, mostra o que entra e o que sai, e deixa o saldo igual ao de lá.'}</p>}
+    {b.contas.length > 0 && !b.acertado && <p className="muted" style={{ margin: 0 }}>{'Acertar puxa tudo que o banco liberar, mostra o que entra e o que sai, e deixa o saldo igual ao de lá.'}</p>}
+    {b.acertado && <label className="marca"><input type="checkbox" checked={!b.confere} onChange={e => void mudarBanco({ confere: !e.target.checked || undefined })} /> Entrar direto, sem conferir</label>}
+    {data.contas.some(c => c.tipo === 'cartao') && <label className="marca"><input type="checkbox" checked={!!data.settings.faturaPaga} onChange={e => { const sim = e.target.checked; mudar(d => contarFatura(d, sim), sim ? 'A fatura conta no dia em que é paga ✓' : 'Cada compra do cartão conta no dia dela ✓') }} /> Cartão conta quando pago a fatura</label>}
+    <details className="pasta-tema" open={!b.acertado || undefined}><summary><b>Contas e chaves</b></summary><div className="pilha" style={{ padding: '4px 12px 14px' }}>
     {b.contas.some(c => c.repete) && <p className="muted" style={{ margin: 0 }}>{b.contas.filter(c => c.repete).map(c => c.nome).join(', ')}: a mesma conta apareceu em duas conexões, então uso só uma, para nada entrar em dobro.</p>}
     {b.contas.filter(c => !c.repete).map(c => { const conta = data.contas.find(x => x.id === c.para), app = conta && !c.cartao ? naConta(data, conta.id) : undefined
       return <div key={c.id} className="field"><label htmlFor={`bc-${c.id}`}>{c.nome}</label><EscolheConta id={`bc-${c.id}`} d={data} valor={conta ? c.para : ''} vazio="Não usar" onChange={para => void mudarBanco({ contas: b.contas.map(x => x.id === c.id ? { ...x, para } : x) })} />
         {app !== undefined && c.saldo !== undefined && <small className="muted">No banco {brl(c.saldo)}{app === c.saldo ? ', igual ao app ✓' : ` · no app ${brl(app)}`}</small>}
         {c.cartao && c.saldo !== undefined && <small className="muted">A pagar no banco {brl(c.saldo)}{conta ? ` · no app ${brl(-naConta(data, conta.id))}` : ''}</small>}</div> })}
-    {b.acertado && <label className="marca"><input type="checkbox" checked={!b.confere} onChange={e => void mudarBanco({ confere: !e.target.checked || undefined })} /> O que chega do banco entra direto, sem conferir</label>}
-    {data.contas.some(c => c.tipo === 'cartao') && <label className="marca"><input type="checkbox" checked={!!data.settings.faturaPaga} onChange={e => { const sim = e.target.checked; mudar(d => contarFatura(d, sim), sim ? 'A fatura conta no dia em que é paga ✓' : 'Cada compra do cartão conta no dia dela ✓') }} /> Contar o cartão só quando pago a fatura</label>}
-    {b.acertado && <div className="row"><Btn variant="sm soft" disabled={ocupado} onClick={() => void acertar()}>Acertar tudo de novo</Btn></div>}
-    {trocar ? campos : <div className="row wrap"><Btn variant="sm soft" onClick={() => setTrocar(true)}>Trocar chaves ou bancos</Btn><Btn variant="sm ghost" onClick={async () => { if (await confirmar('Desligar o banco? As chaves saem deste aparelho. O que já entrou no app fica.', { ok: 'Desligar' })) { await desligarBanco(); toast('Banco desligado') } }}>Desligar</Btn></div>}</>
+    {trocar ? campos : <div className="row wrap">{b.acertado && <Btn variant="sm soft" disabled={ocupado} onClick={() => void acertar()}>Acertar tudo de novo</Btn>}<Btn variant="sm soft" onClick={() => setTrocar(true)}>Trocar chaves ou bancos</Btn><Btn variant="sm ghost" onClick={async () => { if (await confirmar('Desligar o banco? As chaves saem deste aparelho. O que já entrou no app fica.', { ok: 'Desligar' })) { await desligarBanco(); toast('Banco desligado') } }}>Desligar</Btn></div>}</div></details></>
 }

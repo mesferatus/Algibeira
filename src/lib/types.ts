@@ -102,6 +102,8 @@ export interface Compromisso extends Base {
   lembrar?: { antes: number; hora?: string }
   /** código do boleto, chave Pix ou link, para copiar na hora de pagar */
   chave?: string
+  /** fatura que soma as compras do cartão a partir deste dia, por cima do que a pessoa disse; `antes`: as que já estavam nesse valor */
+  compras?: { de: string; base: number; antes: string[] }
   /** é a fatura deste cartão: pagar vira transferência, sem contar o gasto duas vezes */
   cartaoId?: string
   /** dinheiro que está sendo separado para esta conta */
@@ -109,7 +111,7 @@ export interface Compromisso extends Base {
 }
 
 /** Dinheiro guardado para um fim. Sai do que a conta mostra, mas continua sendo da pessoa: não é gasto. */
-export interface Envelope extends Base { nome: string; icone: string; cor: string; meta?: number; prazo?: string; ordem?: number; arquivado?: boolean; /** conta de onde o dinheiro saiu; vazio = a principal */ contaId?: string }
+export interface Envelope extends Base { nome: string; icone: string; cor: string; meta?: number; prazo?: string; ordem?: number; arquivado?: boolean; /** conta de onde o dinheiro saiu; vazio = a principal */ contaId?: string; /** cofrinhos do banco que são esta reserva, e o último valor visto lá */ cofres?: string[]; cofreVisto?: number }
 export interface MovEnvelope extends Base { envelopeId: string; valor: number; data: string; /** nasceu junto com este lançamento */ lancId?: string; /** de onde veio ou por quê */ obs?: string }
 /** Como um recebimento será dividido entre os envelopes. id = `${compromissoId}:${ref}` */
 export interface Divisao extends Base { itens: { envelopeId: string; valor: number }[] }
@@ -253,6 +255,8 @@ export interface Settings {
   /** acessórios de nível que a pessoa tirou, e os que pôs antes da hora */
   gibiItensOff?: string[]; gibiItensOn?: string[]
   /** o que o Gibi aprendeu: jeitos de falar, fatos e um resumo das conversas (lib/aprender.ts) */
+  /** nomes do banco trocados pelos da pessoa (lib/apelidos.ts); `nomesProntos`: os de fábrica já passaram pelo que existia */
+  apelidos?: { de: string; nome?: string; cat?: string }[]; nomesProntos?: boolean; /** as reservas do mesmo cartão já viraram uma só */ reservaUnica?: boolean
   gibiJeitos?: { de: string; para: string }[]; gibiFatos?: string[]; gibiMemorias?: string[]; gibiMemoriaAte?: string
   /** como ele responde, e se fala em voz alta */
   gibiEstilo?: 'curto' | 'normal' | 'detalhado'; gibiPersona?: 'animada' | 'calma' | 'direta'; gibiVoz?: boolean

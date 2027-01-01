@@ -11,6 +11,7 @@ import { uid } from '../lib/padrao'
 import { REPETE, agenda, cicloDe, comAporte, cotasDe, comPonto, comprasDaFatura, divisaoDe, envelopesVivos, falta, mais, mais as somaDias, mesDe, mesmoVenc, noEnvelope, orcamento, pagamentosDe, pontoEm, raiz, rendeuNoMes, contaDoEnvelope, contasDeGuardar, guardadoDaConta, naConta, saldoConta, livreAgora, temFatura, usadoNoCartao, vencimentos, type Vencimento } from '../lib/contas'
 import { SECOES, lerItem, norm, precosDe, secaoPara, secoesDe, separarLista, totalLista, ultimaCompra } from '../lib/mercado'
 import { chaveLugar } from '../lib/analise'
+import { apelidar, quantosDe } from '../lib/apelidos'
 import { SEM_NOME } from '../lib/extrato'
 import { plano } from '../lib/frase'
 import { MONTHS, fmt, today } from '../lib/date'
@@ -165,9 +166,11 @@ function Lancar({ aberto, fechar, j }: P & { j: Extract<Janela, { k: 'lancar' }>
       categoriaId: tipo === 'transferencia' ? undefined : categoriaId, paraContaId: tipo === 'transferencia' ? para : undefined, obs: obs.trim() || undefined, tags: lerTags(tags), reembolsoDe: tipo === 'entrada' && volta || undefined, anexos, fora: tipo === 'transferencia' ? undefined : fora }
     if (fav) setSettings({ favoritos: [...(data.settings.favoritos ?? []).filter(x => x.descricao !== novo.descricao), { id: uid(), descricao: novo.descricao, valor, categoriaId, contaId: conta }].slice(-12) })
     // trocou a categoria de um lugar: os outros dali podem ir junto, e o próximo já entra certo
-    const k = chaveLugar(novo.descricao), outros = l && tipo !== 'transferencia' && categoriaId && categoriaId !== l.categoriaId && k.length > 3 && !SEM_NOME.test(plano(novo.descricao)) ? data.lancamentos.filter(x => x.id !== l.id && x.tipo === tipo && x.categoriaId !== categoriaId && !x.compromissoId && !junto.includes(x.id) && chaveLugar(x.descricao) === k).map(x => x.id) : []
+    const kAntes = l?.fit && tipo === 'gasto' && l.tipo === 'gasto' && novo.descricao !== l.descricao && !SEM_NOME.test(plano(l.descricao)) ? chaveLugar(l.descricao) : '', irmaos = kAntes.length > 3 && !junto.length ? quantosDe(data, { de: kAntes }) - 1 : 0
+    const renomeia = irmaos > 0 && await confirmar(`${irmaos === 1 ? 'Tem outro gasto' : `Tem mais ${irmaos} gastos`} de "${l!.descricao}". Chamar todos de "${novo.descricao}"?`, { ok: 'Trocar todos' })
+    const k = chaveLugar(novo.descricao), outros = l && !renomeia && tipo !== 'transferencia' && categoriaId && categoriaId !== l.categoriaId && k.length > 3 && !SEM_NOME.test(plano(novo.descricao)) ? data.lancamentos.filter(x => x.id !== l.id && x.tipo === tipo && x.categoriaId !== categoriaId && !x.compromissoId && !junto.includes(x.id) && chaveLugar(x.descricao) === k).map(x => x.id) : []
     const todos = new Set(outros.length && await confirmar(outros.length === 1 ? `Tem outro lançamento de "${novo.descricao}". Pôr em ${nome} também?` : `Tem mais ${outros.length} lançamentos de "${novo.descricao}". Pôr todos em ${nome}?`, { ok: 'Pôr todos' }) ? outros : [])
-    if (l) mudar(d => ({ ...d, lancamentos: d.lancamentos.map(x => x.id === l.id ? novo : todos.has(x.id) ? { ...x, categoriaId } : junto.includes(x.id) ? { ...x, descricao: novo.descricao, categoriaId: novo.categoriaId, contaId: novo.contaId, obs: novo.obs } : x), movs: preso ? d.movs : [...d.movs.filter(m => m.lancId !== l.id), ...doEnvelope(d, novo), ...(d.movs.some(m => m.lancId === l.id && m.valor > 0) ? troco(novo) : [])] }), 'Salvo ✓')
+    if (l) mudar(d0 => { const d = renomeia ? apelidar(d0, { de: kAntes, nome: novo.descricao, cat: categoriaId }) : d0; return { ...d, lancamentos: d.lancamentos.map(x => x.id === l.id ? novo : todos.has(x.id) ? { ...x, categoriaId } : junto.includes(x.id) ? { ...x, descricao: novo.descricao, categoriaId: novo.categoriaId, contaId: novo.contaId, obs: novo.obs } : x), movs: preso ? d.movs : [...d.movs.filter(m => m.lancId !== l.id), ...doEnvelope(d, novo), ...(d.movs.some(m => m.lancId === l.id && m.valor > 0) ? troco(novo) : [])] } }, 'Salvo ✓')
     else {
       const igual = data.lancamentos.find(x => x.tipo === tipo && x.valor === valor && x.data === dia && x.categoriaId === novo.categoriaId && x.descricao === novo.descricao && !x.compromissoId)
       if (igual && !await confirmar(`Você já anotou ${brl(valor)} em "${igual.descricao}" neste dia. Anotar de novo?`, { ok: 'Anotar de novo' })) return

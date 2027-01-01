@@ -1,5 +1,12 @@
 /** O que mudou em cada versão, da mais nova para a mais antiga. */
 export const NOVIDADES: { id: string; itens: [string, string][] }[] = [
+  { id: '2027-01-01a', itens: [
+    ['🧹', 'Bem menos texto em todas as telas. As explicações ficaram atrás do "?"'],
+    ['⚙️', 'Ajustes em três grupos, com chaves de ligar e desligar'],
+    ['💳', 'Uma reserva só para o cartão. A fatura paga no banco fecha sozinha, e a próxima soma as compras novas'],
+    ['🐷', 'Dinheiro, Orçamento: ligue cada reserva ao cofrinho do banco e ela segue o valor de lá'],
+    ['🏷️', 'O banco mandou um nome estranho? Conte ao Gibi: "Sol 2 é uma padaria". Ou mude o nome de um gasto e o app troca os outros'],
+  ] },
   { id: '2026-12-31j', itens: [
     ['⚡', 'O app abre mais rápido, e o Gibi parou de gastar o celular quando a tela está parada'],
     ['🔮', '12 temas místicos, com roupa para o Gibi: Tarô, Cristais, Eclipse, Oráculo, Fênix, Dragão, Bosque, Zodíaco, Kitsune, Fantasminha, Alquimia e Mariposa'],

@@ -32,7 +32,7 @@ export function EscolheTema() {
   return <div className="pastas-tema">
     <div className="row wrap" style={{ gap: 10 }}><Btn variant="sm soft" onClick={() => { const n = sorteiaTema(s.theme, s.temasFav); setSettings({ theme: n, temaAuto: undefined }); play('chime'); toast(`🎁 ${THEMES.find(t => t.id === n)!.name}`) }}>{comIcones('🎁 ')}Tema surpresa</Btn>
       <label className="marca" style={{ margin: 0 }}><input type="checkbox" checked={!!s.temaSurpresa} onChange={e => setSettings(e.target.checked ? { temaSurpresa: today(), temaAuto: undefined } : { temaSurpresa: undefined })} />Um tema novo por dia</label>
-      <small className="muted" style={{ flexBasis: '100%' }}>{favs.length >= 2 ? 'O sorteio é só entre os seus favoritos.' : 'Toque no coração de 2 ou mais temas para sortear só entre eles.'}</small></div>
+      <small className="muted" style={{ flexBasis: '100%' }}>{favs.length >= 2 ? 'Sorteia entre os seus favoritos' : 'Com 2 favoritos ♥, sorteia só entre eles'}</small></div>
     {favs.length > 0 && <Pasta aberta nome="Favoritos" temas={favs}>{favs.map(t => <TemaItem key={t.id} t={t} />)}</Pasta>}
     {PASTAS.map(g => <Pasta key={g.id} aberta={g.temas.some(t => t.id === s.theme)} nome={g.nome} temas={g.temas}>{g.temas.map(t => <TemaItem key={t.id} t={t} />)}</Pasta>)}</div>
 }
@@ -59,8 +59,8 @@ export function Conforto() {
   const { data: { settings: s }, setSettings } = useStore()
   const marca = (on: boolean, muda: (v: boolean) => void, nome: string, dica?: string) => <label className="marca"><input type="checkbox" checked={on} onChange={e => muda(e.target.checked)} /><span>{comIcones(nome)}{dica && <small className="muted" style={{ display: 'block' }}>{dica}</small>}</span></label>
   return <details className="pasta-tema conforto"><summary><b>Leitura e conforto</b></summary><div className="pilha" style={{ padding: '4px 12px 14px' }}>
-    {marca(!!s.fonteDislexia, v => setSettings({ fonteDislexia: v || undefined }), 'Letra para dislexia', 'A base das letras é mais pesada, para não confundir b com d.')}
-    {marca(!!s.daltonico, v => setSettings({ daltonico: v || undefined }), 'Cores para daltonismo', 'Azul e laranja no lugar de verde e vermelho.')}
-    {marca(!!s.umaMao, v => setSettings({ umaMao: v || undefined }), 'Usar com uma mão', 'As telas começam mais embaixo, perto do polegar.')}
+    {marca(!!s.fonteDislexia, v => setSettings({ fonteDislexia: v || undefined }), 'Letra para dislexia', 'b e d mais fáceis de diferenciar')}
+    {marca(!!s.daltonico, v => setSettings({ daltonico: v || undefined }), 'Cores para daltonismo', 'Azul e laranja no lugar de verde e vermelho')}
+    {marca(!!s.umaMao, v => setSettings({ umaMao: v || undefined }), 'Usar com uma mão', 'Tudo mais perto do polegar')}
     {marca(s.vibrar !== false, v => setSettings({ vibrar: v ? undefined : false }), 'Vibrar de leve ao tocar')}</div></details>
 }

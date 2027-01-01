@@ -14,13 +14,13 @@ import { Bolinha } from './campos'
 
 export const quando = (ref: string, hoje = today()) => { const n = daysBetween(hoje, ref); return n === 0 ? 'hoje' : n === 1 ? 'amanhã' : n === -1 ? 'venceu ontem' : n < 0 ? `venceu há ${-n} dias` : n < 7 ? `em ${n} dias` : fmt(ref) }
 
-export function LinhaVenc({ v }: { v: Vencimento }) {
+export function LinhaVenc({ v, semDia }: { v: Vencimento; /** o título da lista já diz o dia */ semDia?: boolean }) {
   const { data } = useStore(), { abrir } = useEditores(), brl = useBrl(), hoje = today(), { c } = v
   const cat = data.categorias.find(x => x.id === c.categoriaId), cartao = data.contas.find(x => x.id === c.cartaoId), f = falta(data, c, v.valor), n = daysBetween(hoje, v.ref), paga = c.direcao === 'pagar'
   return <div className="list-row linha">
     <div className="linha-c" {...clicavel(() => c.auto && cartao ? abrir({ k: 'fatura', conta: cartao }) : abrir({ k: 'compromisso', c, v }))}>
       <Bolinha icone={cartao?.icone ?? cat?.icone ?? (paga ? '📄' : '💰')} cor={cartao?.cor ?? cat?.cor ?? '#a8a29e'} />
-      <span className="linha-t"><b>{c.nome}</b><small style={{ color: !v.pago && n < 0 && paga ? 'var(--bad)' : !v.pago && n <= 1 && paga ? 'var(--warn)' : undefined }}>{v.pago ? `${paga ? 'paga' : 'recebido'} em ${fmt(v.pago.data)}` : paga ? quando(v.ref) : n < 0 ? `era para ${fmt(v.ref)}` : quando(v.ref)}
+      <span className="linha-t"><b>{c.nome}</b><small style={{ color: !v.pago && n < 0 && paga ? 'var(--bad)' : !v.pago && n <= 1 && paga ? 'var(--warn)' : undefined }}>{v.pago ? `${paga ? 'paga' : 'recebido'} em ${fmt(v.pago.data)}` : semDia && !n ? '' : paga ? quando(v.ref) : n < 0 ? `era para ${fmt(v.ref)}` : quando(v.ref)}
         {!v.pago && v.partes > 0 && ' · falta uma parte'}{!v.pago && c.varia && ' · estimado'}
         {!v.pago && c.envelopeId && <> · {f ? `faltam ${brl(f)}` : 'separado ✓'}</>}</small>
         {!v.pago && c.envelopeId && f > 0 && <span className="bar fina" aria-hidden><i style={{ width: `${Math.min(100, (Math.max(0, noEnvelope(data, c.envelopeId)) / v.valor) * 100)}%`, background: 'var(--accent)' }} /></span>}</span>

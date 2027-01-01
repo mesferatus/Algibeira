@@ -21,10 +21,10 @@ export function Atualizacao() {
       : achou?.r === 'apk' ? `A versão ${achou.v} precisa ser instalada por cima. Seus dados continuam.`
         : achou?.r === 'erro' ? 'Não consegui procurar agora. Confira a internet.'
           : achou?.r === 'atual' ? 'Você já está na versão mais nova ✓'
-            : visto ? `Última busca: ${quando(visto)}` : 'Ainda não procurei neste aparelho'
+            : visto ? `Procurei ${quando(visto)}` : 'Ainda não procurei neste aparelho'
   return <section className="card atz" id="atualizacao" aria-labelledby="atz-t">
     <div className="atz-l"><span className="sec-i">{comIcones('🔄')}</span><div className="atz-t"><b id="atz-t">Atualização{VERSAO ? ` · versão ${VERSAO}` : ''}</b><small role="status">{diz}</small></div></div>
-    <label className="marca"><input type="checkbox" checked={auto} onChange={e => { ligarAutomatica(e.target.checked); setAuto(e.target.checked) }} /><span>Atualizar sozinho<small>{auto ? 'Procuro sempre e troco quando você sai do app' : 'Desligado: só atualiza quando você tocar no botão'}</small></span></label>
+    <label className="marca"><input type="checkbox" checked={auto} onChange={e => { ligarAutomatica(e.target.checked); setAuto(e.target.checked) }} /><span>Atualizar sozinho</span></label>
     {achou?.r === 'pronta' && !buscando ? <Btn variant="primary" onClick={() => void trocar()}>Atualizar agora</Btn>
       : achou?.r === 'apk' && !buscando ? <Btn variant="primary" onClick={() => window.open(achou.url, '_blank')}>Baixar a versão {achou.v}</Btn>
         : <Btn variant="soft" disabled={buscando} onClick={() => void buscar()}>{buscando ? 'Procurando…' : 'Procurar atualização'}</Btn>}

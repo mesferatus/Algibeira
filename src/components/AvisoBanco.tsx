@@ -9,7 +9,7 @@ import { irPara } from '../lib/nav'
 import { lembrarDe } from '../lib/lembrar'
 import { nativo } from '../lib/nativo'
 import { avisar } from './Dialogo'
-import { Btn, plural } from './ui'
+import { Ajuda, Btn, plural } from './ui'
 
 /** undefined = ainda não sei; null = este APK não tem a leitura de avisos */
 type Estado = { ligado: boolean; itens: Aviso[] } | null | undefined
@@ -45,7 +45,7 @@ const abrir = (app: boolean) => void Aparelho.liberarAvisos({ app }).catch(() =>
 export function AjusteAvisos() {
   const e = useAvisos(); useEffect(() => { void ver() }, []); if (!nativo || !e) return null
   return <div className="pilha" role="group" aria-label="Gasto na hora"><b>Gasto na hora</b>
-    {e.ligado ? <p className="muted" style={{ margin: 0 }}>Ligado ✓ Quando o Itaú avisa de uma compra ou Pix, o app anota. Deixe as notificações ligadas também no app do Itaú, em Menu, Notificações.</p>
+    {e.ligado ? <><p className="muted" style={{ margin: 0 }}>Ligado ✓</p> <Ajuda>Quando o Itaú avisa de uma compra ou Pix, o app anota. Deixe as notificações ligadas também no app do Itaú, em Menu, Notificações.</Ajuda></>
       : <><p className="muted" style={{ margin: 0 }}>O app lê o aviso do Itaú e anota a compra ou o Pix. Só os avisos do Itaú são lidos, e nada sai do celular.</p>
         <ol className="muted passos"><li>Toque em Liberar e ligue o Algibeira.</li><li>Se o Android disser “Configuração restrita”, toque em Dados do app, depois nos três pontinhos no alto e em “Permitir configurações restritas”. Volte e toque em Liberar de novo.</li><li>No app do Itaú, em Menu, Notificações, deixe ligados os avisos de compra e de Pix.</li></ol>
         <div className="row wrap"><Btn variant="primary" onClick={() => abrir(false)}>Liberar</Btn><Btn variant="soft" onClick={() => abrir(true)}>Dados do app</Btn></div></>}

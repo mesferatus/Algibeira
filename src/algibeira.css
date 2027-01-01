@@ -378,3 +378,18 @@ html.eh-widget, html.eh-widget body, html.eh-widget #root { background: transpar
 .hero-inv{margin-top:14px;padding-top:12px;border-top:1px solid color-mix(in srgb,currentColor 18%,transparent);position:relative;z-index:1}
 .hero-inv>b{font-family:var(--f-titulo);font-size:20px}
 .hero-inv>small{display:block;font-size:12px;opacity:.75;margin-top:2px}
+/* menos texto: explicação que abre, chave de liga e desliga, e linhas retas nas listas */
+.list-row { border-radius: 0; }
+.ajuda { font-size: 13px; color: var(--muted); } .ajuda > summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 8px; min-height: 36px; color: var(--muted); } .ajuda > summary::-webkit-details-marker { display: none; }
+.ajuda > summary::before { content: '?'; width: 20px; height: 20px; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; color: var(--accent); background: var(--accent-soft); } .ajuda[open] > summary::before { content: '–'; } .ajuda > div { padding: 4px 0 6px 28px; line-height: 1.5; }
+.sec-in .marca, .atz .marca { display: block; position: relative; padding: 10px 60px 10px 0; min-height: 44px; font-size: 15px; } .sec-in .marca small { display: block; color: var(--muted); font-size: 12.5px; }
+.sec-in .marca input, .atz .marca input { appearance: none; position: absolute; right: 0; top: 50%; width: 46px; height: 28px; margin: -14px 0 0; border-radius: 99px; background: var(--card-2); border: 1px solid var(--line); cursor: pointer; transition: background .18s; }
+.sec-in .marca input::after, .atz .marca input::after { content: ''; position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--muted); transition: transform .18s, background .18s; }
+.sec-in .marca input:checked, .atz .marca input:checked { background: var(--accent); border-color: transparent; } .sec-in .marca input:checked::after, .atz .marca input:checked::after { transform: translateX(18px); background: var(--accent-ink); }
+.aj-l { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; } .aj-l > span { display: grid; gap: 1px; } .aj-l b { font-size: 15px; font-weight: 600; } .aj-l small { color: var(--muted); font-size: 12.5px; }
+.sec-gt { margin: 18px 4px 8px; font-size: 13px; font-weight: 600; color: var(--muted); } .settings-list > .sec-gt:first-child { margin-top: 4px; } .aj .sec-gt { margin: 8px 4px 0; }
+.cofre-l { justify-content: space-between; } .cofre-l .select { max-width: 60%; }
+.selo-b { display: inline-flex; align-items: center; gap: 5px; margin-right: auto; padding: 4px 9px; border: 0; border-radius: 99px; background: rgba(255, 255, 255, .1); color: inherit; font: inherit; font-size: 12px; cursor: pointer; } .selo-b .ic-l { width: 12px; height: 12px; } .selo-b.ruim { color: var(--gasto-ruim); }
+.sec-in .pastas-tema .marca { flex: 1 1 100%; }
+.hero::after { pointer-events: none; } [data-enfeite] .hero-ini::after { top: 86px; } /* o desenho do tema ao lado do saldo, longe dos números de baixo */
+@media (max-width: 899px) { .vida-b:not(:has(small)) { display: flex; align-items: center; gap: 10px; } }
