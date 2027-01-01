@@ -1,0 +1,8 @@
+{
+  "appId": "com.algibeira.app",
+  "appName": "Algibeira",
+  "webDir": "dist",
+  "server": { "androidScheme": "https" },
+  "android": { "backgroundColor": "#0b0806" },
+  "plugins": { "LocalNotifications": { "smallIcon": "ic_aviso", "iconColor": "#b98a4a" } }
+}

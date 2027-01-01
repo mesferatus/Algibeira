@@ -1,0 +1,40 @@
+name: Site
+# Publica o app no GitHub Pages, sem nenhum valor pessoal. É disparado à mão logo depois de publicar uma versão no branch publicado.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: site
+  cancel-in-progress: true
+jobs:
+  montar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with: { ref: publicado, path: pacote }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Montar com o número da versão publicada
+        run: |
+          export VITE_VERSAO=$(node -e "import('node:module').then(m => console.log(m.createRequire(process.cwd() + '/pc/')('./atualiza.cjs').lerAnuncio(require('fs').readFileSync('pacote/versao.json', 'utf8')).v))")
+          echo "versão $VITE_VERSAO"; test -n "$VITE_VERSAO"
+          npm run build
+          test ! -e dist/meus-dados.json
+        env:
+          PAGES_BASE: /${{ github.event.repository.name }}/
+      - uses: actions/upload-pages-artifact@v5
+        with: { path: dist }
+  publicar:
+    needs: montar
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.d.outputs.page_url }}
+    steps:
+      - id: d
+        uses: actions/deploy-pages@v5

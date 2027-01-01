@@ -1,0 +1,174 @@
+/* Temas místicos, enfeites de cada tema, truques e conforto de leitura: vindos do Kairotec e adaptados ao Gibi */
+/* ===================================================================== temas místicos do Gibi (lib/temasRoupa.ts) */
+[data-theme="taro"] {
+  --bg: #140a18; --panel: #1c1220; --card: #241a27; --card-2: #2b212f; --hover: #322836; --line: #392f3c;
+  --text: #fdf4fb; --muted: #a49ba5; --faint: #7b717c;
+  --accent: #f0a8d8; --accent-ink: #0e0711; --accent-soft: rgba(240, 168, 216, 0.13);
+  --hero-a: #5c2059; --hero-b: #371335;
+  --ok: #8fe0b0; --warn: #f0c27a; --bad: #f08a96; --info: #9fb7ff;
+  --c1: #f0a8d8; --c2: #f0c465; --c3: #a98bff; --c4: #7fd8d0;
+  --logo-bg1: #5c2059; --logo-bg2: #371335; --logo-top: #f0a8d8; --logo-low1: #f0c465; --logo-low2: #f0a8d8;
+  --gibi-body: #f3d3ea; --gibi-ink: #0e0711; --gibi-acc: #5c2059; --gibi-cheek: #ff8fb0; --gibi-star: #f0c465;
+  color-scheme: dark;
+}
+[data-theme="cristais"] {
+  --bg: #f5f3fe; --panel: #f1eefd; --card: #ffffff; --card-2: #fcfbff; --hover: #ece9fb; --line: #e2ddf9;
+  --text: #2a2350; --muted: #5b557a; --faint: #a8a4bc;
+  --accent: #5f43cf; --accent-ink: #ffffff; --accent-soft: rgba(95, 67, 207, 0.1);
+  --hero-a: #6246d4; --hero-b: #543cb6;
+  --ok: #2f8a55; --warn: #9a6a12; --bad: #c03a4a; --info: #3e64c0;
+  --c1: #5f43cf; --c2: #b84a94; --c3: #1f8791; --c4: #b07a1e;
+  --logo-bg1: #6246d4; --logo-bg2: #5f43cf; --logo-top: #ffffff; --logo-low1: #e2dafd; --logo-low2: #fcfbff;
+  --gibi-body: #e2dafd; --gibi-ink: #2a2350; --gibi-acc: #6246d4; --gibi-cheek: #ff9fc4; --gibi-star: #8b6cf0;
+  color-scheme: light;
+}
+[data-theme="eclipse"] {
+  --bg: #08070c; --panel: #100f14; --card: #18171b; --card-2: #201f23; --hover: #28262a; --line: #2f2d30;
+  --text: #fdf6f0; --muted: #a09b99; --faint: #747070;
+  --accent: #ff9d52; --accent-ink: #060508; --accent-soft: rgba(255, 157, 82, 0.13);
+  --hero-a: #4a1f12; --hero-b: #2c130b;
+  --ok: #8fe0b0; --warn: #f0c27a; --bad: #f08a96; --info: #9fb7ff;
+  --c1: #ff9d52; --c2: #ffd98a; --c3: #a99cff; --c4: #f0808a;
+  --logo-bg1: #4a1f12; --logo-bg2: #2c130b; --logo-top: #ff9d52; --logo-low1: #ffd98a; --logo-low2: #ff9d52;
+  --gibi-body: #ffd9b8; --gibi-ink: #060508; --gibi-acc: #4a1f12; --gibi-cheek: #ff8f7a; --gibi-star: #ffc06a;
+  color-scheme: dark;
+}
+[data-theme="oraculo"] {
+  --bg: #050d1c; --panel: #0d1524; --card: #151d2b; --card-2: #1d2433; --hover: #242c3a; --line: #2b3340;
+  --text: #f2f8ff; --muted: #989fa9; --faint: #6d7480;
+  --accent: #74bcff; --accent-ink: #040914; --accent-soft: rgba(116, 188, 255, 0.13);
+  --hero-a: #143f8c; --hero-b: #0c2654;
+  --ok: #8fe0b0; --warn: #f0c27a; --bad: #f08a96; --info: #9fb7ff;
+  --c1: #74bcff; --c2: #b9a6ff; --c3: #5fe0e0; --c4: #f2cf7a;
+  --logo-bg1: #143f8c; --logo-bg2: #0c2654; --logo-top: #74bcff; --logo-low1: #ffffff; --logo-low2: #74bcff;
+  --gibi-body: #cfe6ff; --gibi-ink: #040914; --gibi-acc: #143f8c; --gibi-cheek: #ff9fb5; --gibi-star: #9fd2ff;
+  color-scheme: dark;
+}
+[data-theme="fenix"] {
+  --bg: #150705; --panel: #1d0f0d; --card: #251715; --card-2: #2c1f1c; --hover: #332623; --line: #3a2d2a;
+  --text: #fff6ee; --muted: #a69b95; --faint: #7c706c;
+  --accent: #ffb54a; --accent-ink: #0f0504; --accent-soft: rgba(255, 181, 74, 0.13);
+  --hero-a: #8a2414; --hero-b: #53160c;
+  --ok: #8fe0b0; --warn: #f0c27a; --bad: #f08a96; --info: #9fb7ff;
+  --c1: #ffb54a; --c2: #ff7a5a; --c3: #ff9fb0; --c4: #ffe08a;
+  --logo-bg1: #8a2414; --logo-bg2: #53160c; --logo-top: #ffb54a; --logo-low1: #ff7a5a; --logo-low2: #ffb54a;
+  --gibi-body: #ffd09a; --gibi-ink: #0f0504; --gibi-acc: #8a2414; --gibi-cheek: #ff7a5a; --gibi-star: #ffb54a;
+  color-scheme: dark;
+}
+[data-theme="dragao"] {
+  --bg: #05130f; --panel: #0d1b17; --card: #15231f; --card-2: #1c2a26; --hover: #24312d; --line: #2b3834;
+  --text: #f0fdf8; --muted: #97a49f; --faint: #6c7a76;
+  --accent: #4fd6a4; --accent-ink: #040d0a; --accent-soft: rgba(79, 214, 164, 0.13);
+  --hero-a: #0f5a46; --hero-b: #09362a;
+  --ok: #8fe0b0; --warn: #f0c27a; --bad: #f08a96; --info: #9fb7ff;
+  --c1: #4fd6a4; --c2: #f0c65a; --c3: #ff8a7a; --c4: #8fc4ff;
+  --logo-bg1: #0f5a46; --logo-bg2: #09362a; --logo-top: #4fd6a4; --logo-low1: #f0c65a; --logo-low2: #4fd6a4;
+  --gibi-body: #a9ecca; --gibi-ink: #040d0a; --gibi-acc: #0f5a46; --gibi-cheek: #ff9f9a; --gibi-star: #f0c65a;
+  color-scheme: dark;
+}
+[data-theme="bosque"] {
+  --bg: #f7f8ee; --panel: #f2f4e9; --card: #ffffff; --card-2: #fdfdfa; --hover: #edf0e3; --line: #e1e7d6;
+  --text: #2b3320; --muted: #5c6251; --faint: #a9ada0;
+  --accent: #a93a2c; --accent-ink: #ffffff; --accent-soft: rgba(169, 58, 44, 0.1);
+  --hero-a: #4c7638; --hero-b: #416530;
+  --ok: #2f8a55; --warn: #9a6a12; --bad: #c03a4a; --info: #3e64c0;
+  --c1: #a93a2c; --c2: #4c7638; --c3: #8a5fb8; --c4: #a8741a;
+  --logo-bg1: #4c7638; --logo-bg2: #a93a2c; --logo-top: #ffffff; --logo-low1: #f8e6cf; --logo-low2: #fdfdfa;
+  --gibi-body: #f8e6cf; --gibi-ink: #2b3320; --gibi-acc: #4c7638; --gibi-cheek: #ff9f94; --gibi-star: #c98a1e;
+  color-scheme: light;
+}
+[data-theme="zodiaco"] {
+  --bg: #080b20; --panel: #101328; --card: #181b2f; --card-2: #202336; --hover: #272a3d; --line: #2e3144;
+  --text: #f7f7ff; --muted: #9c9daa; --faint: #717382;
+  --accent: #f2d283; --accent-ink: #060816; --accent-soft: rgba(242, 210, 131, 0.13);
+  --hero-a: #2c327f; --hero-b: #1a1e4c;
+  --ok: #8fe0b0; --warn: #f0c27a; --bad: #f08a96; --info: #9fb7ff;
+  --c1: #f2d283; --c2: #93a4ff; --c3: #ff9fd0; --c4: #7fe0d8;
+  --logo-bg1: #2c327f; --logo-bg2: #1a1e4c; --logo-top: #f2d283; --logo-low1: #93a4ff; --logo-low2: #f2d283;
+  --gibi-body: #dcdfff; --gibi-ink: #060816; --gibi-acc: #2c327f; --gibi-cheek: #ff9fc0; --gibi-star: #f2d283;
+  color-scheme: dark;
+}
+[data-theme="kitsune"] {
+  --bg: #fdf6ef; --panel: #fbf1e9; --card: #ffffff; --card-2: #fefcfa; --hover: #f9ebe2; --line: #f5dfd3;
+  --text: #3f2417; --muted: #6d564b; --faint: #b5a69d;
+  --accent: #b83d10; --accent-ink: #ffffff; --accent-soft: rgba(184, 61, 16, 0.1);
+  --hero-a: #bf4318; --hero-b: #a43a15;
+  --ok: #2f8a55; --warn: #9a6a12; --bad: #c03a4a; --info: #3e64c0;
+  --c1: #b83d10; --c2: #2f7a86; --c3: #a8456e; --c4: #a8741a;
+  --logo-bg1: #bf4318; --logo-bg2: #b83d10; --logo-top: #ffffff; --logo-low1: #ffe3c4; --logo-low2: #fefcfa;
+  --gibi-body: #ffe3c4; --gibi-ink: #3f2417; --gibi-acc: #bf4318; --gibi-cheek: #ff8f7a; --gibi-star: #e08a1e;
+  color-scheme: light;
+}
+[data-theme="fantasma"] {
+  --bg: #f5f5fa; --panel: #f1f1f7; --card: #ffffff; --card-2: #fcfcfe; --hover: #ececf5; --line: #e2e2ee;
+  --text: #2c2a42; --muted: #5c5b6e; --faint: #a9a8b4;
+  --accent: #5a5494; --accent-ink: #ffffff; --accent-soft: rgba(90, 84, 148, 0.1);
+  --hero-a: #6660a0; --hero-b: #58538a;
+  --ok: #2f8a55; --warn: #9a6a12; --bad: #c03a4a; --info: #3e64c0;
+  --c1: #5a5494; --c2: #3a7fa8; --c3: #b0578c; --c4: #8f7424;
+  --logo-bg1: #6660a0; --logo-bg2: #5a5494; --logo-top: #ffffff; --logo-low1: #dedaf5; --logo-low2: #fcfcfe;
+  --gibi-body: #ffffff; --gibi-ink: #2c2a42; --gibi-acc: #6660a0; --gibi-cheek: #ffb3cf; --gibi-star: #8f86d8;
+  color-scheme: light;
+}
+[data-theme="alquimia"] {
+  --bg: #0b1009; --panel: #131811; --card: #1b2018; --card-2: #232820; --hover: #2a2f27; --line: #31362e;
+  --text: #fafdf0; --muted: #9fa398; --faint: #74786f;
+  --accent: #cfe05a; --accent-ink: #080b06; --accent-soft: rgba(207, 224, 90, 0.13);
+  --hero-a: #3f4a14; --hero-b: #262c0c;
+  --ok: #8fe0b0; --warn: #f0c27a; --bad: #f08a96; --info: #9fb7ff;
+  --c1: #cfe05a; --c2: #f0b84a; --c3: #6fe0b0; --c4: #d89aff;
+  --logo-bg1: #3f4a14; --logo-bg2: #262c0c; --logo-top: #cfe05a; --logo-low1: #f0b84a; --logo-low2: #cfe05a;
+  --gibi-body: #e6f0b0; --gibi-ink: #080b06; --gibi-acc: #3f4a14; --gibi-cheek: #ffab8a; --gibi-star: #e8c14a;
+  color-scheme: dark;
+}
+[data-theme="mariposa"] {
+  --bg: #07141b; --panel: #0f1c22; --card: #17242a; --card-2: #1f2b31; --hover: #263237; --line: #2d393e;
+  --text: #f4fdf6; --muted: #9aa4a3; --faint: #6f7b7b;
+  --accent: #bdeeb4; --accent-ink: #050e13; --accent-soft: rgba(189, 238, 180, 0.13);
+  --hero-a: #1c5563; --hero-b: #11333b;
+  --ok: #8fe0b0; --warn: #f0c27a; --bad: #f08a96; --info: #9fb7ff;
+  --c1: #bdeeb4; --c2: #d9b8ff; --c3: #ffe39a; --c4: #8fd8f0;
+  --logo-bg1: #1c5563; --logo-bg2: #11333b; --logo-top: #bdeeb4; --logo-low1: #d9b8ff; --logo-low2: #bdeeb4;
+  --gibi-body: #ddf6d6; --gibi-ink: #050e13; --gibi-acc: #1c5563; --gibi-cheek: #ffa8c4; --gibi-star: #ffe39a;
+  color-scheme: dark;
+}
+:is([data-theme="cristais"], [data-theme="bosque"], [data-theme="kitsune"], [data-theme="fantasma"]) .hero { color: #fff; }
+:is([data-theme="cristais"], [data-theme="bosque"], [data-theme="kitsune"], [data-theme="fantasma"]) .hero .split b { color: #fff !important; }
+:is([data-theme="cristais"], [data-theme="bosque"], [data-theme="kitsune"], [data-theme="fantasma"]) .hero .split .gold { color: #fff; }
+/* enfeites do tema (lib/ornatos.ts): mandala no cartão do dia, símbolo sob o título e fio dourado (tudo parado, sem pesar) */
+[data-enfeite] .hero { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fio) 38%, transparent), inset 0 0 0 6px color-mix(in srgb, var(--fio) 16%, transparent); }
+[data-enfeite] .hero::after { right: -34px; top: 50%; width: 210px; height: 210px; margin-top: -105px; border-radius: 0; background: var(--ornato) center / contain no-repeat; mask: linear-gradient(90deg, rgba(0,0,0,.25), #000 50%); opacity: .36; } /* mais fraca do lado do texto */
+
+.tsw-n:is([data-theme="fenix"], [data-theme="dragao"], [data-theme="kitsune"], [data-theme="mariposa"]) .gibi-face { margin: 0 5px 0 3px; }
+[data-enfeite] .head h1:has(+ p) { margin-bottom: 9px; }
+[data-enfeite] .page > .head:has(h1 + p) { margin-bottom: 9px; } /* o que o título ganhou sai daqui: a tela fixa não cresce */
+@media (min-width: 900px) { [data-enfeite] .gibi-float { gap: 19px; } }
+[data-enfeite] .head h1::after { bottom: -8px; height: 10px; width: 76px; border-radius: 0; mask: var(--filete) left center / contain no-repeat; }
+.fa-luas span { animation-name: fa-pisca; animation-duration: 6s; top: 12%; color: var(--gibi-star, var(--accent)); }
+.fa-luas span:nth-child(odd) { top: 34%; } .fa-luas span:nth-child(3n) { top: 62%; } .fa-luas span:nth-child(4n) { top: 86%; }
+.fa-borboletas span { animation-name: fa-borb; top: auto; bottom: -8%; opacity: .55; }
+.fa-brasas span { top: auto; bottom: -8%; animation-name: fa-sobe; color: #ff9a3d; text-shadow: 0 0 8px #ff7a3d; opacity: .6; }
+@keyframes fa-borb { 0% { transform: translate(0, 0) rotate(-12deg); } 25% { transform: translate(50px, -30vh) rotate(14deg); } 50% { transform: translate(-10px, -60vh) rotate(-10deg); } 75% { transform: translate(60px, -90vh) rotate(12deg); } 100% { transform: translate(10px, -118vh) rotate(-8deg); } }
+/* truques secretos descobertos (tela do Gibi) */
+.segredos { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; margin-top: 8px; }
+.segredos span { display: grid; justify-items: center; align-content: start; gap: 4px; padding: 8px 4px; border-radius: 12px; background: var(--card-2); }
+.segredos small { font-size: 10.5px; line-height: 1.25; text-align: center; color: var(--muted); }
+/* recado do truque secreto */
+.gibi-fala { position: fixed; z-index: 401; width: min(230px, calc(100vw - 24px)); display: grid; justify-items: center; pointer-events: none; animation: gibi-fala .25s ease-out both; }
+.gibi-fala.acima { translate: 0 -100%; }
+.gibi-fala span { padding: 8px 13px; border-radius: 14px; background: var(--card); color: var(--text); border: 1.5px solid var(--accent); font-size: 13.5px; font-weight: 600; line-height: 1.35; text-align: center; text-wrap: balance; box-shadow: 0 10px 26px rgba(0,0,0,.22); }
+@keyframes gibi-fala { from { opacity: 0; scale: .7; } }
+.gibi-p.smoke { background: radial-gradient(circle at 35% 35%, #fff, var(--rastro, #dfe6f2)); }
+.truques { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin-top: 10px; }
+
+.tsw-w { position: relative; display: grid; min-width: 0; }
+.tsw-n b { min-width: 0; }
+.tsw-fav { position: absolute; top: 4px; right: 4px; width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: #fff; font-size: 14px; cursor: pointer; }
+.tsw-fav::before { content: ''; position: absolute; inset: 6px; border-radius: 50%; background: rgba(0,0,0,.45); }
+.tsw-fav svg { position: relative; color: inherit; } .tsw-fav.on { color: #d6336c; } .tsw-fav.on::before { background: #fff; } .tsw-fav.on svg { fill: currentColor; }
+.tsw-fav:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; }
+.ico-emoji { font-size: 17px; line-height: 1; display: inline-block; width: 18px; text-align: center; }
+/* leitura e conforto */
+html.dislexia, html.dislexia body, html.dislexia :is(h1, h2, h3, input, select, textarea, button) { font-family: 'OpenDyslexic', var(--font, sans-serif) !important; letter-spacing: .01em; }
+html.daltonico { --ok: color-mix(in srgb, #0072b2 62%, var(--text)) !important; --bad: color-mix(in srgb, #d55e00 68%, var(--text)) !important; --warn: color-mix(in srgb, #e69f00 60%, var(--text)) !important; }
+@media (max-width: 760px) { html.uma-mao .page { padding-top: 26vh; } }
